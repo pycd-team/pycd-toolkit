@@ -1,0 +1,17 @@
+配置开发环境
+cd /mnt/cfs/baiyouheng/CD_Project/pycd
+pip install -e .
+
+切换目录
+cd /mnt/cfs/baiyouheng/CD_Project/pycd/examples
+
+处理数据集
+
+# 保留第1记录
+python data_preprocess.py --dataset_name=assist2009 --min_seq_len=15 --split_mode=1
+
+# 学生的平均准确率
+python data_preprocess.py --dataset_name=assist2009 --min_seq_len=15 --split_mode=2
+
+# 整体学生在该题目上平均准确率
+python data_preprocess.py --dataset_name=assist2009 --min_seq_len=15 --split_mode=3
