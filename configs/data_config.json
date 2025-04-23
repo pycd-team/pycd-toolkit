@@ -5,12 +5,43 @@
         "num_users": 2493,
         "num_questions": 17676,
         "num_concepts": 123,
-        "num_interactions": 266341,
+        "num_interactions": 267423,
         "train_file": "train.csv",
         "valid_file": "valid.csv",
         "test_file": "test.csv",
         "item_file": "item.csv",
         "id_mapping_file": "id_mapping.json",
-        "q_matrix_file": "q_matrix.txt"
+        "q_matrix_file": "q_matrix.txt",
+        "split_mode": 1
+    },
+    "math1": {
+        "dataset_name": "math1",
+        "data_path": "../data/math1",
+        "num_users": 4209,
+        "num_questions": 15,
+        "num_concepts": 11,
+        "num_interactions": 63135,
+        "train_file": "train.csv",
+        "valid_file": "valid.csv",
+        "test_file": "test.csv",
+        "item_file": "item.csv",
+        "id_mapping_file": "id_mapping.json",
+        "q_matrix_file": "q_matrix.txt",
+        "split_mode": 3
+    },
+    "math2": {
+        "dataset_name": "math2",
+        "data_path": "../data/math2",
+        "num_users": 3911,
+        "num_questions": 16,
+        "num_concepts": 16,
+        "num_interactions": 62576,
+        "train_file": "train.csv",
+        "valid_file": "valid.csv",
+        "test_file": "test.csv",
+        "item_file": "item.csv",
+        "id_mapping_file": "id_mapping.json",
+        "q_matrix_file": "q_matrix.txt",
+        "split_mode": 1
     }
 }
