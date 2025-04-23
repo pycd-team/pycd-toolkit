@@ -32,4 +32,4 @@ if __name__ == "__main__":
 
     dname, writef = process_raw_data(args.dataset_name, dname2paths, args.split_mode)
 
-    split_dataset(dname, writef, args.dataset_name, configf, args.min_seq_len)
+    split_dataset(dname, writef, args.dataset_name, configf, args.min_seq_len, args.split_mode)
