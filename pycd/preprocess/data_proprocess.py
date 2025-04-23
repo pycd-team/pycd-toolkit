@@ -38,7 +38,18 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1):
         else:
             raise ValueError(f"不支持的处理模式: {split_mode}")
     
-    # 调用相应的处理函数
-    # read_data_from_csv(readf, writef) # 数据集地址，data文件地址
+    elif dataset_name == "math1":
+        if split_mode == 1:
+            from .math1_preprocess import read_data_from_txt_mode
+            read_data_from_txt_mode(readf, writef) 
+        else:
+            raise ValueError(f"不支持的处理模式,所有学生对问题回答记录只有1次: {split_mode}")
+    
+    elif dataset_name == "math2":
+        if split_mode == 1:
+            from .math2_preprocess import read_data_from_txt_mode
+            read_data_from_txt_mode(readf, writef) 
+        else:
+            raise ValueError(f"不支持的处理模式,所有学生对问题回答记录只有1次: {split_mode}")
     
     return dname, writef

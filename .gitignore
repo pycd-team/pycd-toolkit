@@ -13,7 +13,7 @@ dist/
 saved_model
 build/
 .vscode/
-data/assist*
+# data/assist*
 data/assist2012
 data/algebra2005
 data/bridge2algebra2006

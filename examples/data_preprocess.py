@@ -7,7 +7,9 @@ from pycd.preprocess.split_datasets import main as split_dataset
 
 # 数据集路径配置
 dname2paths = {
-    "assist2009": "../data/assist2009/skill_builder_data_corrected_collapsed.csv"
+    "assist2009": "../data/assist2009/skill_builder_data_corrected_collapsed.csv",
+    "math1": "../data/math1/math1.txt",
+    "math2": "../data/math2/math2.txt"
 }
 
 # 配置文件路径

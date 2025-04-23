@@ -391,7 +391,7 @@ def calculate_statistics(train_df, valid_df, test_df, item_df):
     
     return stats
 
-def write_config(config_path, dataset_name, stats, id_maps, data_path):
+def write_config(config_path, dataset_name, stats, id_maps, data_path, split_mode=1):
     """
     将数据集配置信息写入配置文件
     
@@ -401,6 +401,7 @@ def write_config(config_path, dataset_name, stats, id_maps, data_path):
         stats: 统计信息
         id_maps: ID映射信息
         data_path: 数据保存路径
+        split_mode: 数据集划分模式
     """
     config = {
         "dataset_name": dataset_name,
@@ -414,7 +415,8 @@ def write_config(config_path, dataset_name, stats, id_maps, data_path):
         "test_file": "test.csv",
         "item_file": "item.csv",
         "id_mapping_file": "id_mapping.json",
-        "q_matrix_file": "q_matrix.txt"
+        "q_matrix_file": "q_matrix.txt",
+        "split_mode": split_mode 
     }
     
     # 读取现有配置或创建新的
@@ -437,7 +439,7 @@ def write_config(config_path, dataset_name, stats, id_maps, data_path):
     
     print(f"配置信息已保存到 {config_path}")
 
-def main(dname, fname, dataset_name, config_path, min_seq_len=3):
+def main(dname, fname, dataset_name, config_path, min_seq_len=3, split_mode=1):
     """
     处理数据集的主函数，修正数据处理流程
     """
@@ -481,7 +483,7 @@ def main(dname, fname, dataset_name, config_path, min_seq_len=3):
     stats = calculate_statistics(train_df, valid_df, test_df, item_df)
     
     # 8. 写入配置文件
-    write_config(config_path, dataset_name, stats, id_maps, dname)
+    write_config(config_path, dataset_name, stats, id_maps, dname, split_mode)
     
     print(f"\n数据处理完成! 数据集 {dataset_name} 已保存到 {dname}")
 
@@ -496,7 +498,7 @@ if __name__ == "__main__":
     # min_seq_len = 10
 
     # 直接调用函数
-    main(data_dir, input_file, dataset_name, config_file, min_seq_len)
+    main(data_dir, input_file, dataset_name, config_file, min_seq_len, split_mode)
     # 可以通过命令行参数设置
     # import argparse
     # parser = argparse.ArgumentParser(description='处理教育数据集')
