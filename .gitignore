@@ -15,7 +15,7 @@ build/
 .vscode/
 # data/assist*
 pycd/data/assist2009
-data/assist2012
+model_save/
 data/algebra2005
 data/bridge2algebra2006
 data/statics2011

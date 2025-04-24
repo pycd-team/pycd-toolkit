@@ -7,7 +7,7 @@ import torch
 import pandas as pd
 from torch.utils.data import DataLoader
 from pycd.models.neuralcdm import NeuralCDM
-from pycd.utils.logging import init_logger
+from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
 from pycd.data.dataset import load_question_mapping, load_q_matrix, get_datasets
 from pycd.train.trainer    import Trainer, EarlyStopping  
 from pycd.evaluate.metrics import accuracy, auc, rmse, doa
@@ -46,7 +46,7 @@ def main():
     dropout = (0.5, 0.5)
     lr = 2e-3
     batch_size = 256
-    epochs = 20
+    epochs = 30
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
 
     # ----------------------
@@ -86,11 +86,24 @@ def main():
     early_stop = EarlyStopping(patience=5, mode='max')
 
     # 自动生成模型保存目录
+    model_params = {
+        'hidden_dims': hidden_dims,
+        'dropout': dropout,
+        'lr': lr,
+        'batch_size': batch_size,
+        'epochs': epochs
+    }
     model_name = model.__class__.__name__.lower()
-    ckpt_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'pycd', 'model_save', model_name))
-    os.makedirs(ckpt_dir, exist_ok=True)
-    ckpt_path = os.path.join(ckpt_dir, 'best_model.pth')
-
+    dataset_name = os.path.basename(os.path.dirname(base_dir))
+    save_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'pycd', 'model_save', model_name))
+    exp_dir = get_experiment_dir(
+        save_dir, 
+        model_name, 
+        dataset_name,
+        params=model_params,
+        seed=None
+    )
+    ckpt_path = os.path.join(exp_dir, 'best_model.pth')
     # ----------------------
     # 8. 训练 & 验证
     # ----------------------
@@ -118,6 +131,9 @@ def main():
     test_acc = trainer.eval_epoch(test_loader, lambda t, p: accuracy(t, p))
     print(f"Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}")
 
+    
+    # 保存实验配置
+    save_experiment_config(exp_dir, model_name, dataset_name, model_params)
 
 if __name__ == '__main__':
     main()
