@@ -43,5 +43,35 @@
         "id_mapping_file": "id_mapping.json",
         "q_matrix_file": "q_matrix.txt",
         "split_mode": 1
+    },
+    "assist2012": {
+        "dataset_name": "assist2012",
+        "data_path": "../data/assist2012",
+        "num_users": 20227,
+        "num_questions": 52695,
+        "num_concepts": 265,
+        "num_interactions": 2527436,
+        "train_file": "train.csv",
+        "valid_file": "valid.csv",
+        "test_file": "test.csv",
+        "item_file": "item.csv",
+        "id_mapping_file": "id_mapping.json",
+        "q_matrix_file": "q_matrix.txt",
+        "split_mode": 1
+    },
+    "assist2017": {
+        "dataset_name": "assist2017",
+        "data_path": "../data/assist2017",
+        "num_users": 1702,
+        "num_questions": 3162,
+        "num_concepts": 102,
+        "num_interactions": 390281,
+        "train_file": "train.csv",
+        "valid_file": "valid.csv",
+        "test_file": "test.csv",
+        "item_file": "item.csv",
+        "id_mapping_file": "id_mapping.json",
+        "q_matrix_file": "q_matrix.txt",
+        "split_mode": 1
     }
 }
