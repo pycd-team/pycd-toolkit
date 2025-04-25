@@ -1,3 +1,4 @@
+# PYCD/pycd/train/trainer.py
 import torch
 from tqdm import tqdm
 
@@ -54,30 +55,28 @@ class Trainer:
         self.early_stop = early_stop
         self.ckpt_path = ckpt_path
 
-    def train_epoch(self, dataloader):
+    def train_epoch(self, dataloader, extra_inputs=None):
         self.model.train()
         losses = []
         for batch in tqdm(dataloader, desc='Train'):
-            stu, exer, qv, label = [x.to(self.device) for x in batch]
-            pred = self.model(stu, exer, qv)
-            loss = self.model.loss(pred, label)
-
+            batch = [x.to(self.device) for x in batch]
             self.optimizer.zero_grad()
+            if extra_inputs:
+                preds = self.model(*batch[:-1], *extra_inputs)
+            else:
+                preds = self.model(*batch[:-1])
+            loss = self.model.loss(preds, batch[-1])
             loss.backward()
             self.optimizer.step()
-
             losses.append(loss.item())
-        # 学习率调度（在每个 epoch 之后执行一次，具体使用方式由调度器决定）
         if self.scheduler:
             try:
-                # 对于基于指标的调度器，如 ReduceLROnPlateau
                 self.scheduler.step(sum(losses) / len(losses))
             except TypeError:
-                # 对于常规调度器
                 self.scheduler.step()
         return sum(losses) / len(losses)
 
-    def eval_epoch(self, dataloader, metrics_fn):
+    def eval_epoch(self, dataloader, metrics_fn, extra_inputs=None):
         """
         在验证/测试集上评估，返回 metrics_fn 计算的结果。
         metrics_fn(trues, preds) 应返回单个指标或字典。
@@ -86,10 +85,13 @@ class Trainer:
         preds, trues = [], []
         with torch.no_grad():
             for batch in tqdm(dataloader, desc='Eval'):
-                stu, exer, qv, label = [x.to(self.device) for x in batch]
-                pred = self.model.predict(stu, exer, qv)
+                batch = [x.to(self.device) for x in batch]
+                if extra_inputs:
+                    pred = self.model(*batch[:-1], *extra_inputs)
+                else:
+                    pred = self.model(*batch[:-1])
                 preds.extend(pred.cpu().tolist())
-                trues.extend(label.cpu().tolist())
+                trues.extend(batch[-1].cpu().tolist())
         return metrics_fn(trues, preds)
 
     def fit(
@@ -97,15 +99,16 @@ class Trainer:
         train_loader,
         val_loader,
         metrics_fn,
-        epochs: int = 10
+        epochs: int = 10,
+        extra_inputs=None
     ):
         """
         完整的训练-验证流程，支持早停、学习率调度与模型 checkpoint。
         """
         best_metric = None
         for epoch in range(1, epochs + 1):
-            train_loss = self.train_epoch(train_loader)
-            val_metric = self.eval_epoch(val_loader, metrics_fn)
+            train_loss = self.train_epoch(train_loader, extra_inputs)
+            val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs)
             print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric}")
 
             # 保存最优模型
