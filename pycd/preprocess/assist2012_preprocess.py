@@ -334,7 +334,12 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, time_gap_w
     
     # 处理用户交互数据
     user_inters = []
-    for user, group in processed_df.groupby('user_id', sort=False):
+    
+    # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
+    sorted_users = sorted(processed_df['user_id'].unique())
+    
+    for user in sorted_users:
+        group = processed_df[processed_df['user_id'] == user]
         # 按照随机顺序排序
         group = group.sort_values('random_order')
         

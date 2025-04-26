@@ -182,7 +182,7 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0):
         split_indices = []
         
         for i in range(1, len(timestamps)):
-            if (timestamps[i] - timestamps[i-1]) > time_gap_ms/1000:  # 转回秒级比较
+            if (timestamps[i] - timestamps[i-1]) > time_gap_ms:  # 比较毫秒级时间戳
                 split_indices.append(i)
         
         # 根据分割点切分序列

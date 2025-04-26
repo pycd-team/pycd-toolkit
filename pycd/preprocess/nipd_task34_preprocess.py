@@ -287,7 +287,12 @@ def process_data_with_consistent_order(primary_data_path, meta_data_dir, task_na
     
     # 处理用户交互数据
     user_inter = []
-    for user, group in processed_df.groupby('UserId', sort=False):
+    
+    # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
+    sorted_users = sorted(processed_df['UserId'].unique())
+    
+    for user in sorted_users:
+        group = processed_df[processed_df['UserId'] == user]
         # 按照随机顺序排序
         group = group.sort_values('random_order')
         seq_len = len(group)
@@ -409,8 +414,11 @@ def get_user_inters(df):
     Returns:
         List: 用户交互序列列表
     """
-    user_inters = []
-    for user, group in df.groupby("UserId", sort=False):
+    # 确保用户顺序一致 - 按用户ID排序
+    sorted_users = sorted(df['UserId'].unique())
+    
+    for user in sorted_users:
+        group = df[df['UserId'] == user]
         group = group.sort_values(["answer_timestamp", "tmp_index"], ascending=True)
 
         seq_skills = group['SubjectId_level3_str'].tolist()
