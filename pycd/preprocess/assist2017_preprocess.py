@@ -248,7 +248,12 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, time_gap_w
     
     # 处理用户交互数据
     user_inter = []
-    for user, group in processed_df.groupby('studentId', sort=False):
+    
+    # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
+    sorted_students = sorted(processed_df['studentId'].unique())
+    
+    for student in sorted_students:
+        group = processed_df[processed_df['studentId'] == student]
         # 按照随机顺序排序
         group = group.sort_values('random_order')
         seq_len = len(group)
@@ -269,7 +274,7 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, time_gap_w
         assert seq_len == len(seq_problems) == len(seq_skills) == len(seq_ans) == len(seq_submit_time) == len(seq_response_cost)
         
         user_inter.append(
-            [[str(user), str(seq_len)], 
+            [[str(student), str(seq_len)], 
              format_list2str(seq_problems), 
              format_list2str(seq_skills), 
              format_list2str(seq_ans), 
