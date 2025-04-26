@@ -16,7 +16,7 @@ def main():
     # ----------------------
     # 1. 路径配置
     # ----------------------
-    base_dir = os.path.join(proj_root, 'pycd', 'data', 'math2')
+    base_dir = os.path.join(proj_root, 'data', 'math1')
     mapping_path = os.path.join(base_dir, 'id_mapping.json')
     q_matrix_path = os.path.join(base_dir, 'q_matrix.txt')
     train_csv = os.path.join(base_dir, 'train.csv')

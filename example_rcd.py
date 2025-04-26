@@ -16,7 +16,7 @@ from data.utils import batch_convert_all_splits
 
 def main():
     # 数据集名称与路径
-    dataset = 'assist2009'
+    dataset = 'junyi'
     data_dir = os.path.join('data', dataset)
 
     # 自动转换 train.csv → train_set.json 等

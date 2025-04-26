@@ -121,4 +121,4 @@ def load_rcd_graphs(dataset_dir: str) -> tuple:
     return (
         load_edge_index_from_txt(ue_path),
         load_edge_index_from_txt(ek_path),
-        load_edge_index_from_txt(kk_path)
+        load_edge_index_from_txt(kk_path))
