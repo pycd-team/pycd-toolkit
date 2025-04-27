@@ -289,9 +289,15 @@ def process_data_with_consistent_order(primary_data_path, meta_data_dir, task_na
     user_inter = []
     
     # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
-    sorted_users = sorted(processed_df['UserId'].unique())
+    if time_gap_weeks > 0:
+        # 当应用时间间隔切分时，使用字符串排序
+        sorted_students = sorted(processed_df['studentId'].unique(), key=str)
+    else:
+        # 未应用时间间隔切分时，使用默认排序
+        sorted_students = sorted(processed_df['studentId'].unique())
     
-    for user in sorted_users:
+    
+    for student in sorted_students:
         group = processed_df[processed_df['UserId'] == user]
         # 按照随机顺序排序
         group = group.sort_values('random_order')
