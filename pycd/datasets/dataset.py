@@ -74,10 +74,10 @@ class CDMDataset(Dataset):
     ):
         df = pd.read_csv(csv_path)
         # 映射题目 ID
-        df['q_idx'] = df['question_id'].astype(str).map(question2idx)
+        df['q_idx'] = df['question_id'].astype(int)
         # 映射用户 ID（如果提供映射）
         if user2idx is not None:
-            df['u_idx'] = df['user_id'].astype(str).map(user2idx)
+            df['u_idx'] = df['user_id'].astype(int)
         else:
             df['u_idx'] = df['user_id'].astype(int)
         df = df.dropna(subset=['q_idx', 'u_idx', 'correct'])
@@ -131,4 +131,3 @@ def get_datasets(
     valid_ds = CDMDataset(valid_csv, question2idx, q_matrix)
     test_ds  = CDMDataset(test_csv,  question2idx, q_matrix)
     return train_ds, valid_ds, test_ds
-
