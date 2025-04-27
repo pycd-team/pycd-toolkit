@@ -4,6 +4,8 @@ import os
 import json
 from .utils import sta_infos, write_txt, format_list2str
 
+KEYS = ["user_id", "skill_id", "problem_id"]
+
 def set_seed(seed):
     """设置全局随机种子，确保实验可重复性
     
@@ -30,32 +32,32 @@ def set_seed(seed):
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":16:8"
 
 def generate_consistent_random_order(df, seed=42):
-    """为所有用户和问题生成一致的随机顺序
+    """为所有学生和问题生成一致的随机顺序
     
     Args:
         df (DataFrame): 原始数据框
         seed (int): 随机种子
         
     Returns:
-        dict: 用户问题对到随机顺序的映射
+        dict: 学生问题对到随机顺序的映射
     """
     set_seed(seed)
     
-    # 获取所有唯一的用户-问题对
-    user_problem_pairs = df[['user_id', 'problem_id']].drop_duplicates()
+    # 获取所有唯一的学生-问题对
+    student_problem_pairs = df[['user_id', 'problem_id']].drop_duplicates()
     
-    # 为每个用户生成一致的随机顺序
+    # 为每个学生生成一致的随机顺序
     random_orders = {}
     
-    # 对每个用户分别处理
-    for user_id in user_problem_pairs['user_id'].unique():
-        # 获取该用户的所有问题
-        problems = user_problem_pairs[user_problem_pairs['user_id'] == user_id]['problem_id'].tolist()
+    # 对每个学生分别处理
+    for student_id in student_problem_pairs['user_id'].unique():
+        # 获取该学生的所有问题
+        problems = student_problem_pairs[student_problem_pairs['user_id'] == student_id]['problem_id'].tolist()
         # 生成随机索引
         random_indices = np.random.permutation(len(problems))
         # 为每个问题分配一个随机顺序
         for idx, problem_id in enumerate(problems):
-            random_orders[(user_id, problem_id)] = random_indices[idx]
+            random_orders[(student_id, problem_id)] = random_indices[idx]
     
     return random_orders
 
@@ -76,23 +78,41 @@ def create_consistent_id_mappings(df, write_file_base, seed=42):
     id_mappings = {
         "user_id": {},
         "problem_id": {},
-        "skill_id": {}
+        "skill_id": {},
+        "subskill_id": {}  # 为子技能创建映射
     }
     
     # 按字母顺序排序以确保一致性
-    users = sorted(df['user_id'].unique())
+    students = sorted(df['user_id'].unique())
     problems = sorted(df['problem_id'].unique())
     skills = sorted(df['skill_id'].unique())
     
+    # 收集所有独立的子技能
+    all_subskills = set()
+    for skill in skills:
+        # 处理复合技能ID，例如 "2_3_4"
+        subskills = str(skill).split('_')
+        for subskill in subskills:
+            if subskill.strip():  # 确保子技能ID不为空
+                all_subskills.add(subskill)
+    
+    # 排序子技能以确保一致性
+    sorted_subskills = sorted(all_subskills)
+    
     # 创建映射
-    for i, user in enumerate(users):
-        id_mappings["user_id"][str(user)] = i + 1
+    for i, student in enumerate(students):
+        id_mappings["user_id"][str(student)] = i + 1
     
     for i, problem in enumerate(problems):
         id_mappings["problem_id"][str(problem)] = i + 1
     
+    # 为复合技能ID创建映射 - 保持原始技能ID格式不变
     for i, skill in enumerate(skills):
         id_mappings["skill_id"][str(skill)] = i + 1
+    
+    # 为单独的子技能创建映射
+    for i, subskill in enumerate(sorted_subskills):
+        id_mappings["subskill_id"][str(subskill)] = i + 1
     
     # 保存映射
     mapping_file = os.path.join(os.path.dirname(write_file_base), "id_mapping.json")
@@ -118,76 +138,73 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, alpha=0.5,
     set_seed(seed)
     stares = []
     
-    KEYS = ["user_id", "skill_id", "problem_id"]
-    
     # 加载数据
-    df = pd.read_csv(read_file, encoding='latin-1', dtype=str)
-    
+    df = pd.read_csv(read_file, encoding = 'latin-1', dtype=str)
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
+    df['tmp_index'] = range(len(df))
+    
     # 数据清洗和预处理
     clean_df = df.dropna(subset=["user_id", "problem_id", "skill_id", "correct", "order_id"])
-    
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(clean_df, KEYS, stares)
     print(f"NA after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
-    # 为每个学生的答题序列随机打乱顺序
-    shuffled_rows = []
-    for user_id, user_data in clean_df.groupby('user_id'):
-        user_records = user_data.to_dict('records')
-        np.random.shuffle(user_records)
-        for i, record in enumerate(user_records):
-            record['order_id'] = str(i)  # 更新为新的随机顺序
-            shuffled_rows.append(record)
-    
-    # 创建新的随机排序数据框
-    shuffled_df = pd.DataFrame(shuffled_rows)
-    
-    # 生成一致的ID映射
+    # 创建一致的ID映射 - 这应该在所有数据处理前完成
     write_file_base = os.path.dirname(write_file)
-    id_mappings = create_consistent_id_mappings(shuffled_df, write_file_base, seed)
+    id_mappings = create_consistent_id_mappings(clean_df, write_file_base, seed)
     
-    # 添加技能ID映射
-    shuffled_df['skill_id_mapped'] = shuffled_df['skill_id'].apply(lambda x: id_mappings["skill_id"][str(x)])
+    # 为排序目的创建一个内部使用的子技能映射列
+    # 注意：这只用于内部排序，不会影响最终输出的skill_id
+    def map_subskills(skill_str):
+        subskills = str(skill_str).split('_')
+        # 将每个子技能映射到一个ID
+        mapped_subskills = [id_mappings["subskill_id"].get(str(s), 0) for s in subskills if s.strip()]
+        # 为了排序目的，可以将映射的子技能合并为一个字符串或数字
+        # 这里简单地将第一个子技能的ID用于排序
+        return mapped_subskills[0] if mapped_subskills else 0
     
-    # 生成一致的随机顺序 (为了保持与其他数据集处理的一致性)
-    random_orders = generate_consistent_random_order(shuffled_df, seed)
-    shuffled_df['random_order'] = shuffled_df.apply(lambda row: random_orders.get((row['user_id'], row['problem_id']), 0), axis=1)
+    # 添加用于排序的映射子技能ID
+    clean_df['skill_id_mapped'] = clean_df['skill_id'].apply(map_subskills)
     
-    # 添加tmp_index以保持稳定性
-    shuffled_df['tmp_index'] = range(len(shuffled_df))
+    # 生成一致的随机顺序
+    random_orders = generate_consistent_random_order(clean_df, seed)
     
-    # 确保correct列为数值类型
+    # 为数据添加随机顺序
+    clean_df['random_order'] = clean_df.apply(lambda row: random_orders.get((row['user_id'], row['problem_id']), 0), axis=1)
+    
+    # 转换correct列为数值型，以便计算平均值
     clean_df['correct'] = clean_df['correct'].astype(float)
     
     # 根据不同模式处理数据
     if mode == 1:
         # 模式1: 保留每个用户对每个问题的第一次作答
-        processed_df = shuffled_df.sort_values(by=['user_id', 'problem_id', 'order_id', 'tmp_index'])
-        processed_df = processed_df.drop_duplicates(subset=['user_id', 'problem_id'], keep='first')
+        clean_df = clean_df.sort_values(by=['user_id', 'problem_id', 'order_id', 'tmp_index'])
+        clean_df = clean_df.drop_duplicates(subset=['user_id', 'problem_id'], keep='first')
         
-        ins, us, qs, cs, avgins, avgcq, na = sta_infos(processed_df, KEYS, stares)
+        ins, us, qs, cs, avgins, avgcq, na = sta_infos(clean_df, KEYS, stares)
         print(f"First interaction keep after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
+        
+        processed_df = clean_df
         
     elif mode == 2:
         # 模式2: 计算每个用户对每个问题的平均准确率
-        avg_correct = shuffled_df.groupby(['user_id', 'problem_id']).agg({
+        avg_correct = clean_df.groupby(['user_id', 'problem_id']).agg({
             'correct': 'mean',
             'skill_id': 'first',
             'skill_id_mapped': 'first',
-            'random_order': 'first',
             'order_id': 'first',
-            'tmp_index': 'first'
+            'tmp_index': 'first',
+            'random_order': 'first'
         }).reset_index()
         
         # 计算每个问题被作答的次数
-        attempt_counts = shuffled_df.groupby(['user_id', 'problem_id']).size().reset_index(name='attempt_count')
+        attempt_counts = clean_df.groupby(['user_id', 'problem_id']).size().reset_index(name='attempt_count')
         avg_correct = pd.merge(avg_correct, attempt_counts, on=['user_id', 'problem_id'])
         
         # 打印多次尝试的信息
         multi_attempts = avg_correct[avg_correct['attempt_count'] > 1]
-        print(f"Number of user-questions with multiple attempts: {len(multi_attempts)}")
+        print(f"Number of student-questions with multiple attempts: {len(multi_attempts)}")
         
         ins, us, qs, cs, avgins, avgcq, na = sta_infos(avg_correct, KEYS, stares)
         print(f"Average accuracy after grouping interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
@@ -196,24 +213,24 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, alpha=0.5,
         
     elif mode == 3:
         # 模式3: 对多次作答使用加权平均
-        # 1. 计算每个用户对每个问题的平均准确率
-        user_problem_avg = shuffled_df.groupby(['user_id', 'problem_id']).agg({
+        # 1. 计算每个学生对每个问题的平均准确率
+        user_problem_avg = clean_df.groupby(['user_id', 'problem_id']).agg({
             'correct': 'mean',
             'skill_id': 'first',
             'skill_id_mapped': 'first',
-            'random_order': 'first',
             'order_id': 'first',
-            'tmp_index': 'first'
+            'tmp_index': 'first',
+            'random_order': 'first'
         }).reset_index()
         
         # 2. 计算每个问题的全局平均准确率
-        problem_global_avg = shuffled_df.groupby('problem_id')['correct'].mean().reset_index(name='global_avg')
+        problem_global_avg = clean_df.groupby('problem_id')['correct'].mean().reset_index(name='global_avg')
         
         # 3. 合并全局平均准确率
         merged_df = pd.merge(user_problem_avg, problem_global_avg, on='problem_id')
         
         # 4. 计算尝试次数
-        attempt_counts = shuffled_df.groupby(['user_id', 'problem_id']).size().reset_index(name='attempt_count')
+        attempt_counts = clean_df.groupby(['user_id', 'problem_id']).size().reset_index(name='attempt_count')
         merged_df = pd.merge(merged_df, attempt_counts, on=['user_id', 'problem_id'])
         
         # 5. 对多次回答的问题应用加权平均
@@ -225,7 +242,7 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, alpha=0.5,
         
         # 打印多次尝试的信息
         multi_attempts = merged_df[multi_attempt_mask]
-        print(f"Number of user-questions with multiple attempts: {len(multi_attempts)}")
+        print(f"Number of student-questions with multiple attempts: {len(multi_attempts)}")
         print(f"Alpha value for weighting: {alpha}")
         
         ins, us, qs, cs, avgins, avgcq, na = sta_infos(merged_df, KEYS, stares)
@@ -234,45 +251,37 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, alpha=0.5,
         processed_df = merged_df
     
     # 处理用户交互数据
-    user_inter = []
+    user_inters = []
     
     # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
     sorted_users = sorted(processed_df['user_id'].unique())
     
     for user in sorted_users:
         group = processed_df[processed_df['user_id'] == user]
-        # 按照随机顺序排序
+        # 按照随机顺序排序，而不是原来的tmp_index
         group = group.sort_values('random_order')
+        
         seq_len = len(group)
-        
-        # 提取数据
-        seq_problems = format_list2str(group['problem_id'])
-        seq_skills = format_list2str(group['skill_id_mapped'])
-        
-        # 根据模式选择是否保留小数准确率
-        if mode == 1:
-            seq_ans = format_list2str(group['correct'].astype(int))  # 模式1使用整数
-        else:
-            seq_ans = format_list2str(group['correct'])  # 模式2和3保留小数
-            
-        # 该数据集没有时间信息，使用NA
-        seq_start_time = ["NA"]
-        seq_response_cost = ["NA"]
+        seq_problems = group['problem_id'].tolist()
+        seq_skills = group['skill_id'].tolist()
+        seq_ans = group['correct'].tolist()
+        seq_start_time = ['NA']
+        seq_response_cost = ['NA']
         
         assert seq_len == len(seq_problems) == len(seq_skills) == len(seq_ans)
         
-        user_inter.append(
+        user_inters.append(
             [[str(user), str(seq_len)], 
-             seq_problems, 
-             seq_skills, 
-             seq_ans, 
+             format_list2str(seq_problems), 
+             format_list2str(seq_skills), 
+             format_list2str(seq_ans), 
              seq_start_time, 
              seq_response_cost])
     
     # 确保目录存在
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     
-    # 保存技能映射字典以便后续使用
+    # 保存技能映射字典以便后续使用 - 保持与原代码相同的输出格式
     skill_mapping_file = write_file.replace('.txt', '_skill_map.csv')
     os.makedirs(os.path.dirname(skill_mapping_file), exist_ok=True)
     
@@ -282,10 +291,19 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, alpha=0.5,
             f.write(f"{skill},{id}\n")
     print(f"Skill mapping saved to: {skill_mapping_file}")
     
-    write_txt(write_file, user_inter)
+    # 额外保存子技能映射（可选，方便调试）
+    subskill_mapping_file = write_file.replace('.txt', '_subskill_map.csv')
+    with open(subskill_mapping_file, 'w', encoding='utf-8') as f:
+        f.write("subskill,subskill_id\n")
+        for subskill, id in sorted(id_mappings["subskill_id"].items()):
+            f.write(f"{subskill},{id}\n")
+    print(f"Subskill mapping saved to: {subskill_mapping_file}")
+    
+    write_txt(write_file, user_inters)
     print("\n".join(stares))
+    return
 
-def read_data_from_csv_mode_1(read_file, write_file, seed=112):
+def read_data_from_csv_mode_1(read_file, write_file, seed=42):
     """模式1: 保留每个用户对每个问题的第一次作答，并随机打乱用户的作答序列
     
     Args:
@@ -295,7 +313,7 @@ def read_data_from_csv_mode_1(read_file, write_file, seed=112):
     """
     process_data_with_consistent_order(read_file, write_file, mode=1, seed=seed)
 
-def read_data_from_csv_mode_2(read_file, write_file, seed=112):
+def read_data_from_csv_mode_2(read_file, write_file, seed=42):
     """模式2: 计算每个用户对每个问题的平均准确率，并随机打乱用户的作答序列
     
     Args:
@@ -305,7 +323,7 @@ def read_data_from_csv_mode_2(read_file, write_file, seed=112):
     """
     process_data_with_consistent_order(read_file, write_file, mode=2, seed=seed)
 
-def read_data_from_csv_mode_3(read_file, write_file, alpha=0.5, seed=112):
+def read_data_from_csv_mode_3(read_file, write_file, alpha=0.5, seed=42):
     """模式3: 对多次作答使用加权平均（结合个人和全局平均），并随机打乱用户的作答序列
     
     Args:
