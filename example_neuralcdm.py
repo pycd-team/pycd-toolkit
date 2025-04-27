@@ -8,7 +8,7 @@ import pandas as pd
 from torch.utils.data import DataLoader
 from pycd.models.neuralcdm import NeuralCDM
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
-from pycd.data.dataset import load_question_mapping, load_q_matrix, get_datasets
+from pycd.datasets.dataset import load_question_mapping, load_q_matrix, get_datasets
 from pycd.train.trainer    import Trainer, EarlyStopping  
 from pycd.evaluate.metrics import accuracy, auc, rmse, doa
 
@@ -16,7 +16,7 @@ def main():
     # ----------------------
     # 1. 路径配置
     # ----------------------
-    base_dir = os.path.join(proj_root, 'data', 'math1')
+    base_dir = os.path.join(proj_root, 'data', 'assist2009')
     mapping_path = os.path.join(base_dir, 'id_mapping.json')
     q_matrix_path = os.path.join(base_dir, 'q_matrix.txt')
     train_csv = os.path.join(base_dir, 'train.csv')
