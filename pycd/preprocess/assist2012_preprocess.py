@@ -343,7 +343,7 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, time_gap_w
         sorted_students = sorted(processed_df['studentId'].unique())
     
     
-    for student in sorted_students:
+    for user in sorted_students:
         group = processed_df[processed_df['user_id'] == user]
         # 按照随机顺序排序
         group = group.sort_values('random_order')
