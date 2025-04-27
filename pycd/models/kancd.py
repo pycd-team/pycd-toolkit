@@ -5,8 +5,8 @@ import torch.nn.functional as F
 from .base import BaseCDModel
 
 class PosLinear(nn.Linear):
-    def forward(self, input):
-        weight = 2 * F.relu(-self.weight) + self.weight
+    def forward(self, input: torch.Tensor) -> torch.Tensor:
+        weight = 2 * F.relu(1 * torch.neg(self.weight)) + self.weight
         return F.linear(input, weight, self.bias)
 
 class KaNCD(BaseCDModel):
@@ -20,14 +20,24 @@ class KaNCD(BaseCDModel):
         
         super().__init__()
         self.n_concepts = n_concepts
+        self.n_exercises = n_exercises
+        self.n_students = n_students
         self.emb_dim = emb_dim
         self.mf_type = mf_type
+        self.prednet_len1, self.prednet_len2 = hidden_dims
 
-        # 嵌入层
+        # 嵌入层 - 保持与原始实现相同的命名
         self.student_emb = nn.Embedding(n_students, emb_dim)
         self.exercise_emb = nn.Embedding(n_exercises, emb_dim)
         self.knowledge_emb = nn.Parameter(torch.zeros(n_concepts, emb_dim))
         self.e_discrimination = nn.Embedding(n_exercises, 1)
+
+        # 预测网络 
+        self.prednet_full1 = PosLinear(n_concepts, self.prednet_len1)
+        self.drop_1 = nn.Dropout(p=dropout[0])
+        self.prednet_full2 = PosLinear(self.prednet_len1, self.prednet_len2)
+        self.drop_2 = nn.Dropout(p=dropout[1])
+        self.prednet_full3 = PosLinear(self.prednet_len2, 1)
 
         # MF类型特定的层
         if mf_type == 'gmf':
@@ -42,66 +52,53 @@ class KaNCD(BaseCDModel):
             self.stat_full1 = nn.Linear(2 * emb_dim, emb_dim)
             self.stat_full2 = nn.Linear(emb_dim, 1)
 
-        # 预测网络
-        d1, d2 = hidden_dims
-        self.fc1 = PosLinear(n_concepts, d1)
-        self.drop1 = nn.Dropout(dropout[0])
-        self.fc2 = PosLinear(d1, d2)
-        self.drop2 = nn.Dropout(dropout[1])
-        self.fc3 = PosLinear(d2, 1)
-
-        # 参数初始化
+        # 参数初始化 - 与原始实现保持一致
         for name, param in self.named_parameters():
             if 'weight' in name:
                 nn.init.xavier_normal_(param)
         nn.init.xavier_normal_(self.knowledge_emb)
-
-    def _get_knowledge_state(self, stu_emb):
-        batch, dim = stu_emb.size()
-        stu_emb = stu_emb.view(batch, 1, dim).repeat(1, self.n_concepts, 1)
-        knowledge_emb = self.knowledge_emb.repeat(batch, 1).view(batch, self.n_concepts, -1)
-
-        if self.mf_type == 'mf':
-            return torch.sigmoid((stu_emb * knowledge_emb).sum(dim=-1, keepdim=False))
-        elif self.mf_type == 'gmf':
-            return torch.sigmoid(self.stat_full(stu_emb * knowledge_emb)).view(batch, -1)
-        elif self.mf_type == 'ncf1':
-            return torch.sigmoid(self.stat_full(torch.cat((stu_emb, knowledge_emb), dim=-1))).view(batch, -1)
-        elif self.mf_type == 'ncf2':
-            x = torch.sigmoid(self.stat_full1(torch.cat((stu_emb, knowledge_emb), dim=-1)))
-            return torch.sigmoid(self.stat_full2(x)).view(batch, -1)
-
-    def _get_knowledge_difficulty(self, exer_emb):
-        batch, dim = exer_emb.size()
-        exer_emb = exer_emb.view(batch, 1, dim).repeat(1, self.n_concepts, 1)
-        knowledge_emb = self.knowledge_emb.repeat(batch, 1).view(batch, self.n_concepts, -1)
-
-        if self.mf_type == 'mf':
-            return torch.sigmoid((exer_emb * knowledge_emb).sum(dim=-1, keepdim=False))
-        elif self.mf_type == 'gmf':
-            return torch.sigmoid(self.k_diff_full(exer_emb * knowledge_emb)).view(batch, -1)
-        elif self.mf_type == 'ncf1':
-            return torch.sigmoid(self.k_diff_full(torch.cat((exer_emb, knowledge_emb), dim=-1))).view(batch, -1)
-        elif self.mf_type == 'ncf2':
-            x = torch.sigmoid(self.k_diff_full1(torch.cat((exer_emb, knowledge_emb), dim=-1)))
-            return torch.sigmoid(self.k_diff_full2(x)).view(batch, -1)
 
     def forward(self, stu_id, exer_id, q_vector):
         # 获取嵌入
         stu_emb = self.student_emb(stu_id)
         exer_emb = self.exercise_emb(exer_id)
         
-        # 获取知识状态和难度
-        knowledge_state = self._get_knowledge_state(stu_emb)
-        knowledge_diff = self._get_knowledge_difficulty(exer_emb)
+        # 获取知识状态 (knowledge proficiency)
+        batch, dim = stu_emb.size()
+        stu_emb_expanded = stu_emb.view(batch, 1, dim).repeat(1, self.n_concepts, 1)
+        knowledge_emb_expanded = self.knowledge_emb.repeat(batch, 1).view(batch, self.n_concepts, -1)
         
+        if self.mf_type == 'mf':  # simply inner product
+            stat_emb = torch.sigmoid((stu_emb_expanded * knowledge_emb_expanded).sum(dim=-1, keepdim=False))
+        elif self.mf_type == 'gmf':
+            stat_emb = torch.sigmoid(self.stat_full(stu_emb_expanded * knowledge_emb_expanded)).view(batch, -1)
+        elif self.mf_type == 'ncf1':
+            stat_emb = torch.sigmoid(self.stat_full(torch.cat((stu_emb_expanded, knowledge_emb_expanded), dim=-1))).view(batch, -1)
+        elif self.mf_type == 'ncf2':
+            stat_emb = torch.sigmoid(self.stat_full1(torch.cat((stu_emb_expanded, knowledge_emb_expanded), dim=-1)))
+            stat_emb = torch.sigmoid(self.stat_full2(stat_emb)).view(batch, -1)
+            
+        # 获取知识难度
+        batch, dim = exer_emb.size()
+        exer_emb_expanded = exer_emb.view(batch, 1, dim).repeat(1, self.n_concepts, 1)
+        
+        if self.mf_type == 'mf':
+            k_difficulty = torch.sigmoid((exer_emb_expanded * knowledge_emb_expanded).sum(dim=-1, keepdim=False))
+        elif self.mf_type == 'gmf':
+            k_difficulty = torch.sigmoid(self.k_diff_full(exer_emb_expanded * knowledge_emb_expanded)).view(batch, -1)
+        elif self.mf_type == 'ncf1':
+            k_difficulty = torch.sigmoid(self.k_diff_full(torch.cat((exer_emb_expanded, knowledge_emb_expanded), dim=-1))).view(batch, -1)
+        elif self.mf_type == 'ncf2':
+            k_difficulty = torch.sigmoid(self.k_diff_full1(torch.cat((exer_emb_expanded, knowledge_emb_expanded), dim=-1)))
+            k_difficulty = torch.sigmoid(self.k_diff_full2(k_difficulty)).view(batch, -1)
+            
         # 获取练习区分度
-        disc = torch.sigmoid(self.e_discrimination(exer_id))
+        e_discrimination = torch.sigmoid(self.e_discrimination(exer_id))
         
-        # 预测层
-        x = disc * (knowledge_state - knowledge_diff) * q_vector
-        x = self.drop1(torch.tanh(self.fc1(x)))
-        x = self.drop2(torch.tanh(self.fc2(x)))
-        y = torch.sigmoid(self.fc3(x)).view(-1)
+        # 预测网络
+        input_x = e_discrimination * (stat_emb - k_difficulty) * q_vector
+        input_x = self.drop_1(torch.tanh(self.prednet_full1(input_x)))
+        input_x = self.drop_2(torch.tanh(self.prednet_full2(input_x)))
+        output = torch.sigmoid(self.prednet_full3(input_x))
         
-        return y
+        return output.view(-1)

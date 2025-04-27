@@ -8,7 +8,7 @@ import pandas as pd
 from torch.utils.data import DataLoader
 from pycd.models.kancd import KaNCD
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
-from pycd.data.dataset import load_question_mapping, load_q_matrix, get_datasets
+from pycd.datasets.dataset import load_question_mapping, load_q_matrix, get_datasets
 from pycd.train.trainer import Trainer, EarlyStopping
 from pycd.evaluate.metrics import accuracy, auc
 
@@ -16,7 +16,7 @@ def main():
     # ----------------------
     # 1. 路径配置
     # ----------------------
-    base_dir = os.path.join(proj_root, 'data', 'assist2009')
+    base_dir = os.path.join(proj_root, 'data', 'math1')
     mapping_path = os.path.join(base_dir, 'id_mapping.json')
     q_matrix_path = os.path.join(base_dir, 'q_matrix.txt')
     train_csv = os.path.join(base_dir, 'train.csv')
@@ -41,10 +41,10 @@ def main():
     # ----------------------
     # 4. 超参数配置
     # ----------------------
-    hidden_dims = (256, 128)  # KaNCD使用的隐层维度
+    hidden_dims = (512, 256)  # KaNCD使用的隐层维度
     dropout = (0.5, 0.5)
     emb_dim = 20  # KaNCD特有的嵌入维度
-    mf_type = 'gmf'  # KaNCD特有的矩阵分解类型
+    mf_type = 'ncf2'  # KaNCD特有的矩阵分解类型
     lr = 2e-3
     batch_size = 256
     epochs = 30
