@@ -114,9 +114,9 @@ def read_data(fname, min_seq_len=3, response_set=None):
     print(f"删除序列长度不足{min_seq_len}的学生数: {delstu}, 删除的交互数: {delnum}, 无效回答数: {badr}, 有效交互数: {goodnum}")
     return df, effective_keys
 
-def build_q_matrix(df, save_path):
+def build_item_matrix(df, save_path):
     """
-    构建Q矩阵(问题-知识点矩阵)并保存为txt文件，保持概念的原始顺序
+    (问题-知识点矩阵)并保存为txt文件，使用id原始值
     
     Args:
         df: 包含问题和概念的数据框
@@ -151,7 +151,7 @@ def build_q_matrix(df, save_path):
         for q, kcs in q_kc_dict.items():
             f.write(f"{q}:{','.join(kcs)}\n")
     
-    print(f"Q矩阵已保存到 {save_path}, 包含 {len(q_kc_dict)} 个问题")
+    print(f"问题-知识点对应关系已保存到 {save_path}, 包含 {len(q_kc_dict)} 个问题")
     return q_kc_dict
 
 def id_mapping(df):
@@ -202,16 +202,17 @@ def id_mapping(df):
     
     return dkeyid2idx
 
-def split_user_sequence(df, id_maps=None):
+def split_user_sequence(df, id_maps=None, train_ratio=0.7, val_ratio=0.1):
     """
-    对每个学生的序列使用留出法7：1：2划分数据集
+    对每个学生的序列使用留出法train_ratio: val_ratio: 1-train_ratio-val_ratio 划分数据集
     处理多次作答题目，保留平均正确率
     仅在训练集中使用非0/1值数据
     """
     train_rows = []
     valid_rows = []
     test_rows = []
-    
+    print(f"数据划分比例大小: {train_ratio:.1f}:{val_ratio:.1f}:{(1-train_ratio-val_ratio):.1f}")
+
     for user_id, group in df.groupby("uid"):
         # 提取用户序列信息
         for _, row in group.iterrows():
@@ -220,10 +221,9 @@ def split_user_sequence(df, id_maps=None):
             
             # 计算划分位置
             seq_len = len(questions)
-            train_end = int(seq_len * 0.7)
-            valid_end = train_end + int(seq_len * 0.1)
+            train_end = int(seq_len * train_ratio)
+            valid_end = train_end + int(seq_len * val_ratio)
             
-            # 创建三个子序列
             for i in range(seq_len):
                 q_id = questions[i]
                 correct = float(responses[i])
@@ -244,7 +244,7 @@ def split_user_sequence(df, id_maps=None):
                         "correct": correct
                     }
                 
-                # 检查正确率是否为0或1
+                # 检查label是否为0或1(mode=2/3用)
                 is_binary = (correct == 0.0 or correct == 1.0)
                 
                 if i < train_end:
@@ -273,9 +273,9 @@ def split_user_sequence(df, id_maps=None):
     
     return train_df, valid_df, test_df
 
-def create_item_file(df, id_maps, save_path):
+def create_q_matrix_file(df, id_maps, save_path):
     """
-    创建item.csv文件，使用正确的引号格式表示概念列表
+    创建q_matrix.csv文件，使用正确的引号格式表示概念列表
     直接写入CSV以避免pandas的引号转义行为
     """
     # 构建问题-概念映射
@@ -332,9 +332,8 @@ def create_item_file(df, id_maps, save_path):
                 # 单个概念也使用方括号，不需要引号
                 f.write(f"{q_idx},[{mapped_kcs[0]}]\n")
     
-    print(f"Item文件已保存到 {save_path}")
+    print(f"Q-matrix文件已保存到 {save_path}")
     
-    # 返回一个虚拟的DataFrame以保持API兼容性
     return pd.read_csv(save_path)
 
 def calculate_statistics(train_df, valid_df, test_df, item_df):
@@ -439,9 +438,9 @@ def write_config(config_path, dataset_name, stats, id_maps, data_path, split_mod
     
     print(f"配置信息已保存到 {config_path}")
 
-def main(dname, fname, dataset_name, config_path, min_seq_len=3, split_mode=1):
+def main(dname, fname, dataset_name, config_path, min_seq_len=15, split_mode=1, train_ratio=0.7, val_ratio=0.1):
     """
-    处理数据集的主函数，修正数据处理流程
+    处理数据集的主函数
     """
     # 创建目录
     os.makedirs(dname, exist_ok=True)
@@ -454,9 +453,9 @@ def main(dname, fname, dataset_name, config_path, min_seq_len=3, split_mode=1):
         print("错误: 数据缺少必要的字段(questions, concepts, responses)")
         return
     
-    # 2. 构建Q矩阵
-    q_matrix_path = os.path.join(dname, "q_matrix.txt")
-    q_kc_dict = build_q_matrix(df, q_matrix_path)
+    # 2. 构建Q矩阵-映射前id值
+    q_matrix_path = os.path.join(dname, "que_kc_matrix.txt")
+    q_kc_dict = build_item_matrix(df, q_matrix_path)
     
     # 3. 创建ID映射字典
     id_maps = id_mapping(df)
@@ -468,16 +467,16 @@ def main(dname, fname, dataset_name, config_path, min_seq_len=3, split_mode=1):
     print(f"ID映射已保存到 {id_map_path}")
     
     # 4. 数据集划分 - 使用映射后的ID
-    train_df, valid_df, test_df = split_user_sequence(df, id_maps)
+    train_df, valid_df, test_df = split_user_sequence(df, id_maps, train_ratio, val_ratio)
     
     # 5. 保存数据集
     train_df.to_csv(os.path.join(dname, "train.csv"), index=False)
     valid_df.to_csv(os.path.join(dname, "valid.csv"), index=False)
     test_df.to_csv(os.path.join(dname, "test.csv"), index=False)
     
-    # 6. 创建item文件 - 使用正确格式的多概念表示
-    item_path = os.path.join(dname, "item.csv")
-    item_df = create_item_file(df, id_maps, item_path)
+    # 6. 创建Q矩阵 -映射后id值
+    item_path = os.path.join(dname, "q_matrix.csv")
+    item_df = create_q_matrix_file(df, id_maps, item_path)
     
     # 7. 计算统计信息
     stats = calculate_statistics(train_df, valid_df, test_df, item_df)
@@ -489,25 +488,8 @@ def main(dname, fname, dataset_name, config_path, min_seq_len=3, split_mode=1):
 
 # 主函数调用示例
 if __name__ == "__main__":
-    # 在Jupyter中测试时使用的参数设置
-    # # 将这些替换为你想要的值
-    # data_dir = './gen/processed_data'  
-    # input_file = './data.txt'  
-    # dataset_name = 'assist2009'  
-    # config_file = './gen/data_config.json'  
-    # min_seq_len = 10
+   
 
-    # 直接调用函数
-    main(data_dir, input_file, dataset_name, config_file, min_seq_len, split_mode)
-    # 可以通过命令行参数设置
-    # import argparse
-    # parser = argparse.ArgumentParser(description='处理教育数据集')
-    # parser.add_argument('--data_dir', type=str, required=True, help='数据保存目录')
-    # parser.add_argument('--input_file', type=str, required=True, help='输入文件路径')
-    # parser.add_argument('--dataset_name', type=str, required=True, help='数据集名称')
-    # parser.add_argument('--config_file', type=str, required=True, help='配置文件路径')
-    # parser.add_argument('--min_seq_len', type=int, default=3, help='最小序列长度')
+
+    main(data_dir, input_file, dataset_name, config_file, min_seq_len, split_mode, train_ratio, val_ratio)
     
-    # args = parser.parse_args()
-    
-    # process_dataset(args.data_dir, args.input_file, args.dataset_name, args.config_file, args.min_seq_len)

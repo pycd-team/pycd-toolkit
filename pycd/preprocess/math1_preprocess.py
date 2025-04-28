@@ -30,7 +30,7 @@ def set_seed(seed):
 q_file = "../data/math1/q.txt"
 KEYS = ["user_id", "skill_id", "problem_id"]
 
-def read_data_from_txt_mode(math1_file, write_file, seed=42):
+def read_data_from_txt(math1_file, write_file, seed=42):
     """
     处理方式1：只保留每个学生对每个问题的第一次作答记录，并对每个学生的答题顺序随机打乱
     """

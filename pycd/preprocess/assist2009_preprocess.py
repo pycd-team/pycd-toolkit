@@ -125,7 +125,7 @@ def create_consistent_id_mappings(df, write_file_base, seed=42):
     
     return id_mappings
 
-def process_data_with_consistent_order(read_file, write_file, mode=1, alpha=0.5, seed=42):
+def process_data_with_consistent_order(read_file, write_file, mode=1, seed=42, alpha=0.5):
     """使用一致的随机顺序处理数据
     
     Args:
@@ -291,7 +291,7 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, alpha=0.5,
             f.write(f"{skill},{id}\n")
     print(f"Skill mapping saved to: {skill_mapping_file}")
     
-    # 额外保存子技能映射（可选，方便调试）
+    
     subskill_mapping_file = write_file.replace('.txt', '_subskill_map.csv')
     with open(subskill_mapping_file, 'w', encoding='utf-8') as f:
         f.write("subskill,subskill_id\n")
@@ -303,33 +303,23 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, alpha=0.5,
     print("\n".join(stares))
     return
 
-def read_data_from_csv_mode_1(read_file, write_file, seed=42):
-    """模式1: 保留每个用户对每个问题的第一次作答，并随机打乱用户的作答序列
+def read_data_from_csv(read_file, write_file, split_mode, seed=42):
+    """处理CSV数据并输出到TXT文件，根据不同的模式选择不同的处理策略
     
     Args:
         read_file (str): 输入CSV文件路径
         write_file (str): 输出TXT文件路径
-        seed (int): 随机种子
-    """
-    process_data_with_consistent_order(read_file, write_file, mode=1, seed=seed)
-
-def read_data_from_csv_mode_2(read_file, write_file, seed=42):
-    """模式2: 计算每个用户对每个问题的平均准确率，并随机打乱用户的作答序列
+        split_mode (int): 处理模式 
+            1: 保留每个用户对每个问题的第一次作答，并随机打乱用户的作答序列
+            2: 计算每个用户对每个问题的平均准确率，并随机打乱用户的作答序列
+            3: 对多次作答使用加权平均（结合个人和全局平均），并随机打乱用户的作答序列
+        seed (int, optional): 随机种子。默认为42。
     
-    Args:
-        read_file (str): 输入CSV文件路径
-        write_file (str): 输出TXT文件路径
-        seed (int): 随机种子
+    Raises:
+        ValueError: 如果指定了不支持的处理模式
     """
-    process_data_with_consistent_order(read_file, write_file, mode=2, seed=seed)
-
-def read_data_from_csv_mode_3(read_file, write_file, alpha=0.5, seed=42):
-    """模式3: 对多次作答使用加权平均（结合个人和全局平均），并随机打乱用户的作答序列
+    if split_mode not in [1, 2, 3]:
+        raise ValueError(f"不支持的处理模式: {split_mode}")
     
-    Args:
-        read_file (str): 输入CSV文件路径
-        write_file (str): 输出TXT文件路径
-        alpha (float): 个人准确率权重系数（0-1之间）
-        seed (int): 随机种子
-    """
-    process_data_with_consistent_order(read_file, write_file, mode=3, alpha=alpha, seed=seed)
+    # 所有模式都使用同一个基础函数，将模式作为参数传入
+    process_data_with_consistent_order(read_file, write_file, mode=split_mode, seed=seed)

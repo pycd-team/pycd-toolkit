@@ -225,7 +225,7 @@ def format_list2str(data_list):
     """
     return [str(x) for x in data_list]
 
-def process_data_with_consistent_order(read_file, write_file, dq2c, mode=1, time_gap_weeks=0, alpha=0.5, seed=42):
+def process_data_with_consistent_order(read_file, write_file,mode=1, time_gap_weeks=0, dq2c=None, seed=42, alpha=0.5):
     """使用一致的随机顺序处理数据
     
     Args:
@@ -381,10 +381,10 @@ def process_data_with_consistent_order(read_file, write_file, dq2c, mode=1, time
     # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
     if time_gap_weeks > 0:
         # 当应用时间间隔切分时，使用字符串排序
-        sorted_students = sorted(processed_df['studentId'].unique(), key=str)
+        sorted_students = sorted(processed_df['user_id'].unique(), key=str)
     else:
         # 未应用时间间隔切分时，使用默认排序
-        sorted_students = sorted(processed_df['studentId'].unique())
+        sorted_students = sorted(processed_df['user_id'].unique())
     
     for user in sorted_students:
         group = processed_df[processed_df['user_id'] == user]
@@ -443,39 +443,25 @@ def process_data_with_consistent_order(read_file, write_file, dq2c, mode=1, time
     print("\n".join(stares))
     return
 
-def read_data_from_csv_mode_1(read_file, write_file, dq2c, time_gap_weeks=0, seed=42):
-    """模式1: 保留每个用户对每个题目的第一次作答，并随机打乱用户的作答序列
+def read_data_from_csv(read_file, write_file, split_mode, time_gap_weeks, dq2c, seed=42):
+    """处理CSV数据并输出到TXT文件，根据不同的模式选择不同的处理策略
     
     Args:
         read_file (str): 输入CSV文件路径
         write_file (str): 输出TXT文件路径
-        dq2c (dict): 题目到主题的映射字典
-        time_gap_weeks (int): 时间间隔阈值，单位为周，0表示不切分序列
-        seed (int): 随机种子
-    """
-    process_data_with_consistent_order(read_file, write_file, dq2c, mode=1, time_gap_weeks=time_gap_weeks, seed=seed)
-
-def read_data_from_csv_mode_2(read_file, write_file, dq2c, time_gap_weeks=0, seed=42):
-    """模式2: 计算每个用户对每个题目的平均准确率，并随机打乱用户的作答序列
+        split_mode (int): 处理模式 
+            1: 保留每个用户对每个问题的第一次作答，并随机打乱用户的作答序列
+            2: 计算每个用户对每个问题的平均准确率，并随机打乱用户的作答序列
+            3: 对多次作答使用加权平均（结合个人和全局平均），并随机打乱用户的作答序列
+        time (int): 周数切分序列 1,2,4 周
+        d2qc: 题目-知识点对应文件
+        seed (int, optional): 随机种子。默认为42。
     
-    Args:
-        read_file (str): 输入CSV文件路径
-        write_file (str): 输出TXT文件路径
-        dq2c (dict): 题目到主题的映射字典
-        time_gap_weeks (int): 时间间隔阈值，单位为周，0表示不切分序列
-        seed (int): 随机种子
+    Raises:
+        ValueError: 如果指定了不支持的处理模式
     """
-    process_data_with_consistent_order(read_file, write_file, dq2c, mode=2, time_gap_weeks=time_gap_weeks, seed=seed)
-
-def read_data_from_csv_mode_3(read_file, write_file, dq2c, time_gap_weeks=0, alpha=0.5, seed=42):
-    """模式3: 对多次作答使用加权平均（结合个人和全局平均），并随机打乱用户的作答序列
+    if split_mode not in [1, 2, 3]:
+        raise ValueError(f"不支持的处理模式: {split_mode}")
     
-    Args:
-        read_file (str): 输入CSV文件路径
-        write_file (str): 输出TXT文件路径
-        dq2c (dict): 题目到主题的映射字典
-        time_gap_weeks (int): 时间间隔阈值，单位为周，0表示不切分序列
-        alpha (float): 个人准确率权重系数（0-1之间）
-        seed (int): 随机种子
-    """
-    process_data_with_consistent_order(read_file, write_file, dq2c, mode=3, time_gap_weeks=time_gap_weeks, alpha=alpha, seed=seed)
+    # 所有模式都使用同一个基础函数，将模式作为参数传入
+    process_data_with_consistent_order(read_file, write_file, mode=split_mode, time_gap_weeks=time_gap_weeks, dq2c=dq2c, seed=seed)

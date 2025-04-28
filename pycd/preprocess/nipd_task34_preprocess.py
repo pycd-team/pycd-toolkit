@@ -155,7 +155,7 @@ def load_nips_data(primary_data_path, meta_data_dir, task_name):
     
     return df_merge
 
-def process_data_with_consistent_order(primary_data_path, meta_data_dir, task_name, write_file, mode=1, time_gap_weeks=0, alpha=0.5, seed=42):
+def process_data_with_consistent_order(primary_data_path, write_file, mode=1, time_gap_weeks=0, meta_data_dir=None, task_name="task_3_4", seed=42, alpha=0.5):
     """使用一致的随机顺序处理NIPS数据集
     
     Args:
@@ -291,10 +291,10 @@ def process_data_with_consistent_order(primary_data_path, meta_data_dir, task_na
     # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
     if time_gap_weeks > 0:
         # 当应用时间间隔切分时，使用字符串排序
-        sorted_students = sorted(processed_df['studentId'].unique(), key=str)
+        sorted_students = sorted(processed_df['UserId'].unique(), key=str)
     else:
         # 未应用时间间隔切分时，使用默认排序
-        sorted_students = sorted(processed_df['studentId'].unique())
+        sorted_students = sorted(processed_df['UserId'].unique())
     
     for user in sorted_students:
         group = processed_df[processed_df['UserId'] == user]
@@ -335,33 +335,8 @@ def process_data_with_consistent_order(primary_data_path, meta_data_dir, task_na
     write_txt(write_file, user_inter)
     print("\n".join(stares))
 
-def read_data_from_csv_mode_1(primary_data_path, meta_data_dir, task_name, write_file, time_gap_weeks=0, seed=42):
-    """模式1: 保留每个用户对每个题目的第一次作答，并随机打乱用户的作答序列
-    
-    Args:
-        primary_data_path (str): 主数据路径
-        meta_data_dir (str): 元数据目录
-        task_name (str): 任务名称
-        write_file (str): 输出文件路径
-        time_gap_weeks (int): 时间间隔阈值，单位为周，0表示不切分序列
-        seed (int): 随机种子
-    """
-    process_data_with_consistent_order(primary_data_path, meta_data_dir, task_name, write_file, mode=1, time_gap_weeks=time_gap_weeks, seed=seed)
 
-def read_data_from_csv_mode_2(primary_data_path, meta_data_dir, task_name, write_file, time_gap_weeks=0, seed=42):
-    """模式2: 计算每个用户对每个题目的平均准确率，并随机打乱用户的作答序列
-    
-    Args:
-        primary_data_path (str): 主数据路径
-        meta_data_dir (str): 元数据目录
-        task_name (str): 任务名称
-        write_file (str): 输出文件路径
-        time_gap_weeks (int): 时间间隔阈值，单位为周，0表示不切分序列
-        seed (int): 随机种子
-    """
-    process_data_with_consistent_order(primary_data_path, meta_data_dir, task_name, write_file, mode=2, time_gap_weeks=time_gap_weeks, seed=seed)
-
-def read_data_from_csv_mode_3(primary_data_path, meta_data_dir, task_name, write_file, time_gap_weeks=0, alpha=0.5, seed=42):
+def read_data_from_csv(primary_data_path, write_file, split_mode=1, time_gap_weeks=0,meta_data_dir=None, task_name="task_3_4"):
     """模式3: 对多次作答使用加权平均（结合个人和全局平均），并随机打乱用户的作答序列
     
     Args:
@@ -373,72 +348,7 @@ def read_data_from_csv_mode_3(primary_data_path, meta_data_dir, task_name, write
         alpha (float): 个人准确率权重系数（0-1之间）
         seed (int): 随机种子
     """
-    process_data_with_consistent_order(primary_data_path, meta_data_dir, task_name, write_file, mode=3, time_gap_weeks=time_gap_weeks, alpha=alpha, seed=seed)
-
-# 保留原始函数以确保向后兼容性
-def read_data_from_csv(primary_data_path, meta_data_dir, task_name, write_file):
-    """原始NIPS数据处理函数
-    
-    Args:
-        primary_data_path (str): 主数据路径
-        meta_data_dir (str): 元数据目录
-        task_name (str): 任务名称
-        write_file (str): 输出文件路径
+    if split_mode not in [1, 2, 3]:
+        raise ValueError(f"不支持的处理模式: {split_mode}")
         
-    Returns:
-        tuple: 写入目录和写入文件路径
-    """
-    stares = []
-    df = load_nips_data(primary_data_path, meta_data_dir, task_name)
-    
-    KEYS = ["UserId", "SubjectId_level3_str", "QuestionId"]
-    ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
-    print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
-    
-    df['tmp_index'] = range(len(df))
-    df = df.dropna(subset=["UserId", "answer_timestamp", "SubjectId_level3_str", "IsCorrect", "QuestionId"])
-    
-    ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
-    print(f"after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
-
-    user_inters = get_user_inters(df)
-    
-    # 确保目录存在
-    os.makedirs(os.path.dirname(write_file), exist_ok=True)
-    write_txt(write_file, user_inters)
-    print("\n".join(stares))
-    
-    return os.path.dirname(write_file), write_file
-
-def get_user_inters(df):
-    """将数据框转换为用户序列
-    
-    Args:
-        df (DataFrame): 合并后的数据框
-
-    Returns:
-        List: 用户交互序列列表
-    """
-    # 确保用户顺序一致 - 按用户ID排序
-    sorted_users = sorted(df['UserId'].unique())
-    
-    for user in sorted_users:
-        group = df[df['UserId'] == user]
-        group = group.sort_values(["answer_timestamp", "tmp_index"], ascending=True)
-
-        seq_skills = group['SubjectId_level3_str'].tolist()
-        seq_ans = group['IsCorrect'].astype(int).tolist()
-        seq_response_cost = ["NA"] * len(group)
-        # 确保时间戳是毫秒级别的
-        seq_start_time = group['answer_timestamp'].astype(int).tolist()
-        seq_problems = group['QuestionId'].tolist()
-        seq_len = len(group)
-        
-        user_inters.append(
-            [[str(user), str(seq_len)],
-             format_list2str(seq_problems),
-             format_list2str(seq_skills),
-             format_list2str(seq_ans),
-             format_list2str(seq_start_time),
-             format_list2str(seq_response_cost)])
-    return user_inters
+    process_data_with_consistent_order(primary_data_path, write_file, split_mode, time_gap_weeks, meta_data_dir, task_name)
