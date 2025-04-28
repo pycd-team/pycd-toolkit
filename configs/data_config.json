@@ -4,15 +4,15 @@
         "data_path": "../data/assist2009",
         "num_users": 2493,
         "num_questions": 17676,
-        "num_concepts": 149,
-        "num_interactions": 266446,
+        "num_concepts": 123,
+        "num_interactions": 267423,
         "train_file": "train.csv",
         "valid_file": "valid.csv",
         "test_file": "test.csv",
         "item_file": "item.csv",
         "id_mapping_file": "id_mapping.json",
         "q_matrix_file": "q_matrix.txt",
-        "split_mode": 2
+        "split_mode": 1
     },
     "math1": {
         "dataset_name": "math1",
