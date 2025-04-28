@@ -32,10 +32,12 @@ if __name__ == "__main__":
     parser.add_argument('--min_seq_len', type=int, default=15, help='最小序列长度 (默认为15)')
     parser.add_argument('--split_mode', type=int,  default=1, help='题目多次回答处理策略,1保留第1次交互,2取学生在题目上多次的平均acc,3平均acc+所有学生在该题的acc')
     parser.add_argument('--time_info', type=int, default=0, help='是否考虑时间信息, 0不考虑, 1考虑')
+    parser.add_argument('--train_ratio', type=float, default=0.7, help='训练集比例')
+    parser.add_argument('--val_ratio', type=float, default=0.1, help='验证集比例')
 
     args = parser.parse_args()
     print(args)
 
     dname, writef = process_raw_data(args.dataset_name, dname2paths, args.split_mode, args.time_info)
 
-    split_dataset(dname, writef, args.dataset_name, configf, args.min_seq_len, args.split_mode)
+    split_dataset(dname, writef, args.dataset_name, configf, args.min_seq_len, args.split_mode, args.train_ratio, args.val_ratio)
