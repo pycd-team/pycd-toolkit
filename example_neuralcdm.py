@@ -18,7 +18,7 @@ def main():
     # ----------------------
     base_dir = os.path.join(proj_root, 'data', 'assist2009')
     mapping_path = os.path.join(base_dir, 'id_mapping.json')
-    q_matrix_path = os.path.join(base_dir, 'item.csv')
+    q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
     train_csv = os.path.join(base_dir, 'train.csv')
     valid_csv = os.path.join(base_dir, 'valid.csv')
     test_csv  = os.path.join(base_dir, 'test.csv')

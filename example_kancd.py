@@ -18,7 +18,7 @@ def main():
     # ----------------------
     base_dir = os.path.join(proj_root, 'data', 'math1')
     mapping_path = os.path.join(base_dir, 'id_mapping.json')
-    q_matrix_path = os.path.join(base_dir, 'q_matrix.txt')
+    q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
     train_csv = os.path.join(base_dir, 'train.csv')
     valid_csv = os.path.join(base_dir, 'valid.csv')
     test_csv = os.path.join(base_dir, 'test.csv')
@@ -27,7 +27,7 @@ def main():
     # 2. 加载映射 & Q 矩阵
     # ----------------------
     question2idx = load_question_mapping(mapping_path)
-    q_matrix = load_q_matrix(q_matrix_path, question2idx,
+    q_matrix = load_q_matrix(q_matrix_path, None,
                            num_exercises=len(question2idx),
                            num_concepts=None)
     concept_count = q_matrix.shape[1]
