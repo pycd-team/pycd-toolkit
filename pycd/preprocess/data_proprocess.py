@@ -53,6 +53,10 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0):
     elif dataset_name == "math2":
         from .math2_preprocess import read_data_from_txt
         read_data_from_txt(readf, writef)
+    
+    elif dataset_name == "frcsub":
+        from .frcsub_preprocess import read_data_from_txt
+        read_data_from_txt(readf, writef)
 
     elif dataset_name == "assist2012":
         from .assist2012_preprocess import read_data_from_csv

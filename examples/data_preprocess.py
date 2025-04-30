@@ -10,6 +10,7 @@ dname2paths = {
     "assist2009": "../data/assist2009/skill_builder_data_corrected_collapsed.csv",
     "math1": "../data/math1/math1.txt",
     "math2": "../data/math2/math2.txt", 
+    "frcsub": "../data/frcsub/frcsub.txt", 
     "junyi": "../data/junyi/junyi_ProblemLog_original.csv", 
     "assist2012": "../data/assist2012/2012-2013-data-with-predictions-4-final.csv", 
     "assist2017": "../data/assist2017/anonymized_full_release_competition_dataset.csv", 

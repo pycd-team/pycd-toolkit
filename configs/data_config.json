@@ -69,9 +69,9 @@
         "train_file": "train.csv",
         "valid_file": "valid.csv",
         "test_file": "test.csv",
-        "item_file": "item.csv",
+        "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
-        "q_matrix_file": "q_matrix.txt",
+        "que_kc_file": "que_kc_lookup.txt",
         "split_mode": 1
     },
     "junyi": {
@@ -102,6 +102,21 @@
         "item_file": "item.csv",
         "id_mapping_file": "id_mapping.json",
         "q_matrix_file": "q_matrix.txt",
+        "split_mode": 1
+    },
+    "frcsub": {
+        "dataset_name": "frcsub",
+        "data_path": "../data/frcsub",
+        "num_users": 536,
+        "num_questions": 20,
+        "num_concepts": 8,
+        "num_interactions": 10720,
+        "train_file": "train.csv",
+        "valid_file": "valid.csv",
+        "test_file": "test.csv",
+        "q_matrix_file": "q_matrix.csv",
+        "id_mapping_file": "id_mapping.json",
+        "que_kc_file": "que_kc_lookup.txt",
         "split_mode": 1
     }
 }
