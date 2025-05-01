@@ -4,6 +4,7 @@ import pandas as pd
 import numpy as np
 import json
 import copy
+from .utils import sta_infos
 
 def read_data(fname, min_seq_len=3, response_set=None):
     """
