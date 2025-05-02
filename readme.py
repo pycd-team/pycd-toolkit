@@ -10,6 +10,7 @@ cd /mnt/cfs/baiyouheng/CD_Project/pycd/examples
 
 # 保留第1记录
 python data_preprocess.py --dataset_name=assist2009 --min_seq_len=15 --split_mode=1
+python data_preprocess.py --dataset_name=slp_math --min_seq_len=15 --split_mode=2
 
 # 学生的平均准确率
 python data_preprocess.py --dataset_name=assist2009 --min_seq_len=15 --split_mode=2

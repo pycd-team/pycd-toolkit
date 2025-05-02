@@ -16,6 +16,8 @@ dname2paths = {
     "assist2017": "../data/assist2017/anonymized_full_release_competition_dataset.csv", 
     "ednet": "../data/ednet/",
     "nips_task34": "../data/nips_task34/train_task_3_4.csv",
+    "slp_math": "../data/slp_math/term-mat.csv",
+    "jiuzhang": "../data/jiuzhang/practice_record_dump_0~2025.02.25_clean_add_info.csv"
 }
 
 # 配置文件路径

@@ -80,6 +80,14 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0):
         from .nipd_task34_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info, metap, "task_3_4")
     
+    elif dataset_name == "slp_math":
+        from .slp_math_preprocess import read_data_from_csv
+        read_data_from_csv(readf, writef, split_mode, time_info) 
+    
+    elif dataset_name == "jiuzhang":
+        from .jiuzhang_preprocess import read_data_from_csv
+        read_data_from_csv(readf, writef, split_mode, time_info) 
+    
     else:
         raise ValueError(f"未知的数据集: {dataset_name}")
 

@@ -166,12 +166,15 @@ def get_df_from_row(row):
     return df_value
 
 
-def split_sequences_by_time_gap(df, time_gap_weeks=0):
+def split_sequences_by_time_gap(df, time_gap_weeks=0, user_id_col='user_id', timestamp_col='time_done', timestamp_unit='ms'):
     """基于时间间隔切分学生序列，生成虚拟学生数据
     
     Args:
-        df (DataFrame): 原始数据框，包含studentId, startTime等列
+        df (DataFrame): 原始数据框
         time_gap_weeks (int): 时间间隔阈值，单位为周，0表示不切分
+        user_id_col (str): 用户ID列名
+        timestamp_col (str): 时间戳列名
+        timestamp_unit (str): 时间戳单位，可选 'ms'(毫秒)或's'(秒)
         
     Returns:
         DataFrame: 切分后的数据框，包含可能的虚拟学生ID
@@ -180,16 +183,24 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0):
     if time_gap_weeks <= 0:
         # 不进行切分，保持原样
         return df, {
-            "original_students": df['studentId'].nunique(),
-            "virtual_students": df['studentId'].nunique(),
+            "original_students": df[user_id_col].nunique(),
+            "virtual_students": df[user_id_col].nunique(),
             "split_count": 0,
             "max_splits_for_one_student": 0,
-            "avg_sequence_length_before": df.groupby('studentId').size().mean(),
-            "avg_sequence_length_after": df.groupby('studentId').size().mean()
+            "avg_sequence_length_before": df.groupby(user_id_col).size().mean(),
+            "avg_sequence_length_after": df.groupby(user_id_col).size().mean()
         }
     
-    # 时间间隔阈值（毫秒）- 注意此数据集的时间戳是秒级的，需要转换
-    time_gap_ms = time_gap_weeks * 7 * 24 * 60 * 60 * 1000
+    # 时间间隔阈值转换
+    time_gap_seconds = time_gap_weeks * 7 * 24 * 60 * 60  # 转换为秒
+    
+    # 根据时间戳单位决定比较方式
+    if timestamp_unit == 'ms':
+        time_gap_threshold = time_gap_seconds * 1000  # 毫秒
+    elif timestamp_unit == 's':
+        time_gap_threshold = time_gap_seconds  # 秒
+    else:
+        raise ValueError(f"不支持的时间戳单位: {timestamp_unit}，请使用 'ms' 或 's'")
     
     # 按用户ID分组，并对每个用户的序列按时间排序
     all_new_rows = []
@@ -198,18 +209,18 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0):
     splits_by_student = {}
     
     # 记录原始序列长度
-    orig_seq_lengths = df.groupby('studentId').size()
+    orig_seq_lengths = df.groupby(user_id_col).size()
     
-    for user_id, user_data in df.groupby('studentId'):
+    for user_id, user_data in df.groupby(user_id_col):
         # 按时间戳排序
-        user_data = user_data.sort_values('startTime')
+        user_data = user_data.sort_values(timestamp_col)
         
         # 检查相邻记录之间的时间差
-        timestamps = user_data['startTime'].values
+        timestamps = user_data[timestamp_col].values
         split_indices = []
         
         for i in range(1, len(timestamps)):
-            if (timestamps[i] - timestamps[i-1]) > time_gap_ms:  # 比较毫秒级时间戳
+            if (timestamps[i] - timestamps[i-1]) > time_gap_threshold:
                 split_indices.append(i)
         
         # 根据分割点切分序列
@@ -219,20 +230,20 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0):
         if not split_indices:  # 没有分割点
             all_new_rows.append(user_data)
         else:
-            # 生成虚拟学生ID
-            virtual_ids = [f"{user_id}_s{j}" for j in range(len(split_indices) + 1)]
+            # 生成数值顺序的虚拟学生ID
+            virtual_ids = [f"{user_id}_{j+1}" for j in range(len(split_indices) + 1)]
             
             # 切分序列
             start_idx = 0
             for seq_idx, end_idx in enumerate(split_indices):
                 segment = user_data.iloc[start_idx:end_idx].copy()
-                segment['studentId'] = virtual_ids[seq_idx]
+                segment[user_id_col] = virtual_ids[seq_idx]
                 all_new_rows.append(segment)
                 start_idx = end_idx
             
             # 添加最后一个分段
             last_segment = user_data.iloc[start_idx:].copy()
-            last_segment['studentId'] = virtual_ids[-1]
+            last_segment[user_id_col] = virtual_ids[-1]
             all_new_rows.append(last_segment)
             
             virtual_student_counter += len(virtual_ids) - 1
@@ -241,12 +252,12 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0):
     result_df = pd.concat(all_new_rows, ignore_index=True)
     
     # 计算切分后的序列长度
-    new_seq_lengths = result_df.groupby('studentId').size()
+    new_seq_lengths = result_df.groupby(user_id_col).size()
     
     # 统计信息
     stats = {
-        "original_students": df['studentId'].nunique(),
-        "virtual_students": result_df['studentId'].nunique(),
+        "original_students": df[user_id_col].nunique(),
+        "virtual_students": result_df[user_id_col].nunique(),
         "new_students_created": virtual_student_counter,
         "split_count": sum(splits_by_student.values()),
         "max_splits_for_one_student": max_splits,
@@ -255,4 +266,3 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0):
     }
     
     return result_df, stats
-    

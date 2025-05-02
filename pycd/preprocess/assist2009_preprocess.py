@@ -20,19 +20,20 @@ def process_data(read_file, write_file, mode=1, seed=42, alpha=0.5):
     
     # 加载数据
     df = pd.read_csv(read_file, encoding='latin-1', dtype=str)
-    
-    # 基本数据清洗
+
+    ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
+    print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
+
+    # 删除关键字段中有缺失值的行
     df = df.dropna(subset=["user_id", "problem_id", "skill_id", "correct", "order_id"])
-    
-    # 将correct列转换为浮点数
+    # 将correct列转换为浮点数(mode用)
     df['correct'] = df['correct'].astype(float)
     
-    # 打印原始数据统计信息
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
-    print(f"原始数据: 交互数: {ins}, 用户数: {us}, 问题数: {qs}, 概念数: {cs}")
+    print(f"after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
-    # 预先为每个用户生成一致的问题随机顺序
-    user_problem_orders = {}
+    # 预先为每个用户生成一致的问题随机顺序(确保不同mode下问题以随机但一致的顺序出现)
+    user_problem_orders = {} # {user_id1: {problem_id1: random_index1, problem_id2: random_index2, ...},xxx}
     for user_id in df['user_id'].unique():
         # 获取该用户的所有唯一问题
         user_problems = df[df['user_id'] == user_id]['problem_id'].unique()
@@ -46,13 +47,14 @@ def process_data(read_file, write_file, mode=1, seed=42, alpha=0.5):
     # 根据不同模式处理数据
     if mode == 1:
         # 模式1: 保留每个用户对每个问题的第一次作答
+        
         # 按用户ID、问题ID和回答顺序排序
         sorted_data = df.sort_values(by=['user_id', 'problem_id', 'order_id'])
         
         # 初始化结果列表
         processed_records = []
         
-        # 跟踪已处理的用户-问题对
+        # 使用一个集合来跟踪已经处理过的用户-问题对
         processed_pairs = set()
         
         # 遍历排序后的数据
@@ -71,9 +73,10 @@ def process_data(read_file, write_file, mode=1, seed=42, alpha=0.5):
         
     elif mode == 2:
         # 模式2: 计算每个用户对每个问题的平均准确率
-        # 使用字典存储每个用户-问题对的所有回答
-        user_problem_answers = defaultdict(list)
-        user_problem_skills = {}  # 存储每个用户-问题对的技能ID
+
+        # 使用defaultdict(list)收集每个用户-问题对的所有答案，然后计算平均值
+        user_problem_answers = defaultdict(list) # {(user_id, problem_id): [correct1, correct2, ...]}
+        user_problem_skills = {}  # 存储每个用户-问题对的技能ID {(user_id, problem_id): skill_id}
         
         # 收集所有回答
         for _, row in df.iterrows():
@@ -84,7 +87,7 @@ def process_data(read_file, write_file, mode=1, seed=42, alpha=0.5):
             
             pair = (user_id, problem_id)
             user_problem_answers[pair].append(correct)
-            user_problem_skills[pair] = skill_id  # 假设技能ID对于同一问题是一致的
+            user_problem_skills[pair] = skill_id  # 假设技能ID对于同一问题是一致的 (以最后一次为准)
         
         # 计算平均值
         processed_records = []
@@ -109,10 +112,11 @@ def process_data(read_file, write_file, mode=1, seed=42, alpha=0.5):
         
     elif mode == 3:
         # 模式3: 对多次作答使用加权平均
+
         # 第1步: 收集每个用户-问题对的所有回答
         user_problem_answers = defaultdict(list)
         user_problem_skills = {}
-        
+
         for _, row in df.iterrows():
             user_id = row['user_id']
             problem_id = row['problem_id']
@@ -124,12 +128,12 @@ def process_data(read_file, write_file, mode=1, seed=42, alpha=0.5):
             user_problem_skills[pair] = skill_id
         
         # 第2步: 计算每个问题的全局平均准确率
-        problem_all_answers = defaultdict(list)
+        problem_all_answers = defaultdict(list) #{problem_id: [correct1, correct2, ...]}
         for (user_id, problem_id), answers in user_problem_answers.items():
             for answer in answers:
                 problem_all_answers[problem_id].append(answer)
-        
-        problem_global_avg = {}
+
+        problem_global_avg = {} # {problem_id: avg_correct}
         for problem_id, answers in problem_all_answers.items():
             problem_global_avg[problem_id] = sum(answers) / len(answers)
         
@@ -192,7 +196,10 @@ def process_data(read_file, write_file, mode=1, seed=42, alpha=0.5):
         seq_len = len(problem_data)
         seq_problems = [item['problem_id'] for item in problem_data]
         seq_skills = [item['skill_id'] for item in problem_data]
-        seq_ans = [item['correct'] for item in problem_data]
+        if mode == 1:
+            seq_ans = [int(item['correct']) for item in problem_data]  # 模式1使用整数
+        else:
+            seq_ans = [item['correct'] for item in problem_data]  # 模式2和3保留小数
         seq_start_time = ['NA']
         seq_response_cost = ['NA']
         
