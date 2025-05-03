@@ -42,7 +42,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, seed=42, alpha
     df.loc[:, 'startTime'] = df.loc[:, 'startTime'].apply(lambda t: int(t) * 1000)
     df['correct'] = df['correct'].astype(float)  # 确保可以计算平均值
 
-    ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, keys, stares)
+    ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
     # 基于时间间隔切分序列
@@ -249,8 +249,8 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, seed=42, alpha
         
         # 提取排序后的数据
         seq_len = len(problem_data)
-        seq_problems = [int(item['problem_id']) for item in problem_data]
-        seq_skills = [int(item['skill_id']) for item in problem_data]
+        seq_problems = [item['problem_id'] for item in problem_data]
+        seq_skills = [item['skill_id'] for item in problem_data]
         
         # 根据模式选择是否保留小数
         if mode == 1:

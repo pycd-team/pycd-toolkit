@@ -65,14 +65,14 @@
         "num_users": 1702,
         "num_questions": 3162,
         "num_concepts": 102,
-        "num_interactions": 335722,
+        "num_interactions": 390281,
         "train_file": "train.csv",
         "valid_file": "valid.csv",
         "test_file": "test.csv",
         "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
         "que_kc_file": "que_kc_lookup.txt",
-        "split_mode": 3
+        "split_mode": 1
     },
     "junyi": {
         "dataset_name": "junyi",
