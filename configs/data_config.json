@@ -50,14 +50,14 @@
         "num_users": 20227,
         "num_questions": 52695,
         "num_concepts": 265,
-        "num_interactions": 2493270,
+        "num_interactions": 2527436,
         "train_file": "train.csv",
         "valid_file": "valid.csv",
         "test_file": "test.csv",
         "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
         "que_kc_file": "que_kc_lookup.txt",
-        "split_mode": 3
+        "split_mode": 1
     },
     "assist2017": {
         "dataset_name": "assist2017",
@@ -80,14 +80,14 @@
         "num_users": 1778,
         "num_questions": 683,
         "num_concepts": 39,
-        "num_interactions": 61235,
+        "num_interactions": 71951,
         "train_file": "train.csv",
         "valid_file": "valid.csv",
         "test_file": "test.csv",
         "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
         "que_kc_file": "que_kc_lookup.txt",
-        "split_mode": 2
+        "split_mode": 1
     },
     "nips_task34": {
         "dataset_name": "nips_task34",

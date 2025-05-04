@@ -92,7 +92,7 @@ def load_q_matrix(
     # print(f"CSV文件中的行数: {len(df)}")
     
     # 确保列名正确
-    if 'item_id' not in df.columns or 'concept_ids' not in df.columns:
+    if 'question_id' not in df.columns or 'concept_ids' not in df.columns:
         raise ValueError(f"CSV文件必须包含item_id和concept_ids列，实际列名: {df.columns}")
     
     # 如果没有指定题目数量，从数据中计算
@@ -110,7 +110,7 @@ def load_q_matrix(
     rows = []
     
     for _, row in df.iterrows():
-        item_id = row['item_id']
+        item_id = row['question_id']
         # 解析概念ID字符串为列表
         try:
             # 尝试多种格式解析

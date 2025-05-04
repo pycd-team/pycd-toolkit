@@ -72,7 +72,7 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0):
         read_data_from_csv(readf, writef, split_mode, time_info, dq2c)  
 
     elif dataset_name == "ednet":
-        from .ednet_preprocess import read_data_from_csv_mode
+        from .ednet_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info) 
     
     elif dataset_name == "nips_task34":
