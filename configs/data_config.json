@@ -148,5 +148,20 @@
         "id_mapping_file": "id_mapping.json",
         "que_kc_file": "que_kc_lookup.txt",
         "split_mode": 1
+    },
+    "ednet": {
+        "dataset_name": "ednet",
+        "data_path": "../data/ednet",
+        "num_users": 2176,
+        "num_questions": 11995,
+        "num_concepts": 1759,
+        "num_interactions": 491211,
+        "train_file": "train.csv",
+        "valid_file": "valid.csv",
+        "test_file": "test.csv",
+        "q_matrix_file": "q_matrix.csv",
+        "id_mapping_file": "id_mapping.json",
+        "que_kc_file": "que_kc_lookup.txt",
+        "split_mode": 1
     }
 }
