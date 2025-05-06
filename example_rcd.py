@@ -16,7 +16,7 @@ from data.utils import batch_convert_all_splits
 
 def main():
     # 数据集名称与路径
-    dataset = 'junyi'
+    dataset = 'assist2009'
     data_dir = os.path.join('data', dataset)
 
     # 自动转换 train.csv → train_set.json 等
@@ -24,7 +24,7 @@ def main():
     batch_convert_all_splits(data_dir)
 
     # 图结构加载（如无则自动生成）
-    ue_edge_index, ek_edge_index, kk_edge_index = load_rcd_graphs(
+    ue_edge_index,eu_edge_index, ek_edge_index,ke_edge_index, kk_edge_index,kk_undirected_edge_index= load_rcd_graphs(
         dataset_dir=data_dir
     )
 
@@ -39,9 +39,9 @@ def main():
     test_loader  = DataLoader(test_set,  batch_size=256)
 
     # 获取 ID 总数（假设 user_id / exer_id 是从 0 开始的连续整数）
-    num_users = max([d[0].item() for d in train_set]) + 1
-    num_exers = max([d[1].item() for d in train_set]) + 1
-    num_kcs = int(kk_edge_index.max().item()) + 1
+    num_users = max([d[0].item() for d in train_set])+4
+    num_exers = max([d[1].item() for d in train_set])+4
+    num_kcs = int(kk_edge_index.max().item())+4
 
     # 模型初始化
     model = RCD(num_users, num_exers, num_kcs, hidden_dim=64)
@@ -50,8 +50,11 @@ def main():
 
     # 将图搬到 device 上
     ue_edge_index = ue_edge_index.to(device)
+    eu_edge_index = eu_edge_index.to(device)
     ek_edge_index = ek_edge_index.to(device)
+    ke_edge_index = ke_edge_index.to(device)
     kk_edge_index = kk_edge_index.to(device)
+    kk_undirected_edge_index = kk_undirected_edge_index.to(device)
 
     # 优化器、调度器、早停
     optimizer = torch.optim.Adam(model.parameters(), lr=2e-3)
@@ -73,7 +76,7 @@ def main():
         valid_loader,
         metrics_fn=lambda t, p: auc(t, p),
         epochs=20,
-        extra_inputs=(ue_edge_index, ek_edge_index, kk_edge_index)
+        extra_inputs=(ue_edge_index, eu_edge_index, ek_edge_index, ke_edge_index, kk_edge_index, kk_undirected_edge_index)
     )
 
     # 测试评估

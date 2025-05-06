@@ -3,7 +3,7 @@ import os
 import json
 import pandas as pd
 import numpy as np
-
+import ast
 def convert_csv_to_json(csv_path, q_matrix, out_path):
     """
     将原始 CSV（包含 user_id, question_id, correct）转换为 JSON，
@@ -34,7 +34,7 @@ def batch_convert_all_splits(data_dir):
     - q_matrix.txt（用于题目-知识点映射）
     """
     id_map_path = os.path.join(data_dir, 'id_mapping.json')
-    qmat_path = os.path.join(data_dir, 'q_matrix.txt')
+    qmat_path = os.path.join(data_dir, 'q_matrix.csv')
     train_csv = os.path.join(data_dir, 'train.csv')
     valid_csv = os.path.join(data_dir, 'valid.csv')
     test_csv  = os.path.join(data_dir, 'test.csv')
@@ -52,21 +52,18 @@ def batch_convert_all_splits(data_dir):
     max_qid = max(qid_map.values()) + 1
     max_k = 0
     raw_map = {}
-    with open(qmat_path, 'r', encoding='utf-8') as f:
-        for line in f:
-            if ':' not in line:
-                continue
-            qid_str, kcs_str = line.strip().split(':')
-            kcs = [int(k) for k in kcs_str.split(',') if k.isdigit()]
-            if qid_str in qid_map:
-                qid = qid_map[qid_str]
-                raw_map[qid] = kcs
-                max_k = max(max_k, *kcs)
+    df = pd.read_csv(qmat_path)
+    df['concept_ids']=df['concept_ids'].apply(lambda x: ast.literal_eval(x))
+    df=df.explode('concept_ids')
+    max_qid=df["item_id"].max()
+    max_k=df["concept_ids"].max()
 
-    q_matrix = np.zeros((max_qid, max_k + 1), dtype=np.float32)
-    for qid, kc_list in raw_map.items():
-        for k in kc_list:
-            q_matrix[qid, k] = 1.0
+
+    q_matrix = np.zeros((max_qid+1, max_k + 1), dtype=np.float32)
+    for _, row in df.iterrows():
+        kc = int(row['concept_ids'])
+        qid_mapped = int(row['item_id'])  # 已是映射 ID
+        q_matrix[qid_mapped, kc] = 1.0
 
     convert_csv_to_json(train_csv, q_matrix, train_json)
     convert_csv_to_json(valid_csv, q_matrix, valid_json)

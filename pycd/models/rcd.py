@@ -5,7 +5,7 @@ import torch.nn.functional as F
 class SimpleGATLayer(nn.Module):
     """
     一个不依赖 DGL 的简单 GAT 层实现。
-    它执行与原始 DGL GraphLayer 类似的操作：
+    它执行与原始 DGL SimpleGATLayer 类似的操作：
     1. 对节点特征进行线性变换。
     2. 计算每条边上的注意力分数。
     3. 使用注意力分数对邻居特征进行加权求和。
@@ -19,6 +19,7 @@ class SimpleGATLayer(nn.Module):
             out_dim (int): 输出节点特征的维度。
         """
         super(SimpleGATLayer, self).__init__()
+
         self.in_dim = in_dim
         self.out_dim = out_dim
 
@@ -30,7 +31,7 @@ class SimpleGATLayer(nn.Module):
         # 注意：标准的 GAT 实现通常还包括 LeakyReLU 激活和 dropout
         # self.leaky_relu = nn.LeakyReLU(0.2)
 
-    def forward(self, h, edge_index):
+    def forward(self, h,edge_index):
         """
         执行前向传播。
 
@@ -44,6 +45,7 @@ class SimpleGATLayer(nn.Module):
             Tensor: 输出节点特征，形状为 (N, out_dim)。
         """
         num_nodes = h.shape[0]
+        
         # 检查 edge_index 的有效性
         if not torch.is_tensor(edge_index) or edge_index.dtype != torch.long or edge_index.shape[0] != 2:
              raise ValueError("edge_index must be a LongTensor of shape (2, E)")
@@ -108,6 +110,75 @@ class SimpleGATLayer(nn.Module):
 
         # 6. 返回结果 (对应 DGL 中的 return self.g.ndata.pop('h'))
         return output
+    
+class RCDFusion(nn.Module):
+    def __init__(self, num_users, num_exers, num_kcs):
+        
+        self.knowledge_dim = num_kcs
+        self.exer_n = num_exers
+        self.emb_num = num_users
+        self.stu_dim = self.knowledge_dim
+        super(RCDFusion, self).__init__()
+
+        self.directed_gat = SimpleGATLayer(num_kcs, num_kcs)
+        self.undirected_gat = SimpleGATLayer(num_kcs, num_kcs)
+
+        self.k_from_e = SimpleGATLayer(num_kcs, num_kcs)  # src: e
+        self.e_from_k = SimpleGATLayer(num_kcs, num_kcs)  # src: k
+
+        self.u_from_e = SimpleGATLayer(num_kcs, num_kcs)  # src: e
+        self.e_from_u = SimpleGATLayer(num_kcs, num_kcs)  # src: u
+
+        self.k_attn_fc1 = nn.Linear(2 * num_kcs, 1, bias=True)
+        self.k_attn_fc2 = nn.Linear(2 * num_kcs, 1, bias=True)
+        self.k_attn_fc3 = nn.Linear(2 * num_kcs, 1, bias=True)
+
+        self.e_attn_fc1 = nn.Linear(2 * num_kcs, 1, bias=True)
+        self.e_attn_fc2 = nn.Linear(2 * num_kcs, 1, bias=True)
+    def forward(self, kn_emb, exer_emb, all_stu_emb,ue_edge_index, eu_edge_index, ek_edge_index, ke_edge_index, kk_edge_index, kk_undirected_edge_index):
+        k_directed = self.directed_gat(kn_emb,kk_edge_index)
+        k_undirected = self.undirected_gat(kn_emb,kk_undirected_edge_index)
+
+        e_k_graph = torch.cat((exer_emb, kn_emb), dim=0)
+        k_from_e_graph = self.k_from_e(e_k_graph,ke_edge_index)
+        e_from_k_graph = self.e_from_k(e_k_graph,ek_edge_index)
+
+        e_u_graph = torch.cat((exer_emb, all_stu_emb), dim=0)
+        u_from_e_graph = self.u_from_e(e_u_graph,ue_edge_index)
+        e_from_u_graph = self.e_from_u(e_u_graph,eu_edge_index)
+
+        # update concepts
+        A = kn_emb
+        B = k_directed
+        C = k_undirected
+        D = k_from_e_graph[self.exer_n:]
+        concat_c_1 = torch.cat([A, B], dim=1)
+        concat_c_2 = torch.cat([A, C], dim=1)
+        concat_c_3 = torch.cat([A, D], dim=1)
+        score1 = self.k_attn_fc1(concat_c_1)
+        score2 = self.k_attn_fc2(concat_c_2)
+        score3 = self.k_attn_fc3(concat_c_3)
+        score = F.softmax(torch.cat([torch.cat([score1, score2], dim=1), score3], dim=1),
+                          dim=1)  # dim = 1, 按行SoftMax, 行和为1
+        kn_emb = A + score[:, 0].unsqueeze(1) * B + score[:, 1].unsqueeze(1) * C + score[:, 2].unsqueeze(1) * D
+
+        # updated exercises
+        A = exer_emb
+        B = e_from_k_graph[0: self.exer_n]
+        C = e_from_u_graph[0: self.exer_n]
+        concat_e_1 = torch.cat([A, B], dim=1)
+        concat_e_2 = torch.cat([A, C], dim=1)
+        score1 = self.e_attn_fc1(concat_e_1)
+        score2 = self.e_attn_fc2(concat_e_2)
+        score = F.softmax(torch.cat([score1, score2], dim=1), dim=1)  # dim = 1, 按行SoftMax, 行和为1
+        exer_emb = exer_emb + score[:, 0].unsqueeze(1) * B + score[:, 1].unsqueeze(1) * C
+
+        # updated students
+        all_stu_emb = all_stu_emb + u_from_e_graph[self.exer_n:]
+
+        return kn_emb, exer_emb, all_stu_emb
+
+
 class SimpleGCN(nn.Module):
     def __init__(self, in_dim, out_dim):
         super().__init__()
@@ -127,40 +198,73 @@ class RCD(nn.Module):
     """
     def __init__(self, num_users, num_exercises, num_kcs, hidden_dim=64):
         super().__init__()
-        self.user_emb = nn.Embedding(num_users, hidden_dim)
-        self.exer_emb = nn.Embedding(num_exercises, hidden_dim)
-        self.kc_emb = nn.Embedding(num_kcs, hidden_dim)
+        self.user_emb = nn.Embedding(num_users, num_kcs)
+        self.exer_emb = nn.Embedding(num_exercises, num_kcs)
+        self.kc_emb = nn.Embedding(num_kcs, num_kcs)
 
-        self.gcn_ue = SimpleGCN(hidden_dim, hidden_dim)
-        self.gcn_ek = SimpleGCN(hidden_dim, hidden_dim)
-        self.gcn_kk = SimpleGCN(hidden_dim, hidden_dim)
+        self.fusion1= RCDFusion(num_users, num_exercises, num_kcs)
+        self.fusion2 = RCDFusion(num_users, num_exercises, num_kcs)
 
-        self.fc1 = nn.Linear(hidden_dim * 2, hidden_dim)
-        self.fc2 = nn.Linear(hidden_dim, 1)
+        self.prednet_full1 = nn.Linear(2 * num_kcs,num_kcs, bias=False)
+        # self.drop_1 = nn.Dropout(p=0.5)
+        self.prednet_full2 = nn.Linear(2 * num_kcs,num_kcs,bias=False)
+        # self.drop_2 = nn.Dropout(p=0.5)
+        self.prednet_full3 = nn.Linear(1 * num_kcs, 1)
 
-    def forward(self, stu_id, exer_id, q_vector, ue_edge_index, ek_edge_index, kk_edge_index):
+    def forward(self, stu_id, exer_id, q_vector,ue_edge_index,eu_edge_index, ek_edge_index, ke_edge_index, kk_edge_index, kk_undirected_edge_index):
         # 全量节点特征
         u_h_all = self.user_emb.weight  # [num_users, hidden_dim]
         e_h_all = self.exer_emb.weight  # [num_exercises, hidden_dim]
         k_h_all = self.kc_emb.weight    # [num_kcs, hidden_dim]
 
+
         # 图卷积
-        ue_h = self.gcn_ue(torch.cat([u_h_all, e_h_all], dim=0), ue_edge_index)
-        ek_h = self.gcn_ek(torch.cat([e_h_all, k_h_all], dim=0), ek_edge_index)
-        kk_h = self.gcn_kk(k_h_all, kk_edge_index)
+        k_h_all1,e_h_all1,u_h_all1 = self.fusion1( k_h_all,e_h_all,u_h_all, ue_edge_index, eu_edge_index, ek_edge_index, ke_edge_index, kk_edge_index, kk_undirected_edge_index)
+        k_h_all2,e_h_all2,u_h_all2 = self.fusion2(k_h_all1, e_h_all1,u_h_all1, ue_edge_index, eu_edge_index, ek_edge_index, ke_edge_index, kk_edge_index, kk_undirected_edge_index)
+
 
         # 从卷积后的特征中取出 batch 的对应节点
-        u_h_batch = ue_h[stu_id]
-        e_h_batch = ek_h[exer_id]
+        batch_stu_emb = u_h_all2[stu_id] # 32 123
+        batch_stu_vector = batch_stu_emb.repeat(1, batch_stu_emb.shape[1]).reshape(batch_stu_emb.shape[0], batch_stu_emb.shape[1], batch_stu_emb.shape[1])
 
-        # 拼接后进行预测
-        x = torch.cat([u_h_batch, e_h_batch], dim=1)
-        x = F.relu(self.fc1(x))
-        x = torch.sigmoid(self.fc2(x)).squeeze()
-        return x
+        # get batch exercise data
+        batch_exer_emb = e_h_all2[exer_id]  # 32 123
+        batch_exer_vector = batch_exer_emb.repeat(1, batch_exer_emb.shape[1]).reshape(batch_exer_emb.shape[0], batch_exer_emb.shape[1], batch_exer_emb.shape[1])
+
+        # get batch knowledge concept data
+        kn_vector = k_h_all2.repeat(batch_stu_emb.shape[0], 1).reshape(batch_stu_emb.shape[0], k_h_all2.shape[0], k_h_all2.shape[1])
+
+        # Cognitive diagnosis
+        preference = torch.sigmoid(self.prednet_full1(torch.cat((batch_stu_vector, kn_vector), dim=2)))
+        diff = torch.sigmoid(self.prednet_full2(torch.cat((batch_exer_vector, kn_vector), dim=2)))
+        o = torch.sigmoid(self.prednet_full3(preference - diff))
+
+        sum_out = torch.sum(o * q_vector.unsqueeze(2), dim = 1)
+        count_of_concept = torch.sum(q_vector, dim = 1).unsqueeze(1)
+        output = sum_out / count_of_concept
+        return output.view(-1)
 
     def predict(self, stu_id, exer_id, q_vector, ue_edge_index, ek_edge_index, kk_edge_index):
         return self.forward(stu_id, exer_id, q_vector, ue_edge_index, ek_edge_index, kk_edge_index)
 
     def loss(self, pred, label):
-        return F.binary_cross_entropy(pred, label)
+        print(pred.shape,label.shape)
+        print(torch.any(torch.isnan(pred)))
+        print(torch.any(torch.isnan(label)))
+
+        return F.binary_cross_entropy(pred, label.to(torch.float32))
+    def apply_clipper(self):
+        clipper = NoneNegClipper()
+        self.prednet_full1.apply(clipper)
+        self.prednet_full2.apply(clipper)
+        self.prednet_full3.apply(clipper)
+
+class NoneNegClipper(object):
+    def __init__(self):
+        super(NoneNegClipper, self).__init__()
+
+    def __call__(self, module):
+        if hasattr(module, 'weight'):
+            w = module.weight.data
+            a = torch.relu(torch.neg(w))
+            w.add_(a)
