@@ -10,11 +10,14 @@ dname2paths = {
     "assist2009": "../data/assist2009/skill_builder_data_corrected_collapsed.csv",
     "math1": "../data/math1/math1.txt",
     "math2": "../data/math2/math2.txt", 
+    "frcsub": "../data/frcsub/frcsub.txt", 
     "junyi": "../data/junyi/junyi_ProblemLog_original.csv", 
     "assist2012": "../data/assist2012/2012-2013-data-with-predictions-4-final.csv", 
     "assist2017": "../data/assist2017/anonymized_full_release_competition_dataset.csv", 
     "ednet": "../data/ednet/",
     "nips_task34": "../data/nips_task34/train_task_3_4.csv",
+    "slp_math": "../data/slp_math/term-mat.csv",
+    "jiuzhang": "../data/jiuzhang/practice_record_dump_0~2025.02.25_clean_add_info.csv"
 }
 
 # 配置文件路径

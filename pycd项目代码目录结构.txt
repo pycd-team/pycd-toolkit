@@ -1,4 +1,7 @@
 PYCD/
+├── examples/ 
+│   │   ├── model_save   #模型保存
+│   ├── data_preprocess.py #数据集处理入口
 ├── example_neuralcdm.py    
 ├── data/                #数据处理
 │   │   ├── dataset.py   #Dataloader

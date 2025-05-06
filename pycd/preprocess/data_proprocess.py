@@ -53,6 +53,10 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0):
     elif dataset_name == "math2":
         from .math2_preprocess import read_data_from_txt
         read_data_from_txt(readf, writef)
+    
+    elif dataset_name == "frcsub":
+        from .frcsub_preprocess import read_data_from_txt
+        read_data_from_txt(readf, writef)
 
     elif dataset_name == "assist2012":
         from .assist2012_preprocess import read_data_from_csv
@@ -68,13 +72,21 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0):
         read_data_from_csv(readf, writef, split_mode, time_info, dq2c)  
 
     elif dataset_name == "ednet":
-        from .ednet_preprocess import read_data_from_csv_mode
+        from .ednet_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info) 
     
     elif dataset_name == "nips_task34":
         metap = os.path.join(dname, "metadata")
         from .nipd_task34_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info, metap, "task_3_4")
+    
+    elif dataset_name == "slp_math":
+        from .slp_math_preprocess import read_data_from_csv
+        read_data_from_csv(readf, writef, split_mode, time_info) 
+    
+    elif dataset_name == "jiuzhang":
+        from .jiuzhang_preprocess import read_data_from_csv
+        read_data_from_csv(readf, writef, split_mode, time_info) 
     
     else:
         raise ValueError(f"未知的数据集: {dataset_name}")

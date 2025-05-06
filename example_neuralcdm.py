@@ -2,7 +2,7 @@
 import sys, os
 proj_root = os.path.abspath(os.path.dirname(__file__))  # /.../PYCD-main
 sys.path.insert(0, proj_root)
-
+import argparse
 import torch
 import pandas as pd
 from torch.utils.data import DataLoader
@@ -12,11 +12,59 @@ from data.dataset import load_question_mapping, load_q_matrix, get_datasets
 from pycd.train.trainer    import Trainer, EarlyStopping  
 from pycd.evaluate.metrics import accuracy, auc, rmse, doa
 
+def parse_args():
+    """解析命令行参数"""
+    parser = argparse.ArgumentParser(description='训练NeuralCDM模型')
+    
+    # 数据集相关参数
+    parser.add_argument('--dataset', type=str, default='assist2009')
+    
+    # 模型超参数
+    parser.add_argument('--hidden_dims1', type=int, default=512)
+    parser.add_argument('--hidden_dims2', type=int, default=256)
+    parser.add_argument('--dropout1', type=float, default=0.5)
+    parser.add_argument('--dropout2', type=float, default=0.5)
+    parser.add_argument('--lr', type=float, default=2e-3)
+    parser.add_argument('--batch_size', type=int, default=256)
+    parser.add_argument('--epochs', type=int, default=30,
+                        help='训练轮数 (默认: 30)')
+    
+    # 保存路径
+    parser.add_argument('--save_dir', type=str, default=None,
+                        help='保存目录，如果为None则使用 examples/model_save/neuralcdm')
+    # 解析参数
+    args = parser.parse_args()
+
+    if not hasattr(args, 'data_dir'):
+        args.data_dir = None
+        
+    if not hasattr(args, 'device'):
+        args.device = None
+        
+    if not hasattr(args, 'save_dir'):
+        args.save_dir = None
+
+    if args.data_dir is None:
+        args.data_dir = os.path.join(proj_root, 'data', args.dataset)
+    
+    if args.device is None:
+        args.device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        
+    if args.save_dir is None:
+        args.save_dir = os.path.join(os.path.abspath(os.path.dirname(__file__)), 
+                              'examples', 'model_save', 'neuralcdm')
+    
+    
+    return args
+
 def main():
+    # 解析命令行参数
+    args = parse_args()
+    
     # ----------------------
     # 1. 路径配置
     # ----------------------
-    base_dir = os.path.join(proj_root, 'data', 'assist2009')
+    base_dir = args.data_dir
     mapping_path = os.path.join(base_dir, 'id_mapping.json')
     q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
     train_csv = os.path.join(base_dir, 'train.csv')
@@ -40,14 +88,16 @@ def main():
     user_count = int(df_train['user_id'].max()) + 1
 
     # ----------------------
-    # 4. 超参数配置
+    # 4. 超参数配置（使用命令行参数）
     # ----------------------
-    hidden_dims = (512, 256)
-    dropout = (0.5, 0.5)
-    lr = 2e-3
-    batch_size = 256
-    epochs = 30
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    hidden_dims = (args.hidden_dims1, args.hidden_dims2)
+    dropout = (args.dropout1, args.dropout2)
+    lr = args.lr
+    batch_size = args.batch_size
+    epochs = args.epochs
+    device = args.device
+    
+    print(f"Training config: dataset={args.dataset}, data_dir={base_dir}, device={device}, hidden_dims={hidden_dims}, dropout={dropout}, learning_rate={lr}, batch_size={batch_size}, epochs={epochs}, save_dir={args.save_dir}")
 
     # ----------------------
     # 5. 日志
@@ -94,8 +144,12 @@ def main():
         'epochs': epochs
     }
     model_name = model.__class__.__name__.lower()
-    dataset_name = os.path.basename(os.path.dirname(base_dir))
-    save_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'pycd', 'model_save', model_name))
+    dataset_name = args.dataset
+    save_dir = args.save_dir
+    
+    # 确保保存目录存在
+    os.makedirs(save_dir, exist_ok=True)
+    
     exp_dir = get_experiment_dir(
         save_dir, 
         model_name, 
@@ -104,6 +158,8 @@ def main():
         seed=None
     )
     ckpt_path = os.path.join(exp_dir, 'best_model.pth')
+    print(f"model save to: {ckpt_path}")
+    
     # ----------------------
     # 8. 训练 & 验证
     # ----------------------

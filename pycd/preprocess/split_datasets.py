@@ -4,6 +4,7 @@ import pandas as pd
 import numpy as np
 import json
 import copy
+from .utils import sta_infos
 
 def read_data(fname, min_seq_len=3, response_set=None):
     """
@@ -299,7 +300,7 @@ def create_q_matrix_file(df, id_maps, save_path):
     
     # 直接写入CSV文件
     with open(save_path, 'w', newline='') as f:
-        f.write("item_id,concept_ids\n")  # 写入标题行
+        f.write("question_id,concept_ids\n")  # 写入标题行
         
         # 处理每个问题-概念对
         for q_orig, kcs in q_kc_dict.items():
@@ -351,7 +352,7 @@ def calculate_statistics(train_df, valid_df, test_df, item_df):
             "train": train_df["question_id"].nunique(),
             "valid": valid_df["question_id"].nunique(),
             "test": test_df["question_id"].nunique(),
-            "total": item_df["item_id"].nunique()
+            "total": item_df["question_id"].nunique()
         },
         "interactions": {
             "train": train_df.shape[0],
@@ -412,9 +413,9 @@ def write_config(config_path, dataset_name, stats, id_maps, data_path, split_mod
         "train_file": "train.csv",
         "valid_file": "valid.csv",
         "test_file": "test.csv",
-        "item_file": "item.csv",
+        "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
-        "q_matrix_file": "q_matrix.txt",
+        "que_kc_file": "que_kc_lookup.txt",
         "split_mode": split_mode 
     }
     
@@ -454,7 +455,7 @@ def main(dname, fname, dataset_name, config_path, min_seq_len=15, split_mode=1, 
         return
     
     # 2. 构建Q矩阵-映射前id值
-    q_matrix_path = os.path.join(dname, "que_kc_matrix.txt")
+    q_matrix_path = os.path.join(dname, "que_kc_lookup.txt")
     q_kc_dict = build_item_matrix(df, q_matrix_path)
     
     # 3. 创建ID映射字典

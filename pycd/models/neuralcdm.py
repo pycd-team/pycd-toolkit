@@ -11,7 +11,7 @@ class PosLinear(nn.Linear):
 class NeuralCDM(BaseCDModel):
     """Neural Cognitive Diagnosis Model"""
     def __init__(self, n_concepts, n_exercises, n_students,
-                 hidden_dims=(512,256), dropout=(0.5,0.5)):
+                 hidden_dims, dropout):
         super().__init__()
         # 学生因子
         self.student_emb = nn.Embedding(n_students, n_concepts)

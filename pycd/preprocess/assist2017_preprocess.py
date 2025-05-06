@@ -2,252 +2,223 @@ import pandas as pd
 import numpy as np
 import os
 import json
-from .utils import sta_infos, write_txt, format_list2str, split_sequences_by_time_gap
+from collections import defaultdict
+from .utils import set_seed, sta_infos, write_txt, format_list2str, split_sequences_by_time_gap
 
-def set_seed(seed):
-    """设置全局随机种子，确保实验可重复性
-    
-    Args:
-        seed (int): 随机种子
-    """
-    try:
-        import torch
-        torch.manual_seed(seed)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed_all(seed)
-            torch.backends.cudnn.deterministic = True
-            torch.backends.cudnn.benchmark = False
-    except Exception as e:
-        print("设置PyTorch种子失败，详情: ", e)
-        pass
-    import numpy as np
-    np.random.seed(seed)
-    import random as python_random
-    python_random.seed(seed)
-    # cuda环境设置
-    import os
-    os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
-    os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":16:8"
+KEYS = ["studentId", "skill", "problemId"]
 
-def generate_consistent_random_order(df, seed=42):
-    """为所有学生和问题生成一致的随机顺序
-    
-    Args:
-        df (DataFrame): 原始数据框
-        seed (int): 随机种子
-        
-    Returns:
-        dict: 学生问题对到随机顺序的映射
-    """
-    set_seed(seed)
-    
-    # 获取所有唯一的学生-问题对
-    student_problem_pairs = df[['studentId', 'problemId']].drop_duplicates()
-    
-    # 为每个学生生成一致的随机顺序
-    random_orders = {}
-    
-    # 对每个学生分别处理
-    for student_id in student_problem_pairs['studentId'].unique():
-        # 获取该学生的所有问题
-        problems = student_problem_pairs[student_problem_pairs['studentId'] == student_id]['problemId'].tolist()
-        # 生成随机索引
-        random_indices = np.random.permutation(len(problems))
-        # 为每个问题分配一个随机顺序
-        for idx, problem_id in enumerate(problems):
-            random_orders[(student_id, problem_id)] = random_indices[idx]
-    
-    return random_orders
 
-def create_consistent_id_mappings(df, write_file_base, seed=42):
-    """为所有模式创建一致的ID映射
-    
-    Args:
-        df (DataFrame): 预处理后的数据框
-        write_file_base (str): 输出文件基础路径
-        seed (int): 随机种子
-        
-    Returns:
-        dict: ID映射字典
-    """
-    set_seed(seed)
-    
-    # 创建一致的ID映射
-    id_mappings = {
-        "studentId": {},
-        "problemId": {},
-        "skill": {}
-    }
-    
-    # 按字母顺序排序以确保一致性
-    students = sorted(df['studentId'].unique())
-    problems = sorted(df['problemId'].unique())
-    skills = sorted(df['skill'].unique())
-    
-    # 创建映射
-    for i, student in enumerate(students):
-        id_mappings["studentId"][str(student)] = i + 1
-    
-    for i, problem in enumerate(problems):
-        id_mappings["problemId"][str(problem)] = i + 1
-    
-    for i, skill in enumerate(skills):
-        id_mappings["skill"][str(skill)] = i + 1
-    
-    # 保存映射
-    mapping_file = os.path.join(os.path.dirname(write_file_base), "id_mapping.json")
-    os.makedirs(os.path.dirname(mapping_file), exist_ok=True)
-    
-    with open(mapping_file, 'w', encoding='utf-8') as f:
-        json.dump(id_mappings, f, indent=4)
-    
-    print(f"ID mapping saved to: {mapping_file}")
-    
-    return id_mappings
-
-def process_data_with_consistent_order(read_file, write_file, mode=1, time_gap_weeks=0, seed=42, alpha=0.5):
-    """使用一致的随机顺序处理数据
+def process_data(read_file, write_file, mode=1, time_gap_weeks=0, seed=42, alpha=0.5):
+    """处理CSV数据并输出到TXT文件，支持三种不同的处理模式
     
     Args:
         read_file (str): 输入CSV文件路径
         write_file (str): 输出TXT文件路径
         mode (int): 处理模式 (1, 2, 或 3)
-        time_gap_weeks (int): 时间间隔阈值，单位为周，0表示不切分序列
+        time_gap_weeks (int): 时间间隔阈值(周)，大于0时会切分序列
         alpha (float): 模式3中的个人准确率权重系数
         seed (int): 随机种子
     """
     set_seed(seed)
     stares = []
     
-    KEYS = ["studentId", "skill", "problemId"]
-    
     # 加载数据
     df = pd.read_csv(read_file, encoding='utf-8', low_memory=False)
     
+    # 数据统计
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(
         f"original interaction num: {df.shape[0]}, user num: {df['studentId'].nunique()}, question num: {df['problemId'].nunique()}, "
         f"concept num: {df['skill'].nunique()}, avg(ins) per s:{avgins}, avg(c) per q:{avgcq}, na:{na}")
+
     
-    # 首先创建一致的ID映射 - 这应该在所有数据处理前完成
-    write_file_base = os.path.dirname(write_file)
-    
-    # 数据清洗和预处理 - 在生成ID映射前进行基本的清洗
+    # 数据清洗和预处理
     df["index"] = range(len(df))
     df = df.dropna(subset=["studentId", "problemId", "correct", "skill", "startTime"])
     df = df[df['correct'].isin([0, 1])]
     
-    # 生成一致的ID映射
-    id_mappings = create_consistent_id_mappings(df, write_file_base, seed)
-    
-    # 创建技能映射字典 - 使用已经生成的ID映射
-    df['skill_id'] = df['skill'].apply(lambda x: id_mappings["skill"][str(x)])
-    
-    # 继续预处理
+    # 添加索引列并转换时间为毫秒
     df.loc[:, 'timeTaken'] = df['timeTaken'].apply(lambda x: round(x * 1000))
-    
+    df.loc[:, 'startTime'] = df.loc[:, 'startTime'].apply(lambda t: int(t) * 1000)
+    df['correct'] = df['correct'].astype(float)  # 确保可以计算平均值
+
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
-    # 保留需要的列
-    df = df[["index", "studentId", "problemId", "skill", "skill_id", "correct", "timeTaken", "startTime"]]
-    
-    # 转换时间戳为毫秒
-    df.loc[:, 'startTime'] = df.loc[:, 'startTime'].apply(lambda t: int(t) * 1000)
-    df['correct'] = df['correct'].astype(float)  # 确保可以计算平均值
-    
     # 基于时间间隔切分序列
     if time_gap_weeks > 0:
-        df, gap_stats = split_sequences_by_time_gap(df, time_gap_weeks)
-        print(f"Time gap splitting stats (gap={time_gap_weeks} weeks):")
+        df, gap_stats = split_sequences_by_time_gap(df, time_gap_weeks, 'studentId', 'startTime')
+        print(f"时间间隔切分统计 (间隔={time_gap_weeks} 周):")
         for k, v in gap_stats.items():
             print(f"  {k}: {v}")
-        
-        ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
-        print(f"after time gap splitting interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
-    # 生成一致的随机顺序
-    random_orders = generate_consistent_random_order(df, seed)
-    
-    # 为数据添加随机顺序
-    df['random_order'] = df.apply(lambda row: random_orders.get((row['studentId'], row['problemId']), 0), axis=1)
+    # 预先为每个用户生成一致的问题随机顺序
+    user_problem_orders = {}
+    for user_id in df['studentId'].unique():
+        # 获取该用户的所有唯一问题
+        user_problems = df[df['studentId'] == user_id]['problemId'].unique()
+        # 生成随机索引
+        indices = np.arange(len(user_problems))
+        np.random.shuffle(indices)
+        # 创建问题到随机顺序的映射
+        problem_order = {problem: order for problem, order in zip(user_problems, indices)}
+        user_problem_orders[user_id] = problem_order  # {user:{question_id: index,xxx},xxx}
     
     # 根据不同模式处理数据
     if mode == 1:
         # 模式1: 保留每个用户对每个问题的第一次作答
-        clean_df = df.sort_values(by=['studentId', 'problemId', 'startTime', 'index'])
-        clean_df = clean_df.drop_duplicates(subset=['studentId', 'problemId'], keep='first')
         
-        ins, us, qs, cs, avgins, avgcq, na = sta_infos(clean_df, KEYS, stares)
-        print(f"First interaction keep after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
+        # 按用户ID、问题ID和回答顺序排序
+        sorted_data = df.sort_values(by=['studentId', 'problemId', 'startTime', 'index'])
         
-        processed_df = clean_df
+        # 初始化结果列表
+        processed_records = []
+        
+        # 使用一个集合来跟踪已经处理过的用户-问题对
+        processed_pairs = set()
+        
+        # 遍历排序后的数据
+        for _, row in sorted_data.iterrows():
+            user_id = row['studentId']
+            problem_id = row['problemId']
+            pair = (user_id, problem_id)
+            
+            # 如果这个用户-问题对还没处理过，保留它
+            if pair not in processed_pairs:
+                processed_records.append(row.to_dict())
+                processed_pairs.add(pair)
+        
+        # 转换回DataFrame
+        processed_df = pd.DataFrame(processed_records)
         
     elif mode == 2:
         # 模式2: 计算每个用户对每个问题的平均准确率
-        avg_correct = df.groupby(['studentId', 'problemId']).agg({
-            'correct': 'mean',
-            'skill': 'first',
-            'skill_id': 'first',
-            'random_order': 'first',
-            'startTime': 'min',
-            'timeTaken': 'mean'
-        }).reset_index()
         
-        # 计算每个问题被作答的次数
-        attempt_counts = df.groupby(['studentId', 'problemId']).size().reset_index(name='attempt_count')
-        avg_correct = pd.merge(avg_correct, attempt_counts, on=['studentId', 'problemId'])
+        # 使用defaultdict(list)收集每个用户-问题对的所有答案，然后计算平均值
+        user_problem_answers = defaultdict(list)
+        user_problem_skills = {}  # 存储每个用户-问题对的技能ID
+        user_problem_timestamps = {}  # 存储最早的时间戳
+        user_problem_response_times = defaultdict(list)  # 存储响应时间
+        
+        # 收集所有回答
+        for _, row in df.iterrows():
+            user_id = row['studentId']
+            problem_id = row['problemId']
+            correct = float(row['correct'])
+            skill_id = row['skill']
+            timestamp = row['startTime']
+            response_time = row['timeTaken']
+            
+            pair = (user_id, problem_id)
+            user_problem_answers[pair].append(correct)
+            user_problem_skills[pair] = skill_id  # 假设技能ID对于同一问题是一致的(以最后一次为准)
+            
+            # 存储最早的时间戳
+            if pair not in user_problem_timestamps or timestamp < user_problem_timestamps[pair]:
+                user_problem_timestamps[pair] = timestamp
+                
+            # 存储响应时间
+            user_problem_response_times[pair].append(response_time)
+        
+        # 计算平均值
+        processed_records = []
+        for (user_id, problem_id), answers in user_problem_answers.items():
+            avg_correct = sum(answers) / len(answers)
+            skill_id = user_problem_skills[(user_id, problem_id)]
+            timestamp = user_problem_timestamps[(user_id, problem_id)]
+            avg_response_time = sum(user_problem_response_times[(user_id, problem_id)]) / len(user_problem_response_times[(user_id, problem_id)])
+            
+            processed_records.append({
+                'studentId': user_id,
+                'problemId': problem_id,
+                'skill': skill_id,
+                'correct': avg_correct,
+                'startTime': timestamp,
+                'timeTaken': avg_response_time,
+                'attempt_count': len(answers)
+            })
+        
+        # 转换回DataFrame
+        processed_df = pd.DataFrame(processed_records)
         
         # 打印多次尝试的信息
-        multi_attempts = avg_correct[avg_correct['attempt_count'] > 1]
-        print(f"Number of student-questions with multiple attempts: {len(multi_attempts)}")
-        
-        ins, us, qs, cs, avgins, avgcq, na = sta_infos(avg_correct, KEYS, stares)
-        print(f"Average accuracy after grouping interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
-        
-        processed_df = avg_correct
+        multi_attempts = [r for r in processed_records if r['attempt_count'] > 1]
+        print(f"多次尝试的学生-问题对数量: {len(multi_attempts)}")
         
     elif mode == 3:
         # 模式3: 对多次作答使用加权平均
-        # 1. 计算每个学生对每个问题的平均准确率
-        user_problem_avg = df.groupby(['studentId', 'problemId']).agg({
-            'correct': 'mean',
-            'skill': 'first',
-            'skill_id': 'first',
-            'random_order': 'first',
-            'startTime': 'min',
-            'timeTaken': 'mean'
-        }).reset_index()
         
-        # 2. 计算每个问题的全局平均准确率
-        problem_global_avg = df.groupby('problemId')['correct'].mean().reset_index(name='global_avg')
+        # 第1步: 收集每个用户-问题对的所有回答
+        user_problem_answers = defaultdict(list)
+        user_problem_skills = {}  # 存储每个用户-问题对的技能ID
+        user_problem_timestamps = {}  # 存储最早的时间戳
+        user_problem_response_times = defaultdict(list)  # 存储响应时间
         
-        # 3. 合并全局平均准确率
-        merged_df = pd.merge(user_problem_avg, problem_global_avg, on='problemId')
+        for _, row in df.iterrows():
+            user_id = row['studentId']
+            problem_id = row['problemId']
+            correct = float(row['correct'])
+            skill_id = row['skill']
+            timestamp = row['startTime']
+            response_time = row['timeTaken']
+            
+            pair = (user_id, problem_id)
+            user_problem_answers[pair].append(correct)
+            user_problem_skills[pair] = skill_id
+            
+            # 存储最早的时间戳
+            if pair not in user_problem_timestamps or timestamp < user_problem_timestamps[pair]:
+                user_problem_timestamps[pair] = timestamp
+                
+            # 存储响应时间
+            user_problem_response_times[pair].append(response_time)
         
-        # 4. 计算尝试次数
-        attempt_counts = df.groupby(['studentId', 'problemId']).size().reset_index(name='attempt_count')
-        merged_df = pd.merge(merged_df, attempt_counts, on=['studentId', 'problemId'])
+        # 第2步: 计算每个问题的全局平均准确率
+        problem_all_answers = defaultdict(list)
+        for (user_id, problem_id), answers in user_problem_answers.items():
+            for answer in answers:
+                problem_all_answers[problem_id].append(answer)
         
-        # 5. 对多次回答的问题应用加权平均
-        multi_attempt_mask = merged_df['attempt_count'] > 1
-        merged_df.loc[multi_attempt_mask, 'correct'] = (
-            alpha * merged_df.loc[multi_attempt_mask, 'correct'] + 
-            (1 - alpha) * merged_df.loc[multi_attempt_mask, 'global_avg']
-        )
+        problem_global_avg = {}
+        for problem_id, answers in problem_all_answers.items():
+            problem_global_avg[problem_id] = sum(answers) / len(answers)
+        
+        # 第3步: 计算每个用户-问题对的加权平均
+        processed_records = []
+        for (user_id, problem_id), answers in user_problem_answers.items():
+            # 计算个人平均准确率
+            personal_avg = sum(answers) / len(answers)
+            skill_id = user_problem_skills[(user_id, problem_id)]
+            timestamp = user_problem_timestamps[(user_id, problem_id)]
+            avg_response_time = sum(user_problem_response_times[(user_id, problem_id)]) / len(user_problem_response_times[(user_id, problem_id)])
+            
+            # 如果有多次尝试，应用加权平均
+            if len(answers) > 1:
+                global_avg = problem_global_avg[problem_id]
+                weighted_avg = alpha * personal_avg + (1 - alpha) * global_avg
+            else:
+                weighted_avg = personal_avg
+            
+            processed_records.append({
+                'studentId': user_id,
+                'problemId': problem_id,
+                'skill': skill_id,
+                'correct': weighted_avg,
+                'startTime': timestamp,
+                'timeTaken': avg_response_time,
+                'attempt_count': len(answers)
+            })
+        
+        # 转换回DataFrame
+        processed_df = pd.DataFrame(processed_records)
         
         # 打印多次尝试的信息
-        multi_attempts = merged_df[multi_attempt_mask]
-        print(f"Number of student-questions with multiple attempts: {len(multi_attempts)}")
-        print(f"Alpha value for weighting: {alpha}")
-        
-        ins, us, qs, cs, avgins, avgcq, na = sta_infos(merged_df, KEYS, stares)
-        print(f"Processed data after handling multiple attempts: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
-        
-        processed_df = merged_df
+        multi_attempts = [r for r in processed_records if r['attempt_count'] > 1]
+        print(f"多次尝试的学生-问题对数量: {len(multi_attempts)}")
+        print(f"加权平均的alpha值: {alpha}")
     
-    # 处理用户交互数据
-    user_inter = []
+    # 处理用户交互数据 - 使用预先生成的随机顺序
+    user_inters = []
     
     # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
     if time_gap_weeks > 0:
@@ -257,30 +228,43 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, time_gap_w
         # 未应用时间间隔切分时，使用默认排序
         sorted_students = sorted(processed_df['studentId'].unique())
     
-    
-    for student in sorted_students:
-        group = processed_df[processed_df['studentId'] == student]
-        # 按照随机顺序排序
-        group = group.sort_values('random_order')
-        seq_len = len(group)
+    for user_id in sorted_students:
+        user_data = processed_df[processed_df['studentId'] == user_id].copy()
         
-        # 提取数据
-        seq_problems = [int(prob) for prob in group['problemId']]
-        seq_skills = [int(skill_id) for skill_id in group['skill_id']]
+        # 获取该用户的问题列表和对应的数据
+        problem_data = []
+        for _, row in user_data.iterrows():
+            problem_id = row['problemId']
+            problem_data.append({
+                'problem_id': problem_id,
+                'skill_id': row['skill'],
+                'correct': row['correct'],
+                'start_timestamp': row['startTime'],
+                'response_time': row['timeTaken'],
+                'random_order': user_problem_orders[user_id].get(problem_id, 0)
+            })
         
-        # 根据模式选择是否保留小数准确率
+        # 按随机顺序排序
+        problem_data.sort(key=lambda x: x['random_order'])
+        
+        # 提取排序后的数据
+        seq_len = len(problem_data)
+        seq_problems = [item['problem_id'] for item in problem_data]
+        seq_skills = [item['skill_id'] for item in problem_data]
+        
+        # 根据模式选择是否保留小数
         if mode == 1:
-            seq_ans = [int(ans) for ans in group['correct']]  # 模式1使用整数
+            seq_ans = [round(item['correct']) for item in problem_data]  # 模式1使用整数
         else:
-            seq_ans = [float(ans) for ans in group['correct']]  # 模式2和3保留小数
+            seq_ans = [float(item['correct']) for item in problem_data]  # 模式2和3保留小数
             
-        seq_submit_time = [int(time) for time in group['startTime']]
-        seq_response_cost = [int(round(cost)) for cost in group['timeTaken']]
+        seq_submit_time = [item['start_timestamp'] for item in problem_data]
+        seq_response_cost = [item['response_time'] for item in problem_data]
         
         assert seq_len == len(seq_problems) == len(seq_skills) == len(seq_ans) == len(seq_submit_time) == len(seq_response_cost)
         
-        user_inter.append(
-            [[str(student), str(seq_len)], 
+        user_inters.append(
+            [[str(user_id), str(seq_len)], 
              format_list2str(seq_problems), 
              format_list2str(seq_skills), 
              format_list2str(seq_ans), 
@@ -290,38 +274,23 @@ def process_data_with_consistent_order(read_file, write_file, mode=1, time_gap_w
     # 确保目录存在
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     
-    # 保存技能映射字典以便后续使用
-    skill_mapping_file = write_file.replace('.txt', '_skill_map.csv')
-    os.makedirs(os.path.dirname(skill_mapping_file), exist_ok=True)
-    
-    with open(skill_mapping_file, 'w', encoding='utf-8') as f:
-        f.write("skill,skill_id\n")
-        for skill, id in sorted(id_mappings["skill"].items()):
-            f.write(f"{skill},{id}\n")
-    print(f"Skill mapping saved to: {skill_mapping_file}")
-    
-    write_txt(write_file, user_inter)
+    # 输出结果
+    write_txt(write_file, user_inters)
     print("\n".join(stares))
     return
 
-def read_data_from_csv(read_file, write_file, split_mode, time_gap_weeks, seed=42):
-    """处理CSV数据并输出到TXT文件，根据不同的模式选择不同的处理策略
+def read_data_from_csv(read_file, write_file, split_mode, time_gap_weeks=0, seed=42):
+    """处理CSV数据的主函数
     
     Args:
         read_file (str): 输入CSV文件路径
         write_file (str): 输出TXT文件路径
-        split_mode (int): 处理模式 
-            1: 保留每个用户对每个问题的第一次作答，并随机打乱用户的作答序列
-            2: 计算每个用户对每个问题的平均准确率，并随机打乱用户的作答序列
-            3: 对多次作答使用加权平均（结合个人和全局平均），并随机打乱用户的作答序列
-        time (int): 周数切分序列 1,2,4 周
-        seed (int, optional): 随机种子。默认为42。
-    
-    Raises:
-        ValueError: 如果指定了不支持的处理模式
+        split_mode (int): 处理模式 (1, 2, 或 3)
+        time_gap_weeks (int): 时间间隔阈值(周)，用于切分长序列
+        seed (int): 随机种子
     """
     if split_mode not in [1, 2, 3]:
         raise ValueError(f"不支持的处理模式: {split_mode}")
     
-    # 所有模式都使用同一个基础函数，将模式作为参数传入
-    process_data_with_consistent_order(read_file, write_file, mode=split_mode, time_gap_weeks=time_gap_weeks, seed=seed)
+    # 调用处理函数
+    process_data(read_file, write_file, mode=split_mode, time_gap_weeks=time_gap_weeks, seed=seed)
