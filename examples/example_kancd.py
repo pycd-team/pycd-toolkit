@@ -1,29 +1,31 @@
-# examples/example_neuralcdm.py
+# examples/example_kancd.py
 import sys, os
-proj_root = os.path.abspath(os.path.dirname(__file__))  # /.../PYCD-main
+proj_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, proj_root)
 import argparse
 import torch
 import pandas as pd
 from torch.utils.data import DataLoader
-from pycd.models.neuralcdm import NeuralCDM
+from pycd.models.kancd import KaNCD
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
 from data.dataset import load_question_mapping, load_q_matrix, get_datasets
-from pycd.train.trainer    import Trainer, EarlyStopping  
-from pycd.evaluate.metrics import accuracy, auc, rmse, doa
+from pycd.train.trainer import Trainer, EarlyStopping
+from pycd.evaluate.metrics import accuracy, auc
 
 def parse_args():
     """解析命令行参数"""
-    parser = argparse.ArgumentParser(description='训练NeuralCDM模型')
+    parser = argparse.ArgumentParser(description='训练KaNCD模型')
     
     # 数据集相关参数
-    parser.add_argument('--dataset', type=str, default='assist2009')
+    parser.add_argument('--dataset', type=str, default='math1')
     
     # 模型超参数
     parser.add_argument('--hidden_dims1', type=int, default=512)
     parser.add_argument('--hidden_dims2', type=int, default=256)
     parser.add_argument('--dropout1', type=float, default=0.5)
     parser.add_argument('--dropout2', type=float, default=0.5)
+    parser.add_argument('--emb_dim', type=int, default=20)
+    parser.add_argument('--mf_type', type=str, default='ncf2')
     parser.add_argument('--lr', type=float, default=2e-3)
     parser.add_argument('--batch_size', type=int, default=256)
     parser.add_argument('--epochs', type=int, default=30,
@@ -31,7 +33,8 @@ def parse_args():
     
     # 保存路径
     parser.add_argument('--save_dir', type=str, default=None,
-                        help='保存目录，如果为None则使用 examples/model_save/neuralcdm')
+                        help='保存目录，如果为None则使用 examples/model_save/kancd')
+    
     # 解析参数
     args = parser.parse_args()
 
@@ -40,9 +43,6 @@ def parse_args():
         
     if not hasattr(args, 'device'):
         args.device = None
-        
-    if not hasattr(args, 'save_dir'):
-        args.save_dir = None
 
     if args.data_dir is None:
         args.data_dir = os.path.join(proj_root, 'data', args.dataset)
@@ -51,9 +51,7 @@ def parse_args():
         args.device = 'cuda' if torch.cuda.is_available() else 'cpu'
         
     if args.save_dir is None:
-        args.save_dir = os.path.join(os.path.abspath(os.path.dirname(__file__)), 
-                              'examples', 'model_save', 'neuralcdm')
-    
+        args.save_dir = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'model_save', 'kancd')
     
     return args
 
@@ -69,20 +67,19 @@ def main():
     q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
     train_csv = os.path.join(base_dir, 'train.csv')
     valid_csv = os.path.join(base_dir, 'valid.csv')
-    test_csv  = os.path.join(base_dir, 'test.csv')
+    test_csv = os.path.join(base_dir, 'test.csv')
 
     # ----------------------
     # 2. 加载映射 & Q 矩阵
     # ----------------------
     question2idx = load_question_mapping(mapping_path)
-    # Q 矩阵的行数 = 习题数，列数 = 知识点数
     q_matrix = load_q_matrix(q_matrix_path, None,
                            num_exercises=len(question2idx),
                            num_concepts=None)
     concept_count = q_matrix.shape[1]
 
     # ----------------------
-    # 3. 用户数统计（假设 user_id 已是 0~N-1）
+    # 3. 用户数统计
     # ----------------------
     df_train = pd.read_csv(train_csv)
     user_count = int(df_train['user_id'].max()) + 1
@@ -92,15 +89,17 @@ def main():
     # ----------------------
     hidden_dims = (args.hidden_dims1, args.hidden_dims2)
     dropout = (args.dropout1, args.dropout2)
+    emb_dim = args.emb_dim
+    mf_type = args.mf_type
     lr = args.lr
     batch_size = args.batch_size
     epochs = args.epochs
     device = args.device
     
-    print(f"Training config: dataset={args.dataset}, data_dir={base_dir}, device={device}, hidden_dims={hidden_dims}, dropout={dropout}, learning_rate={lr}, batch_size={batch_size}, epochs={epochs}, save_dir={args.save_dir}")
+    print(f"Training config: dataset={args.dataset}, data_dir={base_dir}, device={device}, learning_rate={lr}, batch_size={batch_size}, epochs={epochs}, save_dir={args.save_dir}")
 
     # ----------------------
-    # 5. 日志
+    # 5. 日志初始化
     # ----------------------
     init_logger()
 
@@ -117,15 +116,17 @@ def main():
     )
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
     valid_loader = DataLoader(valid_ds, batch_size=batch_size)
-    test_loader  = DataLoader(test_ds,  batch_size=batch_size)
+    test_loader = DataLoader(test_ds, batch_size=batch_size)
 
     # ----------------------
-    # 7. 模型、优化器、调度、早停、保存路径
+    # 7. 模型、优化器、调度器、早停配置
     # ----------------------
-    model = NeuralCDM(
+    model = KaNCD(
         n_concepts=concept_count,
         n_exercises=len(question2idx),
         n_students=user_count,
+        emb_dim=emb_dim,
+        mf_type=mf_type,
         hidden_dims=hidden_dims,
         dropout=dropout
     )
@@ -139,6 +140,8 @@ def main():
     model_params = {
         'hidden_dims': hidden_dims,
         'dropout': dropout,
+        'emb_dim': emb_dim,
+        'mf_type': mf_type,
         'lr': lr,
         'batch_size': batch_size,
         'epochs': epochs
@@ -151,15 +154,15 @@ def main():
     os.makedirs(save_dir, exist_ok=True)
     
     exp_dir = get_experiment_dir(
-        save_dir, 
-        model_name, 
+        save_dir,
+        model_name,
         dataset_name,
         params=model_params,
         seed=None
     )
     ckpt_path = os.path.join(exp_dir, 'best_model.pth')
     print(f"model save to: {ckpt_path}")
-    
+
     # ----------------------
     # 8. 训练 & 验证
     # ----------------------
@@ -171,7 +174,7 @@ def main():
         early_stop=early_stop,
         ckpt_path=ckpt_path
     )
-    # 用 AUC 作为验证指标
+    
     trainer.fit(
         train_loader,
         valid_loader,
@@ -187,7 +190,6 @@ def main():
     test_acc = trainer.eval_epoch(test_loader, lambda t, p: accuracy(t, p))
     print(f"Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}")
 
-    
     # 保存实验配置
     save_experiment_config(exp_dir, model_name, dataset_name, model_params)
 

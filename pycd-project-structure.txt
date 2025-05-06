@@ -2,7 +2,9 @@ PYCD/
 ├── examples/ 
 │   │   ├── model_save   #模型保存
 │   ├── data_preprocess.py #数据集处理入口
-├── example_neuralcdm.py    
+│   ├── example_neuralcdm.py
+│   ├── example_kancd.py
+│   ├── example_rcd.py
 ├── data/                #数据处理
 │   │   ├── dataset.py   #Dataloader
 │   │   ├── graph_utils.py  #RCD中建图相关方法

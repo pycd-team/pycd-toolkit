@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+# examples/example_mirt.py
+import sys, os
+proj_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, proj_root)
+import argparse
+import torch
+import pandas as pd
+from torch.utils.data import DataLoader
+from pycd.models.mirt import MIRT
+from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
+from data.dataset import load_question_mapping, load_q_matrix, get_datasets
+from pycd.train.trainer import Trainer, EarlyStopping  
+from pycd.evaluate.metrics import accuracy, auc, rmse, doa
+
+def parse_args():
+    """解析命令行参数"""
+    parser = argparse.ArgumentParser(description='训练MIRT模型')
+    
+    # 数据集相关参数
+    parser.add_argument('--dataset', type=str, default='assist2009')
+    
+    # 模型超参数
+    parser.add_argument('--latent_dim', type=int, default=10)
+    parser.add_argument('--a_range', type=int, default=None,
+                        help='区分度参数范围约束，默认为None')
+    parser.add_argument('--lr', type=float, default=1e-3)
+    parser.add_argument('--batch_size', type=int, default=256)
+    parser.add_argument('--epochs', type=int, default=30,
+                        help='训练轮数 (默认: 30)')
+    
+    # 保存路径
+    parser.add_argument('--save_dir', type=str, default=None,
+                        help='保存目录，如果为None则使用默认路径')
+    
+    # 解析参数
+    args = parser.parse_args()
+
+    if not hasattr(args, 'data_dir'):
+        args.data_dir = None
+        
+    if not hasattr(args, 'device'):
+        args.device = None
+        
+    if not hasattr(args, 'save_dir'):
+        args.save_dir = None
+
+    if args.data_dir is None:
+        args.data_dir = os.path.join(proj_root, 'data', args.dataset)
+    
+    if args.device is None:
+        args.device = 'cuda' if torch.cuda.is_available() else 'cpu'
+        
+    if args.save_dir is None:
+        args.save_dir = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'model_save', 'mirt')
+    
+    # 不需要处理a_range参数，因为它现在是整数类型
+    
+    return args
+
+def main():
+    # 解析命令行参数
+    args = parse_args()
+    
+    # ----------------------
+    # 1. 路径配置
+    # ----------------------
+    base_dir = args.data_dir
+    mapping_path = os.path.join(base_dir, 'id_mapping.json')
+    q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
+    train_csv = os.path.join(base_dir, 'train.csv')
+    valid_csv = os.path.join(base_dir, 'valid.csv')
+    test_csv  = os.path.join(base_dir, 'test.csv')
+
+    # ----------------------
+    # 2. 加载映射 & Q 矩阵
+    # ----------------------
+    question2idx = load_question_mapping(mapping_path)
+    # Q 矩阵的行数 = 习题数，列数 = 知识点数
+    q_matrix = load_q_matrix(q_matrix_path, None,
+                             num_exercises=len(question2idx),
+                             num_concepts=None)
+    concept_count = q_matrix.shape[1]
+    # ----------------------
+    # 3. 用户数统计（假设 user_id 已是 0~N-1）
+    # ----------------------
+    df_train = pd.read_csv(train_csv)
+    user_count = int(df_train['user_id'].max()) + 1
+
+    # ----------------------
+    # 4. 超参数配置（使用命令行参数）
+    # ----------------------
+    a_range = args.a_range
+    latent_dim = args.latent_dim
+    lr = args.lr
+    batch_size = args.batch_size
+    epochs = args.epochs
+    device = args.device
+    
+    print(f"Training config: dataset={args.dataset}, data_dir={base_dir}, device={device}, latent_dim={latent_dim}, a_range={a_range}, learning_rate={lr}, batch_size={batch_size}, epochs={epochs}, save_dir={args.save_dir}")
+
+    # ----------------------
+    # 5. 日志
+    # ----------------------
+    init_logger()
+
+    # ----------------------
+    # 6. 数据加载
+    # ----------------------
+    train_ds, valid_ds, test_ds = get_datasets(
+        mapping_path, q_matrix_path,
+        item_count=len(question2idx),
+        concept_count=concept_count,
+        train_csv=train_csv,
+        valid_csv=valid_csv,
+        test_csv=test_csv
+    )
+    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
+    valid_loader = DataLoader(valid_ds, batch_size=batch_size)
+    test_loader  = DataLoader(test_ds,  batch_size=batch_size)
+
+    # ----------------------
+    # 7. 模型、优化器、调度、早停、保存路径
+    # ----------------------
+    model = MIRT(
+        n_students=user_count,
+        n_exercises=len(question2idx),
+        n_concepts=latent_dim,
+        a_range=a_range
+    )
+    optimizer = torch.optim.Adam(model.mirt_net.parameters(), lr=lr)
+    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, mode='max', patience=3, factor=0.5
+    )
+    early_stop = EarlyStopping(patience=5, mode='max')
+
+    # 自动生成模型保存目录
+    model_params = {
+        'latent_dim': latent_dim,
+        'a_range': a_range,
+        'lr': lr,
+        'batch_size': batch_size,
+        'epochs': epochs
+    }
+    model_name = model.__class__.__name__.lower()
+    dataset_name = args.dataset
+    save_dir = args.save_dir
+    
+    # 确保保存目录存在
+    os.makedirs(save_dir, exist_ok=True)
+    
+    exp_dir = get_experiment_dir(
+        save_dir, 
+        model_name, 
+        dataset_name,
+        params=model_params,
+        seed=None
+    )
+    ckpt_path = os.path.join(exp_dir, 'best_model.pth')
+    print(f"model save to: {ckpt_path}")
+    
+    # ----------------------
+    # 8. 训练 & 验证
+    # ----------------------
+    trainer = Trainer(
+        model=model,
+        optimizer=optimizer,
+        scheduler=scheduler,
+        device=device,
+        early_stop=early_stop,
+        ckpt_path=ckpt_path
+    )
+    # 用 AUC 作为验证指标
+    trainer.fit(
+        train_loader,
+        valid_loader,
+        metrics_fn=lambda t, p: auc(t, p),
+        epochs=epochs
+    )
+
+    # ----------------------
+    # 9. 测试集评估
+    # ----------------------
+    print("Evaluating on test set...")
+    test_auc = trainer.eval_epoch(test_loader, lambda t, p: auc(t, p))
+    test_acc = trainer.eval_epoch(test_loader, lambda t, p: accuracy(t, p))
+    test_rmse = trainer.eval_epoch(test_loader, lambda t, p: rmse(t, p))
+    print(f"Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}")
+
+    
+    # 保存实验配置
+    save_experiment_config(exp_dir, model_name, dataset_name, model_params)
+
+if __name__ == '__main__':
+    main()

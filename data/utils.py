@@ -55,14 +55,14 @@ def batch_convert_all_splits(data_dir):
     df = pd.read_csv(qmat_path)
     df['concept_ids']=df['concept_ids'].apply(lambda x: ast.literal_eval(x))
     df=df.explode('concept_ids')
-    max_qid=df["item_id"].max()
+    max_qid=df["question_id"].max()
     max_k=df["concept_ids"].max()
 
 
     q_matrix = np.zeros((max_qid+1, max_k + 1), dtype=np.float32)
     for _, row in df.iterrows():
         kc = int(row['concept_ids'])
-        qid_mapped = int(row['item_id'])  # 已是映射 ID
+        qid_mapped = int(row['question_id'])  # 已是映射 ID
         q_matrix[qid_mapped, kc] = 1.0
 
     convert_csv_to_json(train_csv, q_matrix, train_json)

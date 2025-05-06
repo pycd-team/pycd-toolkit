@@ -62,11 +62,11 @@ def build_k_from_e(q_matrix_path,output_path):
         df = pd.read_csv(q_matrix_path)
         df['concept_ids']=df['concept_ids'].apply(lambda x: ast.literal_eval(x))
         df=df.explode('concept_ids')
-        exer_n=df["item_id"].max()
+        exer_n=df["question_id"].max()
         #user_n=df["user_id"].max()
         for _, row in df.iterrows():
             kc = int(row['concept_ids'])-1+exer_n
-            qid_mapped = int(row['item_id'])  # 已是映射 ID
+            qid_mapped = int(row['question_id'])  # 已是映射 ID
             edges.add((qid_mapped,kc))
 
     with open(output_path, 'w') as f:
@@ -88,11 +88,11 @@ def build_e_from_k(q_matrix_path, output_path):
         df = pd.read_csv(q_matrix_path)
         df['concept_ids']=df['concept_ids'].apply(lambda x: ast.literal_eval(x))
         df=df.explode('concept_ids')
-        exer_n=df["item_id"].max()
+        exer_n=df["question_id"].max()
         #user_n=df["user_id"].max()
         for _, row in df.iterrows():
             kc = int(row['concept_ids'])-1+exer_n
-            qid_mapped = int(row['item_id'])  # 已是映射 ID
+            qid_mapped = int(row['question_id'])  # 已是映射 ID
             edges.add((kc,qid_mapped))
 
     with open(output_path, 'w') as f:
