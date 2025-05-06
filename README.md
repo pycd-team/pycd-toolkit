@@ -39,7 +39,7 @@ python data_preprocess.py --dataset_name=assist2009 --min_seq_len=15 --split_mod
 - time_info=2: 按交互的时间间隔2周切分
 - time_info=4: 按交互的时间间隔4周切分
 
-*注意：在这种模式下，（切分）数据长度小于min_seq_len=15的学生交互记录都会被删除掉*
+*注意：在两种模式下，（切分）数据长度小于min_seq_len=15的学生交互记录都会被删除掉*
 
 
 # 模型训练与评估
@@ -55,3 +55,4 @@ python example_neuralcdm.py --dataset assist2009
 - NeuralCDM（侯明良）
 - RCD（侯明良）
 - KaNCD（白友恒）
+- MIRT（白友恒）
