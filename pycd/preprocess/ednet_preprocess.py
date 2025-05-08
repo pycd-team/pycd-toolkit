@@ -70,8 +70,7 @@ def load_ednet_data(read_file, dataset_name=None):
     co['correct'] = (co['correct_answer'] == co['user_answer']).apply(int)
     
     # 确保时间戳是毫秒级别
-    # EdNet 的 timestamp 是秒级时间戳，需要转换为毫秒
-    co.loc[:, 'timestamp'] = (co['timestamp'] * 1000).astype(int)
+    co.loc[:, 'timestamp'] = (co['timestamp']).astype(int)
     # 确保 elapsed_time 是毫秒
     co.loc[:, 'elapsed_time'] = co['elapsed_time'].astype(int)
     

@@ -76,7 +76,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, seed=42, alpha
     
     # 基于时间间隔切分序列
     if time_gap_weeks > 0:
-        _df, gap_stats = split_sequences_by_time_gap(_df, time_gap_weeks, 'user_id', 'created_at', timestamp_unit='s')
+        _df, gap_stats = split_sequences_by_time_gap(_df, time_gap_weeks, 'user_id', 'created_at', timestamp_unit='ms')
         print(f"时间间隔切分统计 (间隔={time_gap_weeks} 周):")
         for k, v in gap_stats.items():
             print(f"  {k}: {v}")

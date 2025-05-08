@@ -166,19 +166,21 @@ def get_df_from_row(row):
     return df_value
 
 
-def split_sequences_by_time_gap(df, time_gap_weeks=0, user_id_col='user_id', timestamp_col='time_done', timestamp_unit='ms'):
-    """基于时间间隔切分学生序列，生成虚拟学生数据
+def split_sequences_by_time_gap(df, time_gap_weeks=0, 
+                                        user_id_col='studentId', timestamp_col='startTime', 
+                                        timestamp_unit='ms'):
+    """基于时间间隔切分学生序列，考虑相邻交互间隔和从序列开始的累积时间
     
     Args:
         df (DataFrame): 原始数据框
-        time_gap_weeks (int): 时间间隔阈值，单位为周，0表示不切分
+        time_gap_weeks (int): 时间间隔阈值，单位为周
         user_id_col (str): 用户ID列名
         timestamp_col (str): 时间戳列名
-        timestamp_unit (str): 时间戳单位，可选 'ms'(毫秒)或's'(秒)
+        timestamp_unit (str): 时间戳单位
         
     Returns:
-        DataFrame: 切分后的数据框，包含可能的虚拟学生ID
-        dict: 包含切分统计信息的字典
+        DataFrame: 切分后的数据框
+        dict: 统计信息
     """
     if time_gap_weeks <= 0:
         # 不进行切分，保持原样
@@ -194,7 +196,7 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0, user_id_col='user_id', tim
     # 时间间隔阈值转换
     time_gap_seconds = time_gap_weeks * 7 * 24 * 60 * 60  # 转换为秒
     
-    # 根据时间戳单位决定比较方式
+    # 根据时间戳单位确定阈值
     if timestamp_unit == 'ms':
         time_gap_threshold = time_gap_seconds * 1000  # 毫秒
     elif timestamp_unit == 's':
@@ -202,7 +204,7 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0, user_id_col='user_id', tim
     else:
         raise ValueError(f"不支持的时间戳单位: {timestamp_unit}，请使用 'ms' 或 's'")
     
-    # 按用户ID分组，并对每个用户的序列按时间排序
+    # 按用户ID分组处理
     all_new_rows = []
     virtual_student_counter = 0
     max_splits = 0
@@ -214,23 +216,31 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0, user_id_col='user_id', tim
     for user_id, user_data in df.groupby(user_id_col):
         # 按时间戳排序
         user_data = user_data.sort_values(timestamp_col)
-        
-        # 检查相邻记录之间的时间差
         timestamps = user_data[timestamp_col].values
+        
+        # 检查时间间隔条件
         split_indices = []
+        sequence_start_time = timestamps[0]  # 当前序列的起始时间
         
         for i in range(1, len(timestamps)):
-            if (timestamps[i] - timestamps[i-1]) > time_gap_threshold:
+            # 检查两个条件
+            adjacent_gap = timestamps[i] - timestamps[i-1]  # 相邻交互时间差
+            accumulated_duration = timestamps[i] - sequence_start_time  # 从当前序列开始的累积时间
+            
+            # 如果任一条件满足，创建分割点
+            if adjacent_gap > time_gap_threshold or accumulated_duration > time_gap_threshold:
                 split_indices.append(i)
+                sequence_start_time = timestamps[i]  # 重置序列起始时间
         
-        # 根据分割点切分序列
+        # 记录分割点数量
         splits_by_student[user_id] = len(split_indices)
         max_splits = max(max_splits, len(split_indices))
         
+        # 执行切分逻辑
         if not split_indices:  # 没有分割点
             all_new_rows.append(user_data)
         else:
-            # 生成数值顺序的虚拟学生ID
+            # 生成虚拟学生ID
             virtual_ids = [f"{user_id}_{j+1}" for j in range(len(split_indices) + 1)]
             
             # 切分序列
