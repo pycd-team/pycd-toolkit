@@ -7,6 +7,7 @@ import torch
 import pandas as pd
 from torch.utils.data import DataLoader
 from pycd.models.kancd import KaNCD
+from pycd.preprocess.utils import set_seed
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
 from data.dataset import load_question_mapping, load_q_matrix, get_datasets
 from pycd.train.trainer import Trainer, EarlyStopping
@@ -28,8 +29,8 @@ def parse_args():
     parser.add_argument('--mf_type', type=str, default='ncf2')
     parser.add_argument('--lr', type=float, default=2e-3)
     parser.add_argument('--batch_size', type=int, default=256)
-    parser.add_argument('--epochs', type=int, default=30,
-                        help='训练轮数 (默认: 30)')
+    parser.add_argument('--epochs', type=int, default=30)
+    parser.add_argument('--seed', type=int, default=42)
     
     # 保存路径
     parser.add_argument('--save_dir', type=str, default=None,
@@ -58,7 +59,7 @@ def parse_args():
 def main():
     # 解析命令行参数
     args = parse_args()
-    
+    set_seed(args.seed)
     # ----------------------
     # 1. 路径配置
     # ----------------------

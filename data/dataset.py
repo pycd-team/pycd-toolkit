@@ -15,39 +15,6 @@ def load_question_mapping(mapping_path: str) -> dict:
         data = json.load(f)
     return {str(orig): int(mapped) for orig, mapped in data['questions'].items()}
 
-# def load_q_matrix(
-#     item_csv_path: str,
-#     num_concepts: int = None
-# ) -> np.ndarray:
-#     """
-#     从 item.csv 加载 Q 矩阵。
-#     直接按照行号作为题目索引，读取第9列知识点ID（可以多个，用逗号分隔）。
-#     返回 (num_exercises, num_concepts) 的多热矩阵。
-#     """
-#     df = pd.read_csv(item_csv_path)
-#     num_exercises = len(df)
-#     lines = []
-#     max_k = -1
-
-#     for idx, row in df.iterrows():
-#         kc_field = row['concept_ids']  # 第9列
-#         if pd.isna(kc_field):
-#             continue
-#         kc_list = [int(k) for k in str(kc_field).split(',') if k.strip().isdigit()]
-#         if not kc_list:
-#             continue
-#         lines.append((idx, kc_list))  # 注意：idx就是题目索引
-#         max_k = max(max_k, max(kc_list))
-
-#     if num_concepts is None:
-#         num_concepts = max_k + 1
-
-#     qmat = np.zeros((num_exercises, num_concepts), dtype=np.float32)
-#     for idx, kc_list in lines:
-#         for k in kc_list:
-#             qmat[idx, k] = 1.0
-    
-#     return qmat
 
 def load_q_matrix(
     q_matrix_path: str,
@@ -60,7 +27,7 @@ def load_q_matrix(
     从CSV文件加载Q矩阵
     
     CSV格式:
-    item_id,concept_ids
+    question_id,concept_ids
     0,"[9]"
     1,"[77, 88, 21]"
     
@@ -89,20 +56,16 @@ def load_q_matrix(
     # 读取CSV文件
     df = pd.read_csv(q_matrix_path)
     
-    # print(f"CSV文件中的行数: {len(df)}")
-    
     # 确保列名正确
     if 'question_id' not in df.columns or 'concept_ids' not in df.columns:
-        raise ValueError(f"CSV文件必须包含item_id和concept_ids列，实际列名: {df.columns}")
+        raise ValueError(f"CSV文件必须包含question_id和concept_ids列，实际列名: {df.columns}")
     
     # 如果没有指定题目数量，从数据中计算
     if num_exercises is None:
         if question2idx is not None:
             num_exercises = len(question2idx)
         else:
-            num_exercises = df['item_id'].max() + 1
-    
-    # print(f"题目数量: {num_exercises}")
+            num_exercises = df['question_id'].max() + 1
     
     # 解析concept_ids列并找出最大概念ID
     all_concepts = set()
@@ -162,10 +125,6 @@ def load_q_matrix(
         except Exception as e:
             print(f"解析行错误 {row}: {e}")
     
-    # 打印概念使用情况统计
-    # print(f"找到的独特概念数量: {len(all_concepts)}")
-    # print(f"概念ID范围: {min(all_concepts) if all_concepts else 'N/A'} - {max(all_concepts) if all_concepts else 'N/A'}")
-    
     # 如果未指定概念数量，使用指定值或找到的最大概念ID + 1
     if num_concepts is None:
         if all_concepts:
@@ -174,7 +133,6 @@ def load_q_matrix(
             num_concepts = 1
             print("警告: 未找到任何概念ID")
     
-    # print(f"使用的概念数量: {num_concepts}")
     
     # 创建并填充多热Q矩阵
     q_matrix = np.zeros((num_exercises, num_concepts), dtype=np.float32)
@@ -187,18 +145,12 @@ def load_q_matrix(
     # 检查Q矩阵的使用情况
     used_concepts = np.sum(q_matrix, axis=0) > 0
     actual_used_count = np.sum(used_concepts)
-    # print(f"Q矩阵形状: {q_matrix.shape}")
-    # print(f"实际使用的概念数量: {actual_used_count}")
     
     # 打印未使用的概念ID列表
     unused_concepts = np.where(np.sum(q_matrix, axis=0) == 0)[0]
-    # print(f"未使用的概念ID数量: {len(unused_concepts)}")
-    # if len(unused_concepts) > 0 and len(unused_concepts) < 20:
-        # print(f"未使用的概念ID: {unused_concepts}")
     
     # 如果需要并且概念数量明显不合理，返回压缩后的矩阵
     if auto_compress and actual_used_count < num_concepts * 0.8:  # 如果使用的概念不到80%
-        # print(f"警告: 许多概念未被使用，返回压缩后的Q矩阵")
         # 只保留非零列
         nonzero_cols = np.where(used_concepts)[0]
         compressed_q_matrix = q_matrix[:, nonzero_cols]
