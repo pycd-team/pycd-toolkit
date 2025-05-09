@@ -33,6 +33,7 @@ def parse_args():
     parser.add_argument('--batch_size', type=int, default=256)
     parser.add_argument('--epochs', type=int, default=30)
     parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--fold', type=int, default=0)
     # 保存路径
     parser.add_argument('--save_dir', type=str, default=None,
                         help='保存目录，如果为None则使用 examples/model_save/neuralcdm')
@@ -64,10 +65,8 @@ def main():
     # 解析命令行参数
     args = parse_args()
     set_seed(args.seed)
+
     
-    # 添加fold参数
-    parser = argparse.ArgumentParser(description='训练NeuralCDM模型')
-    parser.add_argument('--fold', type=int, default=0, help='指定使用哪个fold作为验证集(0-4)')
     
     # ----------------------
     # 1. 路径配置
@@ -77,7 +76,7 @@ def main():
     q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
     train_valid_csv = os.path.join(base_dir, 'train_valid.csv')
     test_csv = os.path.join(base_dir, 'test.csv')
-
+    fold = args.fold    
     # ----------------------
     # 2. 加载映射 & Q 矩阵
     # ----------------------

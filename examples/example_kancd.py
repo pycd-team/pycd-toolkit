@@ -37,10 +37,6 @@ def parse_args():
     # 数据集相关参数
     parser.add_argument('--dataset', type=str, default='math1')
     
-    # 交叉验证参数
-    parser.add_argument('--fold', type=int, default=0, 
-                       help='指定使用哪个fold作为验证集(0-4)')
-    
     # 模型超参数
     parser.add_argument('--hidden_dims1', type=int, default=512)
     parser.add_argument('--hidden_dims2', type=int, default=256)
@@ -52,7 +48,7 @@ def parse_args():
     parser.add_argument('--batch_size', type=int, default=256)
     parser.add_argument('--epochs', type=int, default=30)
     parser.add_argument('--seed', type=int, default=42)
-    
+    parser.add_argument('--fold', type=int, default=0)
     # 保存路径
     parser.add_argument('--save_dir', type=str, default=None,
                         help='保存目录，如果为None则使用 examples/model_save/kancd')
