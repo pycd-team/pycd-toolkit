@@ -1,221 +1,24 @@
-#!/usr/bin/env python3
-# examples/example_mirt.py
-import sys, os
-proj_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-sys.path.insert(0, proj_root)
 import argparse
-import torch
-import pandas as pd
-import json
-import numpy as np
-from torch.utils.data import DataLoader
-from pycd.models.mirt import MIRT
-from pycd.preprocess.utils import set_seed
-from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
-from data.dataset import CDMDataset, load_question_mapping, load_q_matrix
-from pycd.train.trainer import Trainer, EarlyStopping  
-from pycd.evaluate.metrics import accuracy, auc, rmse, doa
+from wandb_train_test import main
 
-def parse_args():
-    """解析命令行参数"""
+if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='训练MIRT模型')
-    
+    parser.add_argument('--model_name', type=str, default='mirt')
     # 数据集相关参数
     parser.add_argument('--dataset', type=str, default='assist2009')
     
-    # 交叉验证参数
-    parser.add_argument('--fold', type=int, default=0, 
-                       help='指定使用哪个fold作为验证集(0-4)')
-    
     # 模型超参数
     parser.add_argument('--latent_dim', type=int, default=10)
-    parser.add_argument('--a_range', type=int, default=None,
-                        help='区分度参数范围约束，默认为None')
+    parser.add_argument('--a_range', type=int, default=None, help='区分度参数范围约束，默认为None')
     parser.add_argument('--lr', type=float, default=1e-3)
     parser.add_argument('--batch_size', type=int, default=256)
     parser.add_argument('--epochs', type=int, default=30)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--fold', type=int, default=0)
     # 保存路径
-    parser.add_argument('--save_dir', type=str, default=None,
-                        help='保存目录，如果为None则使用默认路径')
-    
-    # 解析参数
+    parser.add_argument('--save_dir', type=str, default=None, help='保存目录，如果为None则使用默认路径')
+
     args = parser.parse_args()
-
-    if not hasattr(args, 'data_dir'):
-        args.data_dir = None
-        
-    if not hasattr(args, 'device'):
-        args.device = None
-        
-    if not hasattr(args, 'save_dir'):
-        args.save_dir = None
-
-    if args.data_dir is None:
-        args.data_dir = os.path.join(proj_root, 'data', args.dataset)
     
-    if args.device is None:
-        args.device = 'cuda' if torch.cuda.is_available() else 'cpu'
-        
-    if args.save_dir is None:
-        args.save_dir = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'model_save', 'mirt')
-    
-    
-    return args
-
-def main():
-    # 解析命令行参数
-    args = parse_args()
-    set_seed(args.seed)
-    
-    # ----------------------
-    # 1. 路径配置
-    # ----------------------
-    base_dir = args.data_dir
-    mapping_path = os.path.join(base_dir, 'id_mapping.json')
-    q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
-    train_valid_csv = os.path.join(base_dir, 'train_valid.csv')
-    test_csv = os.path.join(base_dir, 'test.csv')
-    fold = args.fold  # 当前使用的fold
-
-    # ----------------------
-    # 2. 加载映射 & Q 矩阵
-    # ----------------------
-    question2idx = load_question_mapping(mapping_path)
-    # Q 矩阵的行数 = 习题数，列数 = 知识点数
-    q_matrix = load_q_matrix(q_matrix_path, None,
-                             num_exercises=len(question2idx),
-                             num_concepts=None)
-    concept_count = q_matrix.shape[1]
-    
-    # ----------------------
-    # 3. 用户数统计（假设 user_id 已是 0~N-1）
-    # ----------------------
-    df_train_valid = pd.read_csv(train_valid_csv)
-    user_count = int(df_train_valid['user_id'].max()) + 1
-
-    # ----------------------
-    # 4. 超参数配置（使用命令行参数）
-    # ----------------------
-    a_range = args.a_range
-    latent_dim = args.latent_dim
-    lr = args.lr
-    batch_size = args.batch_size
-    epochs = args.epochs
-    device = args.device
-    
-    print(f"Training config: dataset={args.dataset}, data_dir={base_dir}, device={device}, fold={fold}, latent_dim={latent_dim}, a_range={a_range}, learning_rate={lr}, batch_size={batch_size}, epochs={epochs}, save_dir={args.save_dir}")
-
-    # ----------------------
-    # 5. 日志
-    # ----------------------
-    init_logger()
-
-    # ----------------------
-    # 6. 数据加载
-    # ----------------------
-    # 创建训练集和验证集
-    train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, 
-                         fold_mode='train', fold=fold)
-    valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, 
-                         fold_mode='valid', fold=fold)
-    
-    # 创建测试集
-    test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
-    
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
-    valid_loader = DataLoader(valid_ds, batch_size=batch_size)
-    test_loader = DataLoader(test_ds, batch_size=batch_size)
-
-    # ----------------------
-    # 7. 模型、优化器、调度、早停、保存路径
-    # ----------------------
-    model = MIRT(
-        n_students=user_count,
-        n_exercises=len(question2idx),
-        n_concepts=latent_dim,
-        a_range=a_range
-    )
-    optimizer = torch.optim.Adam(model.mirt_net.parameters(), lr=lr)
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode='max', patience=3, factor=0.5
-    )
-    early_stop = EarlyStopping(patience=5, mode='max')
-
-    # 自动生成模型保存目录
-    model_params = {
-        'latent_dim': latent_dim,
-        'a_range': a_range,
-        'lr': lr,
-        'batch_size': batch_size,
-        'epochs': epochs,
-        'fold': fold  # 添加当前fold信息
-    }
-    model_name = model.__class__.__name__.lower()
-    dataset_name = args.dataset
-    save_dir = args.save_dir
-    
-    # 确保保存目录存在
-    os.makedirs(save_dir, exist_ok=True)
-    
-    exp_dir = get_experiment_dir(
-        save_dir, 
-        model_name, 
-        dataset_name,
-        params=model_params,
-        seed=None
-    )
-    ckpt_path = os.path.join(exp_dir, f'best_model_fold{fold}.pth')
-    print(f"model save to: {ckpt_path}")
-    
-    # ----------------------
-    # 8. 训练 & 验证
-    # ----------------------
-    trainer = Trainer(
-        model=model,
-        optimizer=optimizer,
-        scheduler=scheduler,
-        device=device,
-        early_stop=early_stop,
-        ckpt_path=ckpt_path
-    )
-    # 用 AUC 作为验证指标
-    trainer.fit(
-        train_loader,
-        valid_loader,
-        metrics_fn=lambda t, p: auc(t, p),
-        epochs=epochs
-    )
-
-    # ----------------------
-    # 9. 测试集评估
-    # ----------------------
-    print(f"Evaluating fold {fold} on test set...")
-    test_auc = trainer.eval_epoch(test_loader, lambda t, p: auc(t, p))
-    test_acc = trainer.eval_epoch(test_loader, lambda t, p: accuracy(t, p))
-    test_rmse = trainer.eval_epoch(test_loader, lambda t, p: rmse(t, p))
-    
-    print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}")
-    
-    # 保存实验配置和结果
-    results = {
-        'fold': fold,
-        'test_auc': test_auc,
-        'test_acc': test_acc,
-        'test_rmse': test_rmse,
-        'model_params': model_params
-    }
-    
-    # 保存实验配置
-    save_experiment_config(exp_dir, model_name, dataset_name, model_params)
-    
-    # 保存结果
-    results_path = os.path.join(exp_dir, f'results_fold{fold}.json')
-    with open(results_path, 'w') as f:
-        json.dump(results, f, indent=4)
-    
-    print(f"实验结果已保存到: {results_path}")
-
-if __name__ == '__main__':
-    main()
+    params=vars(args)
+    main(params)
