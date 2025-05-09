@@ -6,11 +6,13 @@ sys.path.insert(0, proj_root)
 import argparse
 import torch
 import pandas as pd
+import json
+import numpy as np
 from torch.utils.data import DataLoader
 from pycd.models.mirt import MIRT
 from pycd.preprocess.utils import set_seed
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
-from data.dataset import load_question_mapping, load_q_matrix, get_datasets
+from data.dataset import CDMDataset, load_question_mapping, load_q_matrix
 from pycd.train.trainer import Trainer, EarlyStopping  
 from pycd.evaluate.metrics import accuracy, auc, rmse, doa
 
@@ -20,6 +22,10 @@ def parse_args():
     
     # 数据集相关参数
     parser.add_argument('--dataset', type=str, default='assist2009')
+    
+    # 交叉验证参数
+    parser.add_argument('--fold', type=int, default=0, 
+                       help='指定使用哪个fold作为验证集(0-4)')
     
     # 模型超参数
     parser.add_argument('--latent_dim', type=int, default=10)
@@ -55,7 +61,6 @@ def parse_args():
     if args.save_dir is None:
         args.save_dir = os.path.join(os.path.abspath(os.path.dirname(__file__)), 'model_save', 'mirt')
     
-    # 不需要处理a_range参数，因为它现在是整数类型
     
     return args
 
@@ -69,9 +74,9 @@ def main():
     base_dir = args.data_dir
     mapping_path = os.path.join(base_dir, 'id_mapping.json')
     q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
-    train_csv = os.path.join(base_dir, 'train.csv')
-    valid_csv = os.path.join(base_dir, 'valid.csv')
-    test_csv  = os.path.join(base_dir, 'test.csv')
+    train_valid_csv = os.path.join(base_dir, 'train_valid.csv')
+    test_csv = os.path.join(base_dir, 'test.csv')
+    fold = args.fold  # 当前使用的fold
 
     # ----------------------
     # 2. 加载映射 & Q 矩阵
@@ -82,11 +87,12 @@ def main():
                              num_exercises=len(question2idx),
                              num_concepts=None)
     concept_count = q_matrix.shape[1]
+    
     # ----------------------
     # 3. 用户数统计（假设 user_id 已是 0~N-1）
     # ----------------------
-    df_train = pd.read_csv(train_csv)
-    user_count = int(df_train['user_id'].max()) + 1
+    df_train_valid = pd.read_csv(train_valid_csv)
+    user_count = int(df_train_valid['user_id'].max()) + 1
 
     # ----------------------
     # 4. 超参数配置（使用命令行参数）
@@ -98,7 +104,7 @@ def main():
     epochs = args.epochs
     device = args.device
     
-    print(f"Training config: dataset={args.dataset}, data_dir={base_dir}, device={device}, latent_dim={latent_dim}, a_range={a_range}, learning_rate={lr}, batch_size={batch_size}, epochs={epochs}, save_dir={args.save_dir}")
+    print(f"Training config: dataset={args.dataset}, data_dir={base_dir}, device={device}, fold={fold}, latent_dim={latent_dim}, a_range={a_range}, learning_rate={lr}, batch_size={batch_size}, epochs={epochs}, save_dir={args.save_dir}")
 
     # ----------------------
     # 5. 日志
@@ -108,17 +114,18 @@ def main():
     # ----------------------
     # 6. 数据加载
     # ----------------------
-    train_ds, valid_ds, test_ds = get_datasets(
-        mapping_path, q_matrix_path,
-        item_count=len(question2idx),
-        concept_count=concept_count,
-        train_csv=train_csv,
-        valid_csv=valid_csv,
-        test_csv=test_csv
-    )
+    # 创建训练集和验证集
+    train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, 
+                         fold_mode='train', fold=fold)
+    valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, 
+                         fold_mode='valid', fold=fold)
+    
+    # 创建测试集
+    test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
+    
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
     valid_loader = DataLoader(valid_ds, batch_size=batch_size)
-    test_loader  = DataLoader(test_ds,  batch_size=batch_size)
+    test_loader = DataLoader(test_ds, batch_size=batch_size)
 
     # ----------------------
     # 7. 模型、优化器、调度、早停、保存路径
@@ -141,7 +148,8 @@ def main():
         'a_range': a_range,
         'lr': lr,
         'batch_size': batch_size,
-        'epochs': epochs
+        'epochs': epochs,
+        'fold': fold  # 添加当前fold信息
     }
     model_name = model.__class__.__name__.lower()
     dataset_name = args.dataset
@@ -157,7 +165,7 @@ def main():
         params=model_params,
         seed=None
     )
-    ckpt_path = os.path.join(exp_dir, 'best_model.pth')
+    ckpt_path = os.path.join(exp_dir, f'best_model_fold{fold}.pth')
     print(f"model save to: {ckpt_path}")
     
     # ----------------------
@@ -182,15 +190,31 @@ def main():
     # ----------------------
     # 9. 测试集评估
     # ----------------------
-    print("Evaluating on test set...")
+    print(f"Evaluating fold {fold} on test set...")
     test_auc = trainer.eval_epoch(test_loader, lambda t, p: auc(t, p))
     test_acc = trainer.eval_epoch(test_loader, lambda t, p: accuracy(t, p))
     test_rmse = trainer.eval_epoch(test_loader, lambda t, p: rmse(t, p))
-    print(f"Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}")
-
+    
+    print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}")
+    
+    # 保存实验配置和结果
+    results = {
+        'fold': fold,
+        'test_auc': test_auc,
+        'test_acc': test_acc,
+        'test_rmse': test_rmse,
+        'model_params': model_params
+    }
     
     # 保存实验配置
     save_experiment_config(exp_dir, model_name, dataset_name, model_params)
+    
+    # 保存结果
+    results_path = os.path.join(exp_dir, f'results_fold{fold}.json')
+    with open(results_path, 'w') as f:
+        json.dump(results, f, indent=4)
+    
+    print(f"实验结果已保存到: {results_path}")
 
 if __name__ == '__main__':
     main()

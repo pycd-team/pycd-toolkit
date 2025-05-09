@@ -4,7 +4,7 @@ import pandas as pd
 import numpy as np
 import json
 import copy
-from .utils import sta_infos
+from .utils import sta_infos, set_seed
 
 def read_data(fname, min_seq_len=3, response_set=None):
     """
@@ -274,6 +274,140 @@ def split_user_sequence(df, id_maps=None, train_ratio=0.7, val_ratio=0.1):
     
     return train_df, valid_df, test_df
 
+def split_user_sequence_cv(df, id_maps=None, test_ratio=0.2, n_folds=5, random_seed=42):
+    """
+    对每个学生的序列进行交叉验证划分:
+    1. 取后test_ratio比例的数据作为测试集（只保留二分类数据）
+    2. 将剩余数据作为训练/验证集，并添加fold列指示交叉验证分组
+    
+    Args:
+        df: 包含用户序列的数据框
+        id_maps: ID映射字典
+        test_ratio: 测试集比例
+        n_folds: 交叉验证的折数
+        
+    Returns:
+        DataFrame: 训练/验证数据框（带fold列）
+        DataFrame: 测试集数据框
+    """
+    # 设置随机种子
+    set_seed(random_seed)
+    
+    # 初始化数据存储
+    train_valid_rows = []
+    test_rows = []
+    
+    print(f"数据划分: 测试集{test_ratio:.1f}(取后部分), 其余为训练/验证集并添加{n_folds}折交叉验证分组")
+    
+    for user_id, group in df.groupby("uid"):
+        # 提取用户的所有问题和回答
+        user_questions = []
+        user_responses = []
+        
+        for _, row in group.iterrows():
+            questions = row["questions"].split(",")
+            responses = row["responses"].split(",")
+            
+            user_questions.extend(questions)
+            user_responses.extend(responses)
+        
+        # 计算测试集和训练集大小
+        total_len = len(user_questions)
+        test_size = int(total_len * test_ratio)
+        train_size = total_len - test_size
+        
+        # 取后20%作为测试集
+        for i in range(train_size, total_len):
+            q_id = user_questions[i]
+            correct = float(user_responses[i])
+            
+            # 测试集只保留二分类数据
+            if correct != 0.0 and correct != 1.0:
+                continue
+            
+            # 创建新行
+            if id_maps:
+                mapped_user_id = str(id_maps["uid"][user_id])
+                mapped_q_id = str(id_maps["questions"][q_id])
+                new_row = {
+                    "user_id": mapped_user_id,
+                    "question_id": mapped_q_id,
+                    "correct": correct,
+                    "fold": -1
+                }
+            else:
+                new_row = {
+                    "user_id": user_id,
+                    "question_id": q_id,
+                    "correct": correct,
+                    "fold": -1
+                }
+            
+            test_rows.append(new_row)
+        
+        # 前80%用于训练/验证
+        if train_size == 0:
+            continue
+        
+        # 计算每个子集的大小
+        subset_size = train_size // n_folds
+        remainder = train_size % n_folds
+        
+        # 计算每个fold的范围
+        fold_ranges = []
+        start = 0
+        for fold in range(n_folds):
+            curr_size = subset_size + (1 if fold < remainder else 0)
+            fold_ranges.append((start, start + curr_size))
+            start += curr_size
+        
+        # 分配数据到训练/验证集并标记fold
+        for i in range(train_size):
+            q_id = user_questions[i]
+            correct = float(user_responses[i])
+            
+            # 创建新行
+            if id_maps:
+                mapped_user_id = str(id_maps["uid"][user_id])
+                mapped_q_id = str(id_maps["questions"][q_id])
+                new_row = {
+                    "user_id": mapped_user_id,
+                    "question_id": mapped_q_id,
+                    "correct": correct
+                }
+            else:
+                new_row = {
+                    "user_id": user_id,
+                    "question_id": q_id,
+                    "correct": correct
+                }
+            
+            # 找出该记录属于哪个fold
+            current_fold = -1
+            for fold, (start, end) in enumerate(fold_ranges):
+                if start <= i < end:
+                    current_fold = fold
+                    break
+            
+            # 添加fold列
+            new_row["fold"] = current_fold
+            train_valid_rows.append(new_row)
+    
+    # 转换为DataFrame
+    train_valid_df = pd.DataFrame(train_valid_rows)
+    test_df = pd.DataFrame(test_rows)
+    
+    # 输出统计信息
+    print(f"测试集大小: {len(test_rows)} (仅包含二分类标签)")
+    print(f"训练/验证集大小: {len(train_valid_rows)}")
+    
+    # 计算每个fold的数据量
+    for fold in range(n_folds):
+        fold_count = len(train_valid_df[train_valid_df["fold"] == fold])
+        print(f"Fold {fold}: {fold_count} 条记录")
+    
+    return train_valid_df, test_df
+
 def create_q_matrix_file(df, id_maps, save_path):
     """
     创建q_matrix.csv文件，使用正确的引号格式表示概念列表
@@ -337,32 +471,57 @@ def create_q_matrix_file(df, id_maps, save_path):
     
     return pd.read_csv(save_path)
 
-def calculate_statistics(train_df, valid_df, test_df, item_df):
+
+def calculate_statistics_cv(train_valid_df, test_df, item_df, n_folds):
     """
-    计算并输出数据集统计信息
+    计算交叉验证数据集的统计信息
+    
+    Args:
+        train_valid_df: 训练/验证数据框（带fold列）
+        test_df: 测试集数据框
+        item_df: 问题-概念映射数据框
+        n_folds: 交叉验证折数
+        
+    Returns:
+        dict: 统计信息字典
     """
+    # 初始化统计信息字典
     stats = {
-        "users": {
-            "train": train_df["user_id"].nunique(),
-            "valid": valid_df["user_id"].nunique(),
-            "test": test_df["user_id"].nunique(),
-            "total": pd.concat([train_df, valid_df, test_df])["user_id"].nunique()
-        },
-        "questions": {
-            "train": train_df["question_id"].nunique(),
-            "valid": valid_df["question_id"].nunique(),
-            "test": test_df["question_id"].nunique(),
-            "total": item_df["question_id"].nunique()
-        },
-        "interactions": {
-            "train": train_df.shape[0],
-            "valid": valid_df.shape[0],
-            "test": test_df.shape[0],
-            "total": train_df.shape[0] + valid_df.shape[0] + test_df.shape[0]
-        }
+        "users": {"test": test_df["user_id"].nunique()},
+        "questions": {"test": test_df["question_id"].nunique()},
+        "interactions": {"test": test_df.shape[0]},
+        "folds": {}
     }
     
-    # 正确计算唯一概念数量
+    # 计算总体统计信息
+    stats["users"]["train_valid"] = train_valid_df["user_id"].nunique()
+    stats["questions"]["train_valid"] = train_valid_df["question_id"].nunique()
+    stats["interactions"]["train_valid"] = train_valid_df.shape[0]
+    
+    # 计算每个fold的统计信息
+    for fold in range(n_folds):
+        fold_df = train_valid_df[train_valid_df["fold"] == fold]
+        other_folds_df = train_valid_df[train_valid_df["fold"] != fold]
+        
+        stats["folds"][fold] = {
+            "validation": {
+                "users": fold_df["user_id"].nunique(),
+                "questions": fold_df["question_id"].nunique(),
+                "interactions": fold_df.shape[0]
+            },
+            "training": {
+                "users": other_folds_df["user_id"].nunique(),
+                "questions": other_folds_df["question_id"].nunique(),
+                "interactions": other_folds_df.shape[0]
+            }
+        }
+    
+    # 计算总的用户、问题和交互数
+    stats["users"]["total"] = len(set(test_df["user_id"].tolist() + train_valid_df["user_id"].tolist()))
+    stats["questions"]["total"] = len(set(test_df["question_id"].tolist() + train_valid_df["question_id"].tolist()))
+    stats["interactions"]["total"] = test_df.shape[0] + train_valid_df.shape[0]
+    
+    # 计算唯一概念数量
     all_concepts = set()
     for concept_str in item_df["concept_ids"]:
         # 去除可能的引号和方括号，提取纯数字
@@ -372,28 +531,44 @@ def calculate_statistics(train_df, valid_df, test_df, item_df):
             if c:  # 确保不是空字符串
                 all_concepts.add(c)
     
-    stats["concepts"] = {
-        "total": len(all_concepts)
-    }
+    stats["concepts"] = {"total": len(all_concepts)}
     
+    # 打印统计信息
     print("\n===== 数据集统计 =====")
-    print(f"用户数: 训练集 {stats['users']['train']}, 验证集 {stats['users']['valid']}, 测试集 {stats['users']['test']}, 总计 {stats['users']['total']}")
-    print(f"问题数: 训练集 {stats['questions']['train']}, 验证集 {stats['questions']['valid']}, 测试集 {stats['questions']['test']}, 总计 {stats['questions']['total']}")
-    print(f"交互数: 训练集 {stats['interactions']['train']}, 验证集 {stats['interactions']['valid']}, 测试集 {stats['interactions']['test']}, 总计 {stats['interactions']['total']}")
-    print(f"概念数: {stats['concepts']['total']}")
+    print(f"用户总数: {stats['users']['total']}")
+    print(f"问题总数: {stats['questions']['total']}")
+    print(f"交互总数: {stats['interactions']['total']}")
+    print(f"概念总数: {stats['concepts']['total']}")
+    
+    print(f"\n训练/验证集: 用户数 {stats['users']['train_valid']}, "
+          f"问题数 {stats['questions']['train_valid']}, "
+          f"交互数 {stats['interactions']['train_valid']}")
+    print(f"测试集: 用户数 {stats['users']['test']}, "
+          f"问题数 {stats['questions']['test']}, "
+          f"交互数 {stats['interactions']['test']}")
+    
+    print("\n各折统计:")
+    for fold in range(n_folds):
+        print(f"Fold {fold}:")
+        print(f"  验证集: 用户数 {stats['folds'][fold]['validation']['users']}, "
+              f"问题数 {stats['folds'][fold]['validation']['questions']}, "
+              f"交互数 {stats['folds'][fold]['validation']['interactions']}")
+        print(f"  训练集: 用户数 {stats['folds'][fold]['training']['users']}, "
+              f"问题数 {stats['folds'][fold]['training']['questions']}, "
+              f"交互数 {stats['folds'][fold]['training']['interactions']}")
     
     # 计算平均正确率
-    train_acc = train_df["correct"].astype(float).mean() * 100
-    valid_acc = valid_df["correct"].astype(float).mean() * 100
     test_acc = test_df["correct"].astype(float).mean() * 100
+    train_valid_acc = train_valid_df["correct"].astype(float).mean() * 100
     
-    print(f"正确率: 训练集 {train_acc:.2f}%, 验证集 {valid_acc:.2f}%, 测试集 {test_acc:.2f}%")
+    print(f"\n正确率: 训练/验证集 {train_valid_acc:.2f}%, 测试集 {test_acc:.2f}%")
     
     return stats
 
-def write_config(config_path, dataset_name, stats, id_maps, data_path, split_mode=1):
+
+def write_config_cv(config_path, dataset_name, stats, id_maps, data_path, n_folds=5, split_mode=1, time_info=0, min_seq_len=15):
     """
-    将数据集配置信息写入配置文件
+    将交叉验证数据集的配置信息写入配置文件
     
     Args:
         config_path: 配置文件路径
@@ -401,22 +576,25 @@ def write_config(config_path, dataset_name, stats, id_maps, data_path, split_mod
         stats: 统计信息
         id_maps: ID映射信息
         data_path: 数据保存路径
+        n_folds: 交叉验证折数
         split_mode: 数据集划分模式
     """
+    folds = list(range(0, n_folds))
     config = {
-        "dataset_name": dataset_name,
         "data_path": data_path,
         "num_users": stats["users"]["total"],
         "num_questions": stats["questions"]["total"],
         "num_concepts": stats["concepts"]["total"],
         "num_interactions": stats["interactions"]["total"],
-        "train_file": "train.csv",
-        "valid_file": "valid.csv",
+        "train_valid_file": "train_valid.csv",
         "test_file": "test.csv",
         "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
         "que_kc_file": "que_kc_lookup.txt",
-        "split_mode": split_mode 
+        "min_seq_len": min_seq_len,
+        "split_mode": split_mode,
+        "time_info": time_info,
+        "folds": folds
     }
     
     # 读取现有配置或创建新的
@@ -439,7 +617,7 @@ def write_config(config_path, dataset_name, stats, id_maps, data_path, split_mod
     
     print(f"配置信息已保存到 {config_path}")
 
-def main(dname, fname, dataset_name, config_path, min_seq_len=15, split_mode=1, train_ratio=0.7, val_ratio=0.1):
+def main(dname, fname, dataset_name, config_path, min_seq_len=15, split_mode=1, time_info=0, test_ratio=0.2, n_folds=5, random_seed=42):
     """
     处理数据集的主函数
     """
@@ -468,29 +646,26 @@ def main(dname, fname, dataset_name, config_path, min_seq_len=15, split_mode=1, 
     print(f"ID映射已保存到 {id_map_path}")
     
     # 4. 数据集划分 - 使用映射后的ID
-    train_df, valid_df, test_df = split_user_sequence(df, id_maps, train_ratio, val_ratio)
+    train_valid_df, test_df = split_user_sequence_cv(df, id_maps, test_ratio, n_folds, random_seed)
     
     # 5. 保存数据集
-    train_df.to_csv(os.path.join(dname, "train.csv"), index=False)
-    valid_df.to_csv(os.path.join(dname, "valid.csv"), index=False)
+    train_valid_df.to_csv(os.path.join(dname, "train_valid.csv"), index=False)
     test_df.to_csv(os.path.join(dname, "test.csv"), index=False)
     
-    # 6. 创建Q矩阵 -映射后id值
+    # 6. 创建Q矩阵-映射后id值
     item_path = os.path.join(dname, "q_matrix.csv")
     item_df = create_q_matrix_file(df, id_maps, item_path)
     
     # 7. 计算统计信息
-    stats = calculate_statistics(train_df, valid_df, test_df, item_df)
+    stats = calculate_statistics_cv(train_valid_df, test_df, item_df, n_folds)
     
     # 8. 写入配置文件
-    write_config(config_path, dataset_name, stats, id_maps, dname, split_mode)
+    write_config_cv(config_path, dataset_name, stats, id_maps, dname, n_folds, split_mode, time_info, min_seq_len)
+    
     
     print(f"\n数据处理完成! 数据集 {dataset_name} 已保存到 {dname}")
 
 # 主函数调用示例
 if __name__ == "__main__":
    
-
-
-    main(data_dir, input_file, dataset_name, config_file, min_seq_len, split_mode, train_ratio, val_ratio)
-    
+    main(data_dir, input_file, dataset_name, config_file, min_seq_len, split_mode, test_ratio, n_folds, random_seed)
