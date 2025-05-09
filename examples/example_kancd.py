@@ -14,21 +14,6 @@ from data.dataset import CDMDataset, load_question_mapping, load_q_matrix, get_d
 from pycd.train.trainer import Trainer, EarlyStopping
 from pycd.evaluate.metrics import accuracy, auc
 
-# examples/example_kancd.py
-import sys, os
-proj_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-sys.path.insert(0, proj_root)
-import argparse
-import torch
-import pandas as pd
-import json
-from torch.utils.data import DataLoader
-from pycd.models.kancd import KaNCD
-from pycd.preprocess.utils import set_seed
-from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
-from data.dataset import load_question_mapping, load_q_matrix
-from pycd.train.trainer import Trainer, EarlyStopping
-from pycd.evaluate.metrics import accuracy, auc, rmse
 
 def parse_args():
     """解析命令行参数"""
