@@ -10,6 +10,10 @@ from pycd.train.trainer import Trainer, EarlyStopping
 from pycd.evaluate.metrics import accuracy, auc, rmse
 from torch.utils.data import DataLoader
 from pycd.models.init_model import create_model
+from wandb_utils import (
+    init_wandb_run, log_metrics, 
+    log_model, finish_run, collect_hyperparams, WandbTrainer
+)
 
 def process_common_args(args_or_dict, model_name=None):
     """
@@ -69,12 +73,21 @@ def process_common_args(args_or_dict, model_name=None):
     return args_dict
 
 def main(params):
-    """通用训练流程"""
+    """通用训练流程，支持wandb"""
     # 处理通用参数
     params = process_common_args(params, params.get('model_name', None))
     
+    # 初始化wandb（如果启用）
+    wandb = None
+    if params.get('use_wandb', 0) == 1:
+        # # 生成运行名称（如果未指定）
+        # if 'run_name' not in params or not params['run_name']:
+        #     params['run_name'] = generate_run_name(params)
+        
+        # 初始化wandb
+        wandb = init_wandb_run(params)
+    
     # 为了兼容性，确保从字典中获取值
-    from argparse import Namespace
     args = Namespace(**params)
     
     # 设置随机种子
@@ -101,7 +114,9 @@ def main(params):
     init_logger()
     
     # 打印基本配置
-    print(f"Training config: model={params['model_name']}, dataset={params['dataset']}, data_dir={base_dir}, device={params['device']}, fold={fold}")
+    print(f"Training config: model={params['model_name']}, dataset={params['dataset']}, device={params['device']}, fold={fold}")
+    if wandb:
+        print(f"Wandb tracking: enabled, project={wandb.run.project}, run={wandb.run.name}")
     
     # 数据加载
     if params['model_name'] in ['neuralcdm', 'kancd', 'mirt']:
@@ -110,23 +125,31 @@ def main(params):
         test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
     else:
         # 其他模型数据集处理占位
-        train_ds = None
-        valid_ds = None
-        test_ds = None
-        pass
+        print(f"警告: 未实现模型 {params['model_name']} 的数据集处理，使用默认CDMDataset")
+        train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
+        valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
+        test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
     
     train_loader = DataLoader(train_ds, batch_size=params['batch_size'], shuffle=True)
     valid_loader = DataLoader(valid_ds, batch_size=params['batch_size'])
     test_loader = DataLoader(test_ds, batch_size=params['batch_size'])
     
     # 使用工厂函数创建模型、获取参数和优化器
-    
     model, model_params, optimizer = create_model(
         args, 
         concept_count, 
         len(question2idx), 
         user_count
     )
+    
+    # 如果启用wandb，记录超参数
+    if wandb:
+        # 自动收集相关超参数
+        hyperparams = collect_hyperparams(params, model_params)
+        
+        # 更新wandb配置
+        wandb.config.update(hyperparams)
+        print(f"记录超参数到wandb: {', '.join(hyperparams.keys())}")
     
     # 学习率调度器
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
@@ -150,23 +173,24 @@ def main(params):
         model_name,
         dataset_name,
         params=model_params,
-        seed=None
+        seed=params['seed']
     )
     ckpt_path = os.path.join(exp_dir, f'best_model.pth')
-    print(f"model save to: {ckpt_path}")
+    print(f"Model save to: {ckpt_path}")
     
-    # 训练器设置
-    trainer = Trainer(
+    # 使用扩展的WandbTrainer
+    trainer = WandbTrainer(
         model=model,
         optimizer=optimizer,
         scheduler=scheduler,
         device=params['device'],
         early_stop=early_stop,
-        ckpt_path=ckpt_path
+        ckpt_path=ckpt_path,
+        wandb_instance=wandb  # 传入wandb实例（可能为None）
     )
     
     # 训练模型
-    trainer.fit(
+    best_valid_auc, best_epoch = trainer.fit(
         train_loader,
         valid_loader,
         metrics_fn=lambda t, p: auc(t, p),
@@ -181,14 +205,28 @@ def main(params):
     
     print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}")
     
-    # 保存实验结果
-    results = {
+    # 收集最终结果
+    final_results = {
         'fold': fold,
         'test_auc': test_auc,
         'test_acc': test_acc,
         'test_rmse': test_rmse,
+        'best_valid_auc': best_valid_auc,
+        'best_epoch': best_epoch,
         'model_params': model_params
     }
+    
+    # 记录最终结果到wandb
+    if wandb:
+        log_metrics(wandb, {
+            'test_auc': test_auc,
+            'test_acc': test_acc,
+            'test_rmse': test_rmse,
+            'ckpt_path': ckpt_path
+        })
+        
+        # 将模型上传到wandb
+        log_model(wandb, ckpt_path, aliases=["best"])
     
     # 保存实验配置
     save_experiment_config(exp_dir, model_name, dataset_name, model_params)
@@ -196,6 +234,12 @@ def main(params):
     # 保存结果
     results_path = os.path.join(exp_dir, f'results_fold{fold}.json')
     with open(results_path, 'w') as f:
-        json.dump(results, f, indent=4)
+        json.dump(final_results, f, indent=4)
     
     print(f"实验结果已保存到: {results_path}")
+    
+    # 完成wandb运行
+    if wandb:
+        finish_run(wandb)
+        
+    return final_results

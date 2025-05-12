@@ -1,0 +1,25 @@
+# neuralcdm.yaml
+program: example_neuralcdm.py
+method: grid
+metric:
+  goal: maximize
+  name: valid_metric
+parameters:
+  model_name:
+    values: ["neuralcdm"]
+  hidden_dims1:
+    values: [256, 512]
+  hidden_dims2:
+    values: [128, 256]
+  dropout1:
+    values: [0.3, 0.5]
+  dropout2:
+    values: [0.3, 0.5]
+  lr:
+    values: [1e-3, 2e-3]
+  batch_size:
+    values: [128, 256]
+  fold:
+    values: [0, 1, 2, 3, 4]
+  seed:
+    values: [42, 37]
