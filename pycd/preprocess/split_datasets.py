@@ -6,15 +6,16 @@ import json
 import copy
 from .utils import sta_infos, set_seed
 
-def read_data(fname, min_seq_len=3, response_set=None):
+def read_data(fname, min_seq_len=3, response_set=None, keep_all_sequences=True):
     """
-    读取原始数据，删除长度小于min_seq_len的用户序列
-    支持各种类型的response值
+    读取原始数据，可选是否删除长度小于min_seq_len的用户序列
+    支持各种类型的response值和测试集标记
     
     Args:
         fname: 数据文件路径
         min_seq_len: 最小序列长度
         response_set: 有效的回答值集合，如果为None则接受任何数值
+        keep_all_sequences: 是否保留所有序列，包括短序列
         
     Returns:
         DataFrame: 处理后的数据框
@@ -24,40 +25,50 @@ def read_data(fname, min_seq_len=3, response_set=None):
     dres = dict()
     delstu, delnum, badr = 0, 0, 0
     goodnum = 0
+    short_seqs = []  # 记录短序列信息
+    
     with open(fname, "r", encoding="utf8") as fin:
         i = 0
         lines = fin.readlines()
         dcur = dict()
         while i < len(lines):
             line = lines[i].strip()
-            if i % 6 == 0:  # stuid
+            if i % 7 == 0:  # stuid - 注意: 现在一个用户有7行数据！
                 effective_keys.add("uid")
                 tmps = line.split(",")
                 if "(" in tmps[0]:
                     stuid, seq_len = tmps[0].replace('(', ''), int(tmps[2])
                 else:
                     stuid, seq_len = tmps[0], int(tmps[1])
-                if seq_len < min_seq_len:  # 删除长度小于min_seq_len的序列
-                    i += 6
-                    dcur = dict()
-                    delstu += 1
-                    delnum += seq_len
-                    continue
+                
+                # 检查序列长度
+                if seq_len < min_seq_len:
+                    if not keep_all_sequences:
+                        # 原有逻辑：跳过短序列
+                        i += 7
+                        dcur = dict()
+                        delstu += 1
+                        delnum += seq_len
+                        continue
+                    else:
+                        # 记录短序列，但不跳过
+                        short_seqs.append({"uid": stuid, "length": seq_len})
+                
                 dcur["uid"] = stuid
                 goodnum += seq_len
-            elif i % 6 == 1:  # question ids
+            elif i % 7 == 1:  # question ids
                 qs = []
                 if line.find("NA") == -1:
                     effective_keys.add("questions")
                     qs = line.split(",")
                 dcur["questions"] = qs
-            elif i % 6 == 2:  # concept ids
+            elif i % 7 == 2:  # concept ids
                 cs = []
                 if line.find("NA") == -1:
                     effective_keys.add("concepts")
                     cs = line.split(",")
                 dcur["concepts"] = cs
-            elif i % 6 == 3:  # responses
+            elif i % 7 == 3:  # responses
                 effective_keys.add("responses")
                 rs = []
                 if line.find("NA") == -1:
@@ -79,25 +90,32 @@ def read_data(fname, min_seq_len=3, response_set=None):
                             break
                     
                     if not flag:
-                        i += 3
+                        i += 4  # 跳到下一个用户
                         dcur = dict()
                         badr += 1
                         continue
                 
                 dcur["responses"] = rs
-            elif i % 6 == 4:  # timestamps
+            elif i % 7 == 4:  # timestamps
                 ts = []
                 if line.find("NA") == -1:
                     effective_keys.add("timestamps")
                     ts = line.split(",")
                 dcur["timestamps"] = ts
-            elif i % 6 == 5:  # usets
+            elif i % 7 == 5:  # usets
                 usets = []
                 if line.find("NA") == -1:
                     effective_keys.add("usetimes")
                     usets = line.split(",")
                 dcur["usetimes"] = usets
+            elif i % 7 == 6:  # is_test标记 - 新增的测试集标记行
+                effective_keys.add("is_test")
+                is_test = []
+                if line.find("NA") == -1:
+                    is_test = line.split(",")
+                dcur["is_test"] = is_test
 
+                # 在处理完一个用户的所有7行数据后，将数据添加到结果中
                 for key in effective_keys:
                     dres.setdefault(key, [])
                     if key != "uid":
@@ -112,7 +130,15 @@ def read_data(fname, min_seq_len=3, response_set=None):
             i += 1
     
     df = pd.DataFrame(dres)
-    print(f"删除序列长度不足{min_seq_len}的学生数: {delstu}, 删除的交互数: {delnum}, 无效回答数: {badr}, 有效交互数: {goodnum}")
+    
+    # 输出统计信息
+    if keep_all_sequences and short_seqs:
+        print(f"保留了 {len(short_seqs)} 个长度小于 {min_seq_len} 的短序列，最短长度为 {min([s['length'] for s in short_seqs])}")
+    else:
+        print(f"删除序列长度不足{min_seq_len}的学生数: {delstu}, 删除的交互数: {delnum}")
+    
+    print(f"无效回答数: {badr}, 有效交互数: {goodnum}")
+    
     return df, effective_keys
 
 def build_item_matrix(df, save_path):
@@ -203,88 +229,17 @@ def id_mapping(df):
     
     return dkeyid2idx
 
-def split_user_sequence(df, id_maps=None, train_ratio=0.7, val_ratio=0.1):
+def split_user_sequence_cv(df, id_maps=None, n_folds=5, random_seed=42):
     """
-    对每个学生的序列使用留出法train_ratio: val_ratio: 1-train_ratio-val_ratio 划分数据集
-    处理多次作答题目，保留平均正确率
-    仅在训练集中使用非0/1值数据
-    """
-    train_rows = []
-    valid_rows = []
-    test_rows = []
-    print(f"数据划分比例大小: {train_ratio:.1f}:{val_ratio:.1f}:{(1-train_ratio-val_ratio):.1f}")
-
-    for user_id, group in df.groupby("uid"):
-        # 提取用户序列信息
-        for _, row in group.iterrows():
-            questions = row["questions"].split(",")
-            responses = row["responses"].split(",")
-            
-            # 计算划分位置
-            seq_len = len(questions)
-            train_end = int(seq_len * train_ratio)
-            valid_end = train_end + int(seq_len * val_ratio)
-            
-            for i in range(seq_len):
-                q_id = questions[i]
-                correct = float(responses[i])
-                
-                # 使用原始ID或映射后的ID
-                if id_maps:
-                    mapped_user_id = str(id_maps["uid"][user_id])
-                    mapped_q_id = str(id_maps["questions"][q_id])
-                    new_row = {
-                        "user_id": mapped_user_id,
-                        "question_id": mapped_q_id,
-                        "correct": correct
-                    }
-                else:
-                    new_row = {
-                        "user_id": user_id,
-                        "question_id": q_id,
-                        "correct": correct
-                    }
-                
-                # 检查label是否为0或1(mode=2/3用)
-                is_binary = (correct == 0.0 or correct == 1.0)
-                
-                if i < train_end:
-                    # 训练集包含所有数据，包括非0/1值
-                    train_rows.append(new_row)
-                elif i < valid_end:
-                    # 验证集只包含0/1值的数据
-                    if is_binary:
-                        valid_rows.append(new_row)
-                else:
-                    # 测试集只包含0/1值的数据
-                    if is_binary:
-                        test_rows.append(new_row)
-    
-    train_df = pd.DataFrame(train_rows)
-    valid_df = pd.DataFrame(valid_rows)
-    test_df = pd.DataFrame(test_rows)
-    
-    print(f"训练集大小: {len(train_rows)}")
-    print(f"验证集大小: {len(valid_rows)} (仅包含二分类标签)")
-    print(f"测试集大小: {len(test_rows)} (仅包含二分类标签)")
-    
-    # 报告有多少非二分类数据点被排除在验证和测试集之外
-    non_binary_train = sum(1 for row in train_rows if row["correct"] != 0.0 and row["correct"] != 1.0)
-    print(f"训练集中非二分类数据点数量: {non_binary_train} ({non_binary_train/len(train_rows)*100:.2f}%)")
-    
-    return train_df, valid_df, test_df
-
-def split_user_sequence_cv(df, id_maps=None, test_ratio=0.2, n_folds=5, random_seed=42):
-    """
-    对每个学生的序列进行交叉验证划分:
-    1. 取后test_ratio比例的数据作为测试集（只保留二分类数据）
-    2. 将剩余数据作为训练/验证集，并添加fold列指示交叉验证分组
+    对学生序列进行交叉验证划分:
+    1. 使用已有的测试集标记(is_test)来划分测试集
+    2. 对非测试集数据基于回答正确率进行分层交叉验证划分
     
     Args:
-        df: 包含用户序列的数据框
+        df: 包含用户序列和测试集标记的数据框
         id_maps: ID映射字典
-        test_ratio: 测试集比例
         n_folds: 交叉验证的折数
+        random_seed: 随机种子
         
     Returns:
         DataFrame: 训练/验证数据框（带fold列）
@@ -293,80 +248,42 @@ def split_user_sequence_cv(df, id_maps=None, test_ratio=0.2, n_folds=5, random_s
     # 设置随机种子
     set_seed(random_seed)
     
-    # 初始化数据存储
+    # 初始化数据结构
     train_valid_rows = []
     test_rows = []
     
-    print(f"数据划分: 测试集{test_ratio:.1f}(取后部分), 其余为训练/验证集并添加{n_folds}折交叉验证分组")
+    print(f"数据划分: 使用已有测试集标记，为非测试数据添加{n_folds}折基于正确率的分层交叉验证")
     
-    for user_id, group in df.groupby("uid"):
-        # 提取用户的所有问题和回答
-        user_questions = []
-        user_responses = []
+    # 检查是否有测试集标记列
+    if "is_test" not in df.columns:
+        print("警告: 数据中没有测试集标记列，将所有数据作为训练集")
+    
+    # 处理每个用户的序列数据
+    for _, row in df.iterrows():
+        user_id = row["uid"]
+        questions = row["questions"].split(",")
+        responses = row["responses"].split(",")
         
-        for _, row in group.iterrows():
-            questions = row["questions"].split(",")
-            responses = row["responses"].split(",")
+        # 获取测试集标记
+        is_test_flags = []
+        if "is_test" in df.columns and not pd.isna(row["is_test"]):
+            is_test_flags = [int(t) for t in row["is_test"].split(",")]
+        
+        # 确保测试集标记与问题数量匹配
+        if len(is_test_flags) != len(questions):
+            print(f"警告: 用户 {user_id} 的测试集标记长度 ({len(is_test_flags)}) 与问题数量 ({len(questions)}) 不匹配")
+            # 填充或截断测试集标记
+            is_test_flags = is_test_flags[:len(questions)] if len(is_test_flags) > len(questions) else is_test_flags + [0] * (len(questions) - len(is_test_flags))
+        
+        # 处理每个问题
+        for i in range(len(questions)):
+            q_id = questions[i]
+            correct = float(responses[i])
             
-            user_questions.extend(questions)
-            user_responses.extend(responses)
-        
-        # 计算测试集和训练集大小
-        total_len = len(user_questions)
-        test_size = int(total_len * test_ratio)
-        train_size = total_len - test_size
-        
-        # 取后20%作为测试集
-        for i in range(train_size, total_len):
-            q_id = user_questions[i]
-            correct = float(user_responses[i])
+            # 确定是否为测试集
+            is_test = (i < len(is_test_flags) and is_test_flags[i] == 1)
             
-            # 测试集只保留二分类数据
-            if correct != 0.0 and correct != 1.0:
-                continue
-            
-            # 创建新行
-            if id_maps:
-                mapped_user_id = str(id_maps["uid"][user_id])
-                mapped_q_id = str(id_maps["questions"][q_id])
-                new_row = {
-                    "user_id": mapped_user_id,
-                    "question_id": mapped_q_id,
-                    "correct": correct,
-                    "fold": -1
-                }
-            else:
-                new_row = {
-                    "user_id": user_id,
-                    "question_id": q_id,
-                    "correct": correct,
-                    "fold": -1
-                }
-            
-            test_rows.append(new_row)
-        
-        # 前80%用于训练/验证
-        if train_size == 0:
-            continue
-        
-        # 计算每个子集的大小
-        subset_size = train_size // n_folds
-        remainder = train_size % n_folds
-        
-        # 计算每个fold的范围
-        fold_ranges = []
-        start = 0
-        for fold in range(n_folds):
-            curr_size = subset_size + (1 if fold < remainder else 0)
-            fold_ranges.append((start, start + curr_size))
-            start += curr_size
-        
-        # 分配数据到训练/验证集并标记fold
-        for i in range(train_size):
-            q_id = user_questions[i]
-            correct = float(user_responses[i])
-            
-            # 创建新行
+            # 创建数据行（使用ID映射或原始ID）
             if id_maps:
                 mapped_user_id = str(id_maps["uid"][user_id])
                 mapped_q_id = str(id_maps["questions"][q_id])
@@ -382,29 +299,73 @@ def split_user_sequence_cv(df, id_maps=None, test_ratio=0.2, n_folds=5, random_s
                     "correct": correct
                 }
             
-            # 找出该记录属于哪个fold
-            current_fold = -1
-            for fold, (start, end) in enumerate(fold_ranges):
-                if start <= i < end:
-                    current_fold = fold
-                    break
-            
-            # 添加fold列
-            new_row["fold"] = current_fold
-            train_valid_rows.append(new_row)
+            # 根据测试集标记分配
+            if is_test:
+                # 对于测试集数据，标记fold为-1
+                new_row["fold"] = -1
+                test_rows.append(new_row)
+            else:
+                # 先不分配fold，只添加到训练/验证集
+                train_valid_rows.append(new_row)
+    
+    # 基于正确率对非测试集数据进行分层
+    if train_valid_rows:
+        # 将训练/验证数据按正确率分组
+        correct_records = [row for row in train_valid_rows if row["correct"] == 1.0]
+        incorrect_records = [row for row in train_valid_rows if row["correct"] == 0.0]
+        
+        # 设置随机种子确保可重现性
+        np.random.seed(random_seed)
+        
+        # 随机打乱两组数据
+        np.random.shuffle(correct_records)
+        np.random.shuffle(incorrect_records)
+        
+        # 计算每个fold应包含的记录数（向上取整以确保所有数据都被分配）
+        n_correct_per_fold = (len(correct_records) + n_folds - 1) // n_folds
+        n_incorrect_per_fold = (len(incorrect_records) + n_folds - 1) // n_folds
+        
+        # 分配fold
+        for i, record in enumerate(correct_records):
+            fold = min(i // n_correct_per_fold, n_folds - 1)
+            record["fold"] = fold
+        
+        for i, record in enumerate(incorrect_records):
+            fold = min(i // n_incorrect_per_fold, n_folds - 1)
+            record["fold"] = fold
+        
+        # 合并分层后的记录
+        train_valid_rows = correct_records + incorrect_records
     
     # 转换为DataFrame
     train_valid_df = pd.DataFrame(train_valid_rows)
     test_df = pd.DataFrame(test_rows)
     
-    # 输出统计信息
-    print(f"测试集大小: {len(test_rows)} (仅包含二分类标签)")
-    print(f"训练/验证集大小: {len(train_valid_rows)}")
+    # 计算统计信息
+    test_count = len(test_df)
+    train_valid_count = len(train_valid_df)
     
-    # 计算每个fold的数据量
-    for fold in range(n_folds):
-        fold_count = len(train_valid_df[train_valid_df["fold"] == fold])
-        print(f"Fold {fold}: {fold_count} 条记录")
+    print(f"测试集大小: {test_count} 条记录")
+    print(f"训练/验证集大小: {train_valid_count} 条记录")
+    
+    # 计算正确率统计
+    if not test_df.empty:
+        test_acc = test_df["correct"].mean()
+        print(f"测试集正确率: {test_acc:.4f}")
+    
+    if not train_valid_df.empty:
+        train_valid_acc = train_valid_df["correct"].mean()
+        print(f"训练/验证集正确率: {train_valid_acc:.4f}")
+        
+        # 打印每个fold的统计信息
+        for fold in range(n_folds):
+            fold_data = train_valid_df[train_valid_df["fold"] == fold]
+            fold_count = len(fold_data)
+            if fold_count > 0:
+                fold_acc = fold_data["correct"].mean()
+                print(f"Fold {fold}: {fold_count} 条记录, 正确率: {fold_acc:.4f}")
+            else:
+                print(f"Fold {fold}: 0 条记录")
     
     return train_valid_df, test_df
 
@@ -470,7 +431,6 @@ def create_q_matrix_file(df, id_maps, save_path):
     print(f"Q-matrix文件已保存到 {save_path}")
     
     return pd.read_csv(save_path)
-
 
 def calculate_statistics_cv(train_valid_df, test_df, item_df, n_folds):
     """
@@ -646,7 +606,7 @@ def main(dname, fname, dataset_name, config_path, min_seq_len=15, split_mode=1, 
     print(f"ID映射已保存到 {id_map_path}")
     
     # 4. 数据集划分 - 使用映射后的ID
-    train_valid_df, test_df = split_user_sequence_cv(df, id_maps, test_ratio, n_folds, random_seed)
+    train_valid_df, test_df = split_user_sequence_cv(df, id_maps, n_folds, random_seed)
     
     # 5. 保存数据集
     train_valid_df.to_csv(os.path.join(dname, "train_valid.csv"), index=False)

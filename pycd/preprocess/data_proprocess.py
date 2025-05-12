@@ -12,7 +12,7 @@ def load_q2c(qname):
     print(f"dq2c: {len(dq2c)}")
     return dq2c
 
-def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0):
+def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_ratio=0.2, min_seq_len=15):
     """
     根据数据集名称处理原始数据
     
@@ -64,7 +64,7 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0):
 
     elif dataset_name == "assist2017":
         from .assist2017_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info) 
+        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len) 
     
     elif dataset_name == "junyi":
         dq2c = load_q2c(readf.replace("junyi_ProblemLog_original.csv","junyi_Exercise_table.csv"))
@@ -83,6 +83,10 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0):
     elif dataset_name == "slp_math":
         from .slp_math_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info) 
+
+    elif dataset_name == "peiyou":
+        from .peiyou_preprocess import read_data_from_csv
+        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len) 
     
     elif dataset_name == "jiuzhang":
         from .jiuzhang_preprocess import read_data_from_csv

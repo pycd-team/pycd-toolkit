@@ -38,6 +38,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     print(args)
 
-    dname, writef = process_raw_data(args.dataset_name, dname2paths, args.split_mode, args.time_info)
+    dname, writef = process_raw_data(args.dataset_name, dname2paths, args.split_mode, args.time_info, args.test_ratio, args.min_seq_len)
 
     split_dataset(dname, writef, args.dataset_name, configf, args.min_seq_len, args.split_mode, args.time_info, args.test_ratio, args.n_folds, args.seed)

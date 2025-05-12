@@ -166,6 +166,7 @@ def get_df_from_row(row):
     return df_value
 
 
+
 def split_sequences_by_time_gap(df, time_gap_weeks=0, 
                                         user_id_col='studentId', timestamp_col='startTime', 
                                         timestamp_unit='ms'):
@@ -276,3 +277,192 @@ def split_sequences_by_time_gap(df, time_gap_weeks=0,
     }
     
     return result_df, stats
+
+
+def improved_smart_sequence_merge(df, time_gap_weeks, min_seq_len, user_id_col='studentId', timestamp_col='startTime'):
+    """改进的智能序列合并方法，按照时间接近度合并短序列"""
+    
+    # 1. 首先进行标准的时间间隔切分
+    split_df, stats = split_sequences_by_time_gap(df, time_gap_weeks, user_id_col, timestamp_col)
+    
+    # 如果不需要切分，直接返回
+    if time_gap_weeks <= 0:
+        return split_df, stats
+    
+    # 2. 按原始学生ID分组处理
+    result_sequences = []
+    merge_operations = 0
+    
+    # 按原始学生ID分组
+    original_student_groups = {}
+    for virtual_id in split_df[user_id_col].unique():
+        virtual_seq = split_df[split_df[user_id_col] == virtual_id].copy()
+        
+        # 获取原始学生ID
+        if '_' in str(virtual_id):
+            original_id = str(virtual_id).split('_')[0]
+        else:
+            original_id = virtual_id
+            
+        if original_id not in original_student_groups:
+            original_student_groups[original_id] = []
+        
+        original_student_groups[original_id].append((virtual_id, virtual_seq))
+    
+    # 3. 处理每个原始学生的所有序列
+    for original_id, virtual_seqs in original_student_groups.items():
+        # 划分长短序列
+        long_seqs = []  # 长度>=min_seq_len的序列
+        short_seqs = []  # 长度<min_seq_len的序列
+        
+        for virtual_id, seq in virtual_seqs:
+            if len(seq) >= min_seq_len:
+                long_seqs.append((virtual_id, seq))
+            else:
+                short_seqs.append((virtual_id, seq))
+        
+        # 如果没有短序列，直接保留所有长序列
+        if not short_seqs:
+            for _, seq in long_seqs:
+                result_sequences.append(seq)
+            continue
+        
+        # 如果没有长序列，则开始合并短序列
+        if not long_seqs:
+            # 当没有长序列时，合并短序列
+            merged_results = merge_short_sequences(short_seqs, original_id, min_seq_len, timestamp_col, user_id_col)
+            result_sequences.extend(merged_results)
+            merge_operations += len(short_seqs) - len(merged_results)
+        else:
+            # 有长序列，将短序列合并到最接近的长序列
+            processed_long_seqs = {}
+            
+            # 先保存所有长序列
+            for long_id, long_seq in long_seqs:
+                processed_long_seqs[long_id] = long_seq.copy()
+            
+            # 处理每个短序列
+            for short_id, short_seq in short_seqs:
+                # 找到时间上最接近的长序列
+                closest_long_id = None
+                min_time_gap = float('inf')
+                
+                for long_id, long_seq in processed_long_seqs.items():
+                    time_gap = calculate_time_gap(short_seq, long_seq, timestamp_col)
+                    if time_gap < min_time_gap:
+                        min_time_gap = time_gap
+                        closest_long_id = long_id
+                
+                # 将短序列合并到最接近的长序列
+                if closest_long_id is not None:
+                    # 合并序列
+                    processed_long_seqs[closest_long_id] = pd.concat(
+                        [processed_long_seqs[closest_long_id], short_seq]
+                    ).sort_values(timestamp_col)
+                    
+                    # 更新ID
+                    processed_long_seqs[closest_long_id][user_id_col] = closest_long_id
+                    merge_operations += 1
+            
+            # 添加处理后的长序列
+            for _, seq in processed_long_seqs.items():
+                result_sequences.append(seq)
+    
+    # 4. 合并所有结果序列
+    final_df = pd.concat(result_sequences, ignore_index=True)
+    
+    # 更新统计信息
+    updated_stats = {
+        "original_students": stats["original_students"],
+        "virtual_students_before_merge": stats["virtual_students"],
+        "virtual_students_after_merge": final_df[user_id_col].nunique(),
+        "merge_operations": merge_operations,
+        "avg_sequence_length_before": stats["avg_sequence_length_before"],
+        "avg_sequence_length_after": final_df.groupby(user_id_col).size().mean()
+    }
+    
+    return final_df, updated_stats
+
+def merge_short_sequences(short_seqs, original_id, min_seq_len, timestamp_col, user_id_col='studentId'):
+    """合并短序列，直到达到最小长度"""
+    result_sequences = []
+    merge_operations = 0
+    
+    # 如果没有序列，直接返回
+    if not short_seqs:
+        return result_sequences
+    
+    # 复制序列列表，以便修改
+    remaining_seqs = short_seqs.copy()
+    
+    # 循环直到处理完所有序列
+    while remaining_seqs:
+        # 从第一个序列开始
+        current_id, current_seq = remaining_seqs.pop(0)
+        current_seq = current_seq.copy()
+        merge_count = 1
+        
+        # 不断合并，直到达到最小长度或没有更多序列
+        while len(current_seq) < min_seq_len and remaining_seqs:
+            # 找到时间上最接近的序列
+            closest_idx, _ = find_closest_sequence(current_seq, remaining_seqs, timestamp_col)
+            
+            # 合并
+            next_id, next_seq = remaining_seqs.pop(closest_idx)
+            current_seq = pd.concat([current_seq, next_seq]).sort_values(timestamp_col)
+            merge_count += 1
+            
+            # 更新ID为合并格式
+            current_id = f"{original_id}_merged_{len(result_sequences) + 1}"
+            current_seq.loc[:, user_id_col] = current_id
+        
+        # 添加合并后的序列
+        result_sequences.append(current_seq)
+    
+    return result_sequences
+
+def find_closest_sequence(reference_seq, candidate_seqs, timestamp_col):
+    """找到时间上最接近的序列"""
+    reference_start = reference_seq[timestamp_col].min()
+    reference_end = reference_seq[timestamp_col].max()
+    
+    min_gap = float('inf')
+    closest_idx = 0
+    
+    for i, (_, candidate) in enumerate(candidate_seqs):
+        candidate_start = candidate[timestamp_col].min()
+        candidate_end = candidate[timestamp_col].max()
+        
+        # 计算时间差
+        if candidate_end < reference_start:
+            # 候选序列在参考序列之前
+            gap = reference_start - candidate_end
+        elif candidate_start > reference_end:
+            # 候选序列在参考序列之后
+            gap = candidate_start - reference_end
+        else:
+            # 序列有重叠
+            gap = 0
+            
+        if gap < min_gap:
+            min_gap = gap
+            closest_idx = i
+    
+    return closest_idx, min_gap
+
+def calculate_time_gap(seq1, seq2, timestamp_col):
+    """计算两个序列之间的时间差"""
+    seq1_start = seq1[timestamp_col].min()
+    seq1_end = seq1[timestamp_col].max()
+    seq2_start = seq2[timestamp_col].min()
+    seq2_end = seq2[timestamp_col].max()
+    
+    if seq1_end < seq2_start:
+        # seq1完全在seq2之前
+        return seq2_start - seq1_end
+    elif seq2_end < seq1_start:
+        # seq2完全在seq1之前
+        return seq1_start - seq2_end
+    else:
+        # 序列有重叠
+        return 0
