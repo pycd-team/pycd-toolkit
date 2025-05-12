@@ -15,7 +15,7 @@ saved_model
 build/
 .vscode/
 # data/assist*
-pycd/data/assist2009
+# pycd/data/assist2009
 pycd/data/assist2012
 pycd/data/assist2017
 pycd/data/junyi2015
