@@ -1,0 +1,25 @@
+修改wandb_train_test.py
+
+添加elif params['model_name'] in ['icdm']
+在这个if下面实现模型需要的数据输入格式，输出模型，完成train，和test，将结果返回维持和我们的数据输出格式和保存进行对齐，并且不再执行后面的部分
+
+init_model.py
+
+添加if model_name == ‘icdm’
+在这个if下面实现模型的初始化，传入需要的参数
+
+新增icdm.py
+在这里实现模型的结构和建立需要的图，
+
+新增example_icdm.py
+定义超参数
+
+
+
+其他：在加入学习率调度器侯，auc等所有指标下降明显，auc为0.5左右，在icdm.py里面当前是注释状态
+
+
+
+
+
+
