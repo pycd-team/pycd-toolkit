@@ -1,4 +1,4 @@
-import os, sys
+import os, sys, json
 import pandas as pd
 
 def load_q2c(qname):
@@ -11,6 +11,24 @@ def load_q2c(qname):
             print(f"already has topic in dict: {name}: {topic}, {dq2c[name]}")
     print(f"dq2c: {len(dq2c)}")
     return dq2c
+
+def load_q2c_py(fname):
+    dq2c = dict()
+    with open(fname, "r") as fin:
+        obj = json.load(fin)
+        for qid in obj:
+            cur = obj[qid]
+            content = cur["content"]
+            concept_routes = cur["concept_routes"]
+            analysis = cur["analysis"]
+            cs = []
+            for route in concept_routes:
+                tailc = route.split("----")[-1]
+                if tailc not in cs:
+                    cs.append(tailc)
+            dq2c[qid] = "_".join(cs)
+    return dq2c
+
 
 def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_ratio=0.2, min_seq_len=15):
     """
@@ -69,28 +87,30 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_
     elif dataset_name == "junyi":
         dq2c = load_q2c(readf.replace("junyi_ProblemLog_original.csv","junyi_Exercise_table.csv"))
         from .junyi_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, dq2c)  
+        read_data_from_csv(readf, writef, split_mode, time_info, dq2c, test_ratio, min_seq_len)  
 
     elif dataset_name == "ednet":
         from .ednet_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info) 
+        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len) 
     
     elif dataset_name == "nips_task34":
         metap = os.path.join(dname, "metadata")
         from .nipd_task34_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, metap, "task_3_4")
+        read_data_from_csv(readf, writef, split_mode, time_info, metap, "task_3_4", test_ratio, min_seq_len)
     
     elif dataset_name == "slp_math":
         from .slp_math_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info) 
 
     elif dataset_name == "peiyou":
+        fname = readf.split("/")[-1]
+        dq2c = load_q2c_py(readf.replace(fname,"questions.json"))
         from .peiyou_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len) 
+        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len, dq2c) 
     
     elif dataset_name == "jiuzhang":
         from .jiuzhang_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info) 
+        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len) 
     
     else:
         raise ValueError(f"未知的数据集: {dataset_name}")

@@ -17,7 +17,8 @@ dname2paths = {
     "ednet": "../data/ednet/",
     "nips_task34": "../data/nips_task34/train_task_3_4.csv",
     "slp_math": "../data/slp_math/term-mat.csv",
-    "jiuzhang": "../data/jiuzhang/practice_record_dump_0~2025.02.25_clean_add_info.csv"
+    "jiuzhang": "../data/jiuzhang/practice_record_dump_0~2025.02.25_clean_add_info.csv",
+    "peiyou": "../data/peiyou/grade3_students_b_200.csv"
 }
 
 # 配置文件路径

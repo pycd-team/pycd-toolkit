@@ -1,8 +1,11 @@
-import os
 import pandas as pd
 import numpy as np
+import os,json
+import random
+import hashlib
 from collections import defaultdict
-from .utils import set_seed, sta_infos, write_txt, change2timestamp, format_list2str, split_sequences_by_time_gap
+from tqdm import tqdm
+from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str, change2timestamp, split_sequences_by_time_gap
 
 KEYS = ["UserId", "SubjectId_level3_str", "QuestionId"]
 
@@ -59,25 +62,37 @@ def load_nips_data(primary_data_path, meta_data_dir, task_name):
     print(f"知识点数量: {len(set(kcs))}")
     
     return df_merge
+def process_data(
+    read_file: str,
+    write_file: str,
+    mode: int = 1,
+    time_gap_weeks: int = 0,
+    meta_data_dir=None, 
+    task_name="task_3_4",
+    test_ratio: float = 0.2,
+    min_seq_len: int = 15,
+    seed: int = 42,
+):
+    """处理CSV数据并输出到TXT文件，支持三种不同的处理模式
 
-def process_data(primary_data_path, write_file, mode=1, time_gap_weeks=0, meta_data_dir=None, task_name="task_3_4", seed=42, alpha=0.5):
-    """处理NIPS数据集并输出到TXT文件，支持三种不同的处理模式
-    
     Args:
-        primary_data_path (str): 主数据路径
+        read_file (str): 输入CSV文件路径
         write_file (str): 输出TXT文件路径
         mode (int): 处理模式 (1, 2, 或 3)
         time_gap_weeks (int): 时间间隔阈值(周)，大于0时会切分序列
-        meta_data_dir (str): 元数据目录路径
-        task_name (str): 任务名称
-        alpha (float): 模式3中的个人准确率权重系数
         seed (int): 随机种子
+        test_ratio (float): 测试集比例，默认0.2（20%）
+        min_seq_len (int): 序列合并时的最小长度要求，默认15
+        sample_size (int): 采样用户数，默认5000
     """
     set_seed(seed)
     stares = []
-    
+
+    # -------------------
+    # 1. 读取、初步统计、清洗
+    # -------------------
     # 加载数据
-    df = load_nips_data(primary_data_path, meta_data_dir, task_name)
+    df = load_nips_data(read_file, meta_data_dir, task_name)
     
     # 数据统计
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
@@ -93,253 +108,195 @@ def process_data(primary_data_path, write_file, mode=1, time_gap_weeks=0, meta_d
     # 转换IsCorrect为数值类型
     df['IsCorrect'] = df['IsCorrect'].astype(int)
     
-    # 基于时间间隔切分序列
-    if time_gap_weeks > 0:
-        # 临时重命名列以适应split_sequences_by_time_gap函数
-        df_temp = df.rename(columns={'UserId': 'user_id', 'answer_timestamp': 'time_done'})
-        df_temp, gap_stats = split_sequences_by_time_gap(
-            df_temp, 
-            time_gap_weeks=time_gap_weeks,
-            user_id_col='user_id',
-            timestamp_col='time_done',
-            timestamp_unit='ms'
-        )
-        # 恢复原列名
-        df = df_temp.rename(columns={'user_id': 'UserId', 'time_done': 'answer_timestamp'})
-        
-        print(f"时间间隔切分统计 (间隔={time_gap_weeks} 周):")
-        for k, v in gap_stats.items():
-            print(f"  {k}: {v}")
-    
-    # 预先为每个用户生成一致的问题随机顺序
-    user_problem_orders = {}
-    for user_id in df['UserId'].unique():
-        # 获取该用户的所有唯一问题
-        user_problems = df[df['UserId'] == user_id]['QuestionId'].unique()
-        # 生成随机索引
-        indices = np.arange(len(user_problems))
-        np.random.shuffle(indices)
-        # 创建问题到随机顺序的映射
-        problem_order = {problem: order for problem, order in zip(user_problems, indices)}
-        user_problem_orders[user_id] = problem_order  # {user:{question_id: index,xxx},xxx}
-    
-    # 根据不同模式处理数据
-    if mode == 1:
-        # 模式1: 保留每个用户对每个问题的第一次作答
-        
-        # 按用户ID、问题ID和回答顺序排序
-        sorted_data = df.sort_values(by=['UserId', 'QuestionId', 'answer_timestamp', 'tmp_index'])
-        
-        # 初始化结果列表
-        processed_records = []
-        
-        # 使用一个集合来跟踪已经处理过的用户-问题对
-        processed_pairs = set()
-        
-        # 遍历排序后的数据
-        for _, row in sorted_data.iterrows():
-            user_id = row['UserId']
-            problem_id = row['QuestionId']
-            pair = (user_id, problem_id)
-            
-            # 如果这个用户-问题对还没处理过，保留它
-            if pair not in processed_pairs:
-                processed_records.append(row.to_dict())
-                processed_pairs.add(pair)
-        
-        # 转换回DataFrame
-        processed_df = pd.DataFrame(processed_records)
-        
-    elif mode == 2:
-        # 模式2: 计算每个用户对每个问题的平均准确率
-        
-        # 使用defaultdict(list)收集每个用户-问题对的所有答案，然后计算平均值
-        user_problem_answers = defaultdict(list)
-        user_problem_subjects = {}  # 存储每个用户-问题对的科目
-        user_problem_timestamps = {}  # 存储最早的时间戳
-        
-        # 收集所有回答
-        for _, row in df.iterrows():
-            user_id = row['UserId']
-            problem_id = row['QuestionId']
-            correct = float(row['IsCorrect'])
-            subject_id = row['SubjectId_level3_str']
-            timestamp = row['answer_timestamp']
-            
-            pair = (user_id, problem_id)
-            user_problem_answers[pair].append(correct)
-            user_problem_subjects[pair] = subject_id  # 假设科目ID对于同一问题是一致的(以最后一次为准)
-            
-            # 存储最早的时间戳
-            if pair not in user_problem_timestamps or timestamp < user_problem_timestamps[pair]:
-                user_problem_timestamps[pair] = timestamp
-        
-        # 计算平均值
-        processed_records = []
-        for (user_id, problem_id), answers in user_problem_answers.items():
-            avg_correct = sum(answers) / len(answers)
-            subject_id = user_problem_subjects[(user_id, problem_id)]
-            timestamp = user_problem_timestamps[(user_id, problem_id)]
-            
-            processed_records.append({
-                'UserId': user_id,
-                'QuestionId': problem_id,
-                'SubjectId_level3_str': subject_id,
-                'IsCorrect': avg_correct,
-                'answer_timestamp': timestamp,
-                'attempt_count': len(answers)
-            })
-        
-        # 转换回DataFrame
-        processed_df = pd.DataFrame(processed_records)
-        
-        # 打印多次尝试的信息
-        multi_attempts = [r for r in processed_records if r['attempt_count'] > 1]
-        print(f"多次尝试的学生-问题对数量: {len(multi_attempts)}")
-        
-    elif mode == 3:
-        # 模式3: 对多次作答使用加权平均
-        
-        # 第1步: 收集每个用户-问题对的所有回答
-        user_problem_answers = defaultdict(list)
-        user_problem_subjects = {}  # 存储每个用户-问题对的科目
-        user_problem_timestamps = {}  # 存储最早的时间戳
-        
-        for _, row in df.iterrows():
-            user_id = row['UserId']
-            problem_id = row['QuestionId']
-            correct = float(row['IsCorrect'])
-            subject_id = row['SubjectId_level3_str']
-            timestamp = row['answer_timestamp']
-            
-            pair = (user_id, problem_id)
-            user_problem_answers[pair].append(correct)
-            user_problem_subjects[pair] = subject_id
-            
-            # 存储最早的时间戳
-            if pair not in user_problem_timestamps or timestamp < user_problem_timestamps[pair]:
-                user_problem_timestamps[pair] = timestamp
-        
-        # 第2步: 计算每个问题的全局平均准确率
-        problem_all_answers = defaultdict(list)
-        for (user_id, problem_id), answers in user_problem_answers.items():
-            for answer in answers:
-                problem_all_answers[problem_id].append(answer)
-        
-        problem_global_avg = {}
-        for problem_id, answers in problem_all_answers.items():
-            problem_global_avg[problem_id] = sum(answers) / len(answers)
-        
-        # 第3步: 计算每个用户-问题对的加权平均
-        processed_records = []
-        for (user_id, problem_id), answers in user_problem_answers.items():
-            # 计算个人平均准确率
-            personal_avg = sum(answers) / len(answers)
-            subject_id = user_problem_subjects[(user_id, problem_id)]
-            timestamp = user_problem_timestamps[(user_id, problem_id)]
-            
-            # 如果有多次尝试，应用加权平均
-            if len(answers) > 1:
-                global_avg = problem_global_avg[problem_id]
-                weighted_avg = alpha * personal_avg + (1 - alpha) * global_avg
-            else:
-                weighted_avg = personal_avg
-            
-            processed_records.append({
-                'UserId': user_id,
-                'QuestionId': problem_id,
-                'SubjectId_level3_str': subject_id,
-                'IsCorrect': weighted_avg,
-                'answer_timestamp': timestamp,
-                'attempt_count': len(answers)
-            })
-        
-        # 转换回DataFrame
-        processed_df = pd.DataFrame(processed_records)
-        
-        # 打印多次尝试的信息
-        multi_attempts = [r for r in processed_records if r['attempt_count'] > 1]
-        print(f"多次尝试的学生-问题对数量: {len(multi_attempts)}")
-        print(f"加权平均的alpha值: {alpha}")
-    
-    processed_df = processed_df.sort_values(by=['UserId', 'QuestionId'])
-    # 处理用户交互数据 - 使用预先生成的随机顺序
-    user_inters = []
-    
-    # 确保用户顺序一致 - 按用户ID排序以保持三种模式输出一致
-    if time_gap_weeks > 0:
-        # 当应用时间间隔切分时，使用字符串排序
-        sorted_users = sorted(processed_df['UserId'].unique(), key=str)
-    else:
-        # 未应用时间间隔切分时，使用默认排序
-        sorted_users = sorted(processed_df['UserId'].unique())
-    
-    for user_id in sorted_users:
-        user_data = processed_df[processed_df['UserId'] == user_id].copy()
-        
-        # 获取该用户的问题列表和对应的数据
-        problem_data = []
-        for _, row in user_data.iterrows():
-            problem_id = row['QuestionId']
-            problem_data.append({
-                'problem_id': problem_id,
-                'subject_id': row['SubjectId_level3_str'],
-                'correct': row['IsCorrect'],
-                'timestamp': row['answer_timestamp'],
-                'random_order': user_problem_orders[user_id].get(problem_id, 0)
-            })
-        
-        # 按随机顺序排序
-        problem_data.sort(key=lambda x: x['random_order'])
-        
-        # 提取排序后的数据
-        seq_len = len(problem_data)
-        seq_problems = [item['problem_id'] for item in problem_data]
-        seq_skills = [item['subject_id'] for item in problem_data]
-        
-        # 根据模式选择是否保留小数准确率
-        if mode == 1:
-            seq_ans = [int(item['correct']) for item in problem_data]  # 模式1使用整数
-        else:
-            seq_ans = [float(item['correct']) for item in problem_data]  # 模式2和3保留小数
-            
-        seq_submit_time = [int(item['timestamp']) for item in problem_data]
-        # NIPS数据集中没有响应时间信息，使用占位符
-        seq_response_cost = ["NA"] * seq_len
-        
-        assert seq_len == len(seq_problems) == len(seq_skills) == len(seq_ans) == len(seq_submit_time) == len(seq_response_cost)
-        
-        user_inters.append(
-            [[str(user_id), str(seq_len)], 
-             format_list2str(seq_problems), 
-             format_list2str(seq_skills), 
-             format_list2str(seq_ans), 
-             format_list2str(seq_submit_time), 
-             format_list2str(seq_response_cost)])
-    
-    # 确保目录存在
-    os.makedirs(os.path.dirname(write_file), exist_ok=True)
-    
-    # 输出结果
-    write_txt(write_file, user_inters)
-    print("\n".join(stares))
-    return
+    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    orig_order = df["UserId"].astype(str).unique().tolist()
 
-def read_data_from_csv(primary_data_path, write_file, split_mode=1, time_gap_weeks=0, meta_data_dir=None, task_name="task_3_4", seed=42):
-    """处理CSV数据的主函数
+    # -------------------
+    # 2. 模式1：保留每个用户对每题的第一次答题
+    # -------------------
+    if mode == 1:
+        sorted_data = df.sort_values(
+            by=["UserId", "QuestionId", "answer_timestamp", "tmp_index"]
+        )
+        processed_records = []
+        seen = set()
+        for _, row in sorted_data.iterrows():
+            key = (row["UserId"], row["QuestionId"])
+            if key not in seen:
+                processed_records.append(row.to_dict())
+                seen.add(key)
+        processed_df = pd.DataFrame(processed_records)
+    elif mode in [2, 3]:
+        raise NotImplementedError(f"模式{mode}尚未实现，请使用模式1")
+    else:
+        raise ValueError(f"不支持的处理模式: {mode}")
+
+    # 过滤掉序列长度<min_seq_len的学生
+    student_seq_lens = processed_df.groupby('UserId').size()
+    valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
+    processed_df = processed_df[processed_df['UserId'].isin(valid_students)]
+    print(f"过滤前学生数: {len(student_seq_lens)}, 过滤后学生数: {len(valid_students)}, 移除了 {len(student_seq_lens) - len(valid_students)} 名学生")
     
-    Args:
-        primary_data_path (str): 主数据路径
-        write_file (str): 输出TXT文件路径
-        split_mode (int): 处理模式 (1, 2, 或 3)
-        time_gap_weeks (int): 时间间隔阈值(周)，用于切分长序列
-        meta_data_dir (str): 元数据目录
-        task_name (str): 任务名称
-        seed (int): 随机种子
-    """
+    # -------------------
+    # 3. 分层抽取测试集
+    # -------------------
+    processed_df["is_test"] = False
+    user_test_problems = {}
+
+    for user_id in processed_df["UserId"].unique():
+        user_block = processed_df[processed_df["UserId"] == user_id]
+        corrects = user_block[user_block["IsCorrect"] == 1]["QuestionId"].unique()
+        incorrects = user_block[user_block["IsCorrect"] == 0]["QuestionId"].unique()
+
+        h = int(hashlib.md5(str(user_id).encode()).hexdigest(), 16) % 2**32
+        rng = np.random.RandomState(h ^ seed)
+
+        n_corr = (
+            max(1, round(len(corrects) * test_ratio)) if len(corrects) > 0 else 0
+        )
+        n_incorr = (
+            max(1, round(len(incorrects) * test_ratio)) if len(incorrects) > 0 else 0
+        )
+        sample_corr = (
+            rng.choice(corrects, size=n_corr, replace=False) if n_corr > 0 else []
+        )
+        sample_incorr = (
+            rng.choice(incorrects, size=n_incorr, replace=False) if n_incorr > 0 else []
+        )
+        test_set = np.concatenate([sample_corr, sample_incorr]) if (
+            len(sample_corr) > 0 and len(sample_incorr) > 0
+        ) else (sample_corr if len(sample_corr) > 0 else sample_incorr)
+
+        for pid in test_set:
+            mask = (processed_df["UserId"] == user_id) & (
+                processed_df["QuestionId"] == pid
+            )
+            processed_df.loc[mask, "is_test"] = True
+
+        user_test_problems[str(user_id)] = set(test_set)
+
+    # 打印测试集分布
+    tc = processed_df["is_test"].sum()
+    print(f"已标记 {tc} 个测试样本（{tc/len(processed_df):.2%}）")
+    print(
+        f"训练集正确率: {processed_df[~processed_df['is_test']]['IsCorrect'].mean():.4f}, "
+        f"测试集正确率: {processed_df[processed_df['is_test']]['IsCorrect'].mean():.4f}"
+    )
+
+    # 保存测试集详情
+    test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
+    os.makedirs(os.path.dirname(write_file), exist_ok=True)
+    with open(test_info_path, "w") as f:
+        out = {
+            k: [str(x) if isinstance(x, str) else (int(x) if hasattr(x, "item") else x) for x in sorted(list(v))]
+            for k, v in user_test_problems.items()
+        }
+        json.dump(out, f, indent=2)
+
+    # -------------------
+    # 4. 时间间隔切分 & 合并（可选）
+    # -------------------
+    if time_gap_weeks > 0:
+        before_cnt = processed_df["UserId"].nunique()
+        processed_df, _ = split_sequences_by_time_gap(
+            processed_df, time_gap_weeks, "UserId", "answer_timestamp"
+        )
+        processed_df, _ = improved_smart_sequence_merge(
+            processed_df, time_gap_weeks, min_seq_len, "UserId", "answer_timestamp"
+        )
+        after_cnt = processed_df["UserId"].nunique()
+        print(
+            f"切分前用户数 {before_cnt}，切分后用户数 {after_cnt}；"
+            f"测试样本仍为 {processed_df['is_test'].sum()}"
+        )
+
+    # 确保测试标记没丢
+    assert processed_df["is_test"].sum() > 0, "错误：测试集标记丢失！"
+
+    # -------------------
+    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # -------------------
+    processed_df["UserId"] = processed_df["UserId"].astype(str)
+    all_ids = processed_df["UserId"].unique().tolist()
+
+    def sort_key(uid: str):
+        parts = uid.split("_")
+        base = parts[0]
+        suffix = int(parts[1]) if len(parts) == 2 and parts[1].isdigit() else 0
+        try:
+            base_idx = orig_order.index(base)
+        except ValueError:
+            # 如果在原始顺序中找不到（可能是切分后的新ID），放到最后
+            base_idx = len(orig_order)
+        return (base_idx, suffix)
+
+    processed_students = sorted(all_ids, key=sort_key)
+
+    # -------------------
+    # 6. 组装输出 lines
+    # -------------------
+    user_inters = []
+    for uid in processed_students:
+        block = processed_df[processed_df["UserId"] == uid].copy()
+        # 按时间戳 + 原始 index 排序
+        block = block.sort_values(by=["tmp_index"])
+        seq_len = len(block)
+        seq_problems = block["QuestionId"].tolist()
+        seq_skills = block["SubjectId_level3_str"].tolist()
+        seq_ans = block["IsCorrect"].astype(int).tolist()
+        seq_times = block["answer_timestamp"].tolist()
+        seq_costs = ["NA"] * seq_len
+        
+        seq_is_test = block["is_test"].astype(int).tolist()
+        
+
+        user_inters.append(
+            [
+                [uid, str(seq_len)],
+                format_list2str(seq_problems),
+                format_list2str(seq_skills),
+                format_list2str(seq_ans),
+                format_list2str(seq_times),
+                format_list2str(seq_costs),
+                format_list2str(seq_is_test),
+            ]
+        )
+
+    # -------------------
+    # 7. 写文件
+    # -------------------
+    os.makedirs(os.path.dirname(write_file), exist_ok=True)
+    if os.path.exists(write_file):
+        os.remove(write_file)
+    write_txt(write_file, user_inters)
+    print(f"数据处理完成，结果已保存至 {write_file}")
+
+
+def read_data_from_csv(
+    read_file: str,
+    write_file: str,
+    split_mode: int,
+    time_gap_weeks: int = 0,
+    meta_data_dir=None, 
+    task_name="task_3_4", 
+    test_ratio: float = 0.2,
+    min_seq_len: int = 15,
+    seed: int = 42,
+    
+):
+    """主入口：根据 split_mode 调用 process_data"""
     if split_mode not in [1, 2, 3]:
         raise ValueError(f"不支持的处理模式: {split_mode}")
-    
-    # 调用处理函数
-    process_data(primary_data_path, write_file, mode=split_mode, time_gap_weeks=time_gap_weeks, 
-               meta_data_dir=meta_data_dir, task_name=task_name, seed=seed)
+    process_data(
+        read_file,
+        write_file,
+        mode=split_mode,
+        time_gap_weeks=time_gap_weeks,
+        meta_data_dir=meta_data_dir,
+        task_name=task_name,
+        test_ratio=test_ratio,
+        min_seq_len=min_seq_len,
+        seed=seed,
+    )
+
+
