@@ -3,7 +3,7 @@ import numpy as np
 import random, json
 import os, hashlib
 from collections import defaultdict
-from .utils import set_seed, sta_infos, write_txt, split_sequences_by_time_gap, format_list2str
+from .utils import set_seed, sta_infos, write_txt, split_sequences_by_time_gap, format_list2str, improved_smart_sequence_merge
 
 
 def load_ednet_data(read_file, dataset_name=None):

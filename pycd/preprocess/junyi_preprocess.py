@@ -5,7 +5,7 @@ import random
 import hashlib
 from collections import defaultdict
 from tqdm import tqdm
-from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str, split_sequences_by_time_gap
+from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str, split_sequences_by_time_gap, improved_smart_sequence_merge
 
 KEYS = ["user_id", "topic", "exercise_id"]
 
