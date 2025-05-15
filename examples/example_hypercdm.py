@@ -23,7 +23,7 @@ if __name__ == "__main__":
     parser.add_argument('--epochs', type=int, default=20)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--fold', type=int, default=0)
-    parser.add_argument('--device', type=str, default='cpu',
+    parser.add_argument('--device', type=str, default='cuda',
                         help='运行设备，可选 cpu 或 cuda')
 
     parser.add_argument('--use_wandb', type=int, default=1,

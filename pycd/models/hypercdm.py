@@ -1,4 +1,3 @@
-# PYCD/pycd/models/hypercdm.py
 import json
 from pprint import pprint
 
@@ -8,12 +7,7 @@ import torch.nn.functional as f
 import numpy as np
 import scipy.sparse as sp
 import numbers
-
-import torch
-import torch.nn as nn
 from torch.utils.data import DataLoader
-import numpy as np
-
 from scipy.special import expit
 from pandas import read_csv
 from sklearn.model_selection import train_test_split
@@ -33,16 +27,17 @@ DOA HI CI 待对比迁移
 
 
 class AutoEncoder(nn.Module):
-    def __init__(self, input_dim, hidden_dims, latent_dim, n_clusters):
+    def __init__(self, input_dim, hidden_dims, latent_dim, n_clusters, device="cuda"):
         super(AutoEncoder, self).__init__()
         self.input_dim = input_dim
         self.output_dim = self.input_dim  #自编码器：输入维度 = 输出维度
-        self.hidden_dims = hidden_dims
+        self.hidden_dims = hidden_dims.copy()  # 创建副本避免修改原始列表
         self.hidden_dims.append(latent_dim)  #隐藏层（可能多个层） #【a,b,c】
-        self.dims_list = (hidden_dims + hidden_dims[:-1][::-1])  # mirrored structure 【a,b,c】--> 【a,b,c,b,a】
+        self.dims_list = (self.hidden_dims + self.hidden_dims[:-1][::-1])  # mirrored structure 【a,b,c】--> 【a,b,c,b,a】
         self.n_layers = len(self.dims_list)  #网络总层数
         self.latent_dim = latent_dim
         self.n_clusters = n_clusters
+        self.device = device
 
         # Validation check
         assert self.n_layers % 2 > 0 #确保网络层数为奇数层
@@ -54,7 +49,7 @@ class AutoEncoder(nn.Module):
             if idx == 0:  #第一层，输入层
                 layers.update(
                     {
-                        'linear0': nn.Linear(self.input_dim, hidden_dim, dtype=torch.float64),
+                        'linear0': nn.Linear(self.input_dim, hidden_dim),
                         'activation0': nn.ReLU()
                     }
                 )
@@ -62,10 +57,10 @@ class AutoEncoder(nn.Module):
                 layers.update(
                     {
                         'linear{}'.format(idx): nn.Linear(
-                            self.hidden_dims[idx-1], hidden_dim, dtype=torch.float64),  #前一层-->当前层
+                            self.hidden_dims[idx-1], hidden_dim),  #前一层-->当前层
                         'activation{}'.format(idx): nn.ReLU(),
-                        'bn{}'.format(idx): nn.BatchNorm1d( #batch normal
-                            self.hidden_dims[idx], dtype=torch.float64)
+                        'bn{}'.format(idx): nn.BatchNorm1d(
+                            self.hidden_dims[idx])
                     }
                 )
         self.encoder = nn.Sequential(layers)
@@ -78,20 +73,23 @@ class AutoEncoder(nn.Module):
                 layers.update(
                     {
                         'linear{}'.format(idx): nn.Linear(
-                            hidden_dim, self.output_dim, dtype=torch.float64),
+                            hidden_dim, self.output_dim),
                     }
                 )
             else:
                 layers.update(
                     {
                         'linear{}'.format(idx): nn.Linear(
-                            hidden_dim, tmp_hidden_dims[idx+1], dtype=torch.float64),
+                            hidden_dim, tmp_hidden_dims[idx+1]),
                         'activation{}'.format(idx): nn.ReLU(),
                         'bn{}'.format(idx): nn.BatchNorm1d(
-                            tmp_hidden_dims[idx+1], dtype=torch.float64)
+                            tmp_hidden_dims[idx+1])
                     }
                 )
         self.decoder = nn.Sequential(layers)
+        
+        # 将模型移至指定设备
+        self.to(self.device)
 
     def __repr__(self):
         repr_str = '[Structure]: {}-'.format(self.input_dim)
@@ -167,7 +165,7 @@ class BatchKMeans(object):
 
 class DeepClusteringNet(nn.Module):
     def __init__(self, input_dim, hidden_dims, latent_dim, n_clusters, beta=1, lamda=1,
-                 pretrained=True, lr=0.0001, device="cpu", n_jobs=-1):
+                 pretrained=True, lr=0.0001, device="cuda", n_jobs=-1):
         super(DeepClusteringNet, self).__init__()
         self.beta = beta  # coefficient of the clustering term #聚类损失的权重
         self.lamda = lamda  # coefficient of the reconstruction term  #AutoEncoder重构损失的权重
@@ -188,12 +186,15 @@ class DeepClusteringNet(nn.Module):
             raise ValueError('No hidden layer specified.')
 
         self.kmeans = BatchKMeans(latent_dim, n_clusters, n_jobs)
-        self.autoencoder = AutoEncoder(input_dim, hidden_dims, latent_dim, n_clusters).to(self.device)
+        self.autoencoder = AutoEncoder(input_dim, hidden_dims, latent_dim, n_clusters, device=self.device)
 
         self.criterion = nn.MSELoss()
         self.optimizer = torch.optim.Adam(self.parameters(),
                                           lr=lr,
                                           weight_decay=5e-4)
+        
+        # 将模型移至指定设备
+        self.to(self.device)
 
     def _loss(self, X, cluster_id):
         batch_size = X.size()[0]   #当前batch的样本数
@@ -204,7 +205,7 @@ class DeepClusteringNet(nn.Module):
         rec_loss = self.lamda * self.criterion(X, rec_X)
 
         # Regularization term on clustering
-        dist_loss = torch.tensor(0.).to(self.device)   #初始时，聚类损失为0
+        dist_loss = torch.tensor(0., device=self.device)   #初始时，聚类损失为0
         clusters = torch.FloatTensor(self.kmeans.clusters).to(self.device)
         for i in range(batch_size):
             diff_vec = latent_X[i] - clusters[cluster_id[i]]
@@ -308,7 +309,9 @@ class Hypergraph:
     def to_tensor_nadj(self):
         coo = sp.coo_matrix(self.H @ np.diag(1 / self.De) @ self.H.T @ np.diag(1 / self.Dv)) #超图邻接矩阵归一化：A = H * D_e^{-1} * H^T *D_v^{-1}
         indices = torch.from_numpy(np.asarray([coo.row, coo.col]))
-        return torch.sparse_coo_tensor(indices, coo.data, coo.shape, dtype=torch.float64).coalesce()
+        values = torch.from_numpy(coo.data).float()  # 确保使用float32类型
+        return torch.sparse_coo_tensor(indices, values, torch.Size(coo.shape)).coalesce()
+
 
 #约束神经网络层的权重非负-->正权重不变，负权重置0
 class NoneNegClipper(object):
@@ -337,25 +340,25 @@ class HSCD_Net(nn.Module):
         self.layers = layers
         self.leaky = leaky
 
-        self.student_emb = nn.Embedding(student_num, emb_dim, dtype=torch.float64)
-        self.exercise_emb = nn.Embedding(exercise_num, emb_dim, dtype=torch.float64)
-        self.knowledge_emb = nn.Embedding(knowledge_num, emb_dim, dtype=torch.float64)
+        self.student_emb = nn.Embedding(student_num, emb_dim)
+        self.exercise_emb = nn.Embedding(exercise_num, emb_dim)
+        self.knowledge_emb = nn.Embedding(knowledge_num, emb_dim)
 
-        self.student_emb2feature = nn.Linear(emb_dim, feature_dim, dtype=torch.float64)
-        self.exercise_emb2feature = nn.Linear(emb_dim, feature_dim, dtype=torch.float64)
-        self.knowledge_emb2feature = nn.Linear(emb_dim, feature_dim, dtype=torch.float64)
-        self.exercise_emb2discrimination = nn.Linear(emb_dim, 1, dtype=torch.float64)
+        self.student_emb2feature = nn.Linear(emb_dim, feature_dim)
+        self.exercise_emb2feature = nn.Linear(emb_dim, feature_dim)
+        self.knowledge_emb2feature = nn.Linear(emb_dim, feature_dim)
+        self.exercise_emb2discrimination = nn.Linear(emb_dim, 1)
 
         self.clipper = NoneNegClipper()
 
         self.state2response = nn.Sequential(
-            nn.Linear(knowledge_num, 512, dtype=torch.float64),
+            nn.Linear(knowledge_num, 512),
             nn.Tanh(),
-            nn.Linear(512, 256, dtype=torch.float64),
+            nn.Linear(512, 256),
             nn.Tanh(),
-            nn.Linear(256, 128, dtype=torch.float64),
+            nn.Linear(256, 128),
             nn.Tanh(),
-            nn.Linear(128, 1, dtype=torch.float64),
+            nn.Linear(128, 1),
             nn.Sigmoid()
         )
 
@@ -367,6 +370,9 @@ class HSCD_Net(nn.Module):
         for name, param in self.named_parameters():
             if 'weight' in name:
                 nn.init.xavier_normal_(param)
+        
+        # 将模型移至指定设备
+        self.to(self.device)
 
     def convolution(self, embedding, adj):
         all_emb = embedding.weight.to(self.device)
@@ -375,7 +381,7 @@ class HSCD_Net(nn.Module):
             # implement momentum hypergraph convolution
             all_emb = torch.sparse.mm(adj, all_emb) + 0.8 * all_emb
             final.append(all_emb)
-        final_emb = torch.mean(torch.stack(final, dim=1), dim=1, dtype=torch.float64)
+        final_emb = torch.mean(torch.stack(final, dim=1), dim=1)
         return final_emb
 
     def forward(self, student_id, exercise_id, knowledge):
@@ -428,7 +434,7 @@ class HSCD_Net(nn.Module):
 
 class HyperCDM(nn.Module):
     def __init__(self, student_num, exercise_num, knowledge_num,
-                 feature_dim, emb_dim, layers, device='cpu'):
+                 feature_dim, emb_dim, layers, device='cuda'):
         super(HyperCDM, self).__init__()
 
         self.student_num = student_num
@@ -440,6 +446,9 @@ class HyperCDM(nn.Module):
         self.device = device
 
         self.net = None  # 模型结构稍后在 hyper_build 构建
+        
+        # 将模型移至指定设备
+        self.to(self.device)
 
     def forward(self, student_id, exercise_id, q_vector):
         return self.net(student_id.to(self.device),
@@ -458,7 +467,8 @@ class HyperCDM(nn.Module):
         构建三类超图：学生图、题目图、知识点图，并初始化网络结构 self.net
         """
         print("Construct student hypergraph")
-        X = torch.tensor(r_matrix, dtype=torch.float64)
+        # 确保使用float32类型
+        X = torch.tensor(r_matrix, dtype=torch.float32)
         n_clusters = int(self.student_num * 0.02)
 
         student_loader = DataLoader(dataset=X, batch_size=256, shuffle=False)
@@ -503,302 +513,86 @@ class HyperCDM(nn.Module):
             knowledge_adj=self.knowledge_hyper.to_tensor_nadj().to(self.device),
             device=self.device
         )
-        self.to(self.device)
+    
+    def train_model(self, train_loader, valid_loader=None, epochs=4, lr=0.0001):
+        if self.net is None:
+            raise RuntimeError("Use hyper_build() method first")
+        
+        bce_loss_function = nn.BCELoss()
+        optimizer = optim.Adam(self.net.parameters(), lr=lr, weight_decay=0.0005)
+        total_params = sum(p.numel() for p in self.net.parameters())
+        print(f"Total number of parameters of HyperCDM: {total_params}")
+        
+        for epoch_i in range(epochs):
+            self.net.train()
+            epoch_losses = []
+            
+            for batch_data in tqdm(train_loader, f"Epoch {epoch_i + 1}"):
+                student_id, exercise_id, knowledge, y = batch_data
+                student_id = student_id.to(self.device)
+                exercise_id = exercise_id.to(self.device)
+                knowledge = knowledge.to(self.device)
+                y = y.to(self.device)
+                
+                pred_y = self.net.forward(student_id, exercise_id, knowledge)
+                bce_loss = bce_loss_function(pred_y, y)
+                
+                optimizer.zero_grad()
+                bce_loss.backward()
+                optimizer.step()
+                self.net.apply_clipper()
+                
+                epoch_losses.append(bce_loss.mean().item())
+            
+            print(f"[Epoch {epoch_i + 1}] average loss: {float(np.mean(epoch_losses)):.6f}")
+            
+            if valid_loader is not None:
+                metrics = self.evaluate(valid_loader)
+                print(f"Validation metrics: {metrics}")
+    
+    def evaluate(self, test_loader):
+        self.net.eval()
+        y_true, y_pred = [], []
+        
+        with torch.no_grad():
+            for batch_data in tqdm(test_loader, "Evaluating"):
+                student_id, exercise_id, knowledge, y = batch_data
+                student_id = student_id.to(self.device)
+                exercise_id = exercise_id.to(self.device)
+                knowledge = knowledge.to(self.device)
+                
+                pred_y = self.net.forward(student_id, exercise_id, knowledge)
+                y_pred.extend(pred_y.cpu().tolist())
+                y_true.extend(y.cpu().tolist())
+        
+        auc = roc_auc_score(y_true, y_pred)
+        acc = accuracy_score(y_true, np.array(y_pred) >= 0.5)
+        f1 = f1_score(y_true, np.array(y_pred) >= 0.5)
+        
+        return {"auc": auc, "acc": acc, "f1": f1}
 
 
 def extract_response_logs(dataset):
-        """
-        从 CDMDataset 提取 HyperCDM 构图所需的响应矩阵。
-        返回一个字典列表，每个 dict 是一个答题记录。
-        """
-        logs = []
-        for u_idx, q_idx, q_vector, label in dataset:
-            logs.append({
-                "user_id": int(u_idx.item()),
-                "item_id": int(q_idx.item()),
-                "score": int(label.item())
-            })
-        return logs
+    """
+    从 CDMDataset 提取 HyperCDM 构图所需的响应矩阵。
+    返回一个字典列表，每个 dict 是一个答题记录。
+    """
+    logs = []
+    for u_idx, q_idx, q_vector, label in dataset:
+        logs.append({
+            "user_id": int(u_idx.item()),
+            "item_id": int(q_idx.item()),
+            "score": int(label.item())
+        })
+    return logs
 
 
 def build_r_matrix(dataset, num_users, num_exercises):
-        """
-        从 CDMDataset 构造响应矩阵 R (user × item)，答对为 1，答错为 0。
-        没做题的留空（值为 -1）
-        """
-        R = -1 * np.ones((num_users, num_exercises), dtype=np.int8)
-        for u_idx, q_idx, _, label in dataset:
-            R[u_idx.item(), q_idx.item()] = int(label.item())
-        return R
-
-
-#原代码的数据处理
-# class ResponseLogs:
-#     def __init__(self, path, train_size=0.8):
-#         print("Load dataset config file")
-#         with open(path+"/config.json") as file:
-#             config = json.load(file)
-#         print("Dataset name: {}".format(config["dataset"]))
-#
-#         self.config = config
-#         self.q_matrix = read_csv(path+"/"+config["q_file"], header=None).to_numpy()
-#         self.response_logs = read_csv(path+"/"+config["data"], header=None).to_numpy(dtype=int)
-#         self.train_set, self.test_set = train_test_split(self.response_logs,
-#                                                          train_size=int(train_size*self.response_logs.shape[0]))
-#
-#         print("Load successfully! Logs entry: {}".format(self.response_logs.shape[0]))
-#
-#     def hyper_construct(self, choice="student"):
-#         # Only use train set to avoid leakage
-#         if choice == "student":
-#             print("Construct student hypergraph")
-#             """
-#             strategy: deep clustering ==> hypergraph
-#             """
-#             X = torch.tensor(self.get_r_matrix(choice="train"), dtype=torch.float64)    #⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️使用训练集数据建图
-#             n_clusters = int(int(self.config["student_num"]) * 0.02)  #聚类类数 = 学生数量*0.02
-#             student_response_loader = torch.utils.data.DataLoader(dataset=X, batch_size=256, shuffle=False)
-#             clf = DeepClusteringNet(input_dim=int(self.config["exercise_num"]),  #因为输入样本 X 是【学生数量✖️题目数量】
-#                                     hidden_dims=[512, 256, 128],
-#                                     latent_dim=64,
-#                                     n_clusters=n_clusters)  #初始化聚类模型
-#             clf.pretrain(student_response_loader)  #预训练自编码器
-#             clf.fit(student_response_loader)  #联合损失优化聚类和自编码器
-#             groups = clf.gain_clusters(student_response_loader, n_clusters // 2)  #overlap-Kmeans
-#             H = np.zeros((int(self.config["student_num"]), n_clusters))
-#             for i in range(H.shape[0]):
-#                 H[i, groups[i]] = 1
-#             H = H[:, np.count_nonzero(H, axis=0) >= 2]  # remove empty edge #清楚无效边：只有这边边连接了大于等于2个节点时才保留
-#         elif choice == "exercise":
-#             print("Construct exercise hypergraph")
-#             H = self.q_matrix.copy()
-#             H = H[:, np.count_nonzero(H, axis=0) >= 2]  # remove empty edge #⚠️对于一个题目只含一个知识点的题目怎么办⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️
-#         elif choice == "knowledge":
-#             print("Construct knowledge concept hypergraph")
-#             H = self.q_matrix.T.copy()
-#             H = H[:, np.count_nonzero(H, axis=0) >= 2]  # remove empty edge  #⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️
-#         else:
-#             raise ValueError("Only \"student\", \"exercise\" and \"knowledge\" are capable for parameter choice")
-#         return Hypergraph(H)
-#
-#     #数据转为dtaloder
-#     def transform(self, choice="train", batch_size=32):
-#         if choice == "train":
-#             dataset = TensorDataset(
-#                 torch.tensor(self.train_set[:, 0], dtype=torch.int64), #学生🆔
-#                 torch.tensor(self.train_set[:, 1], dtype=torch.int64), #题目🆔
-#                 torch.tensor(self.q_matrix[self.train_set[:, 1], :]), #q向量
-#                 torch.tensor(self.train_set[:, 2], dtype=torch.float64) #label
-#             )
-#         elif choice == "test":
-#             dataset = TensorDataset(
-#                 torch.tensor(self.test_set[:, 0], dtype=torch.int64),
-#                 torch.tensor(self.test_set[:, 1], dtype=torch.int64),
-#                 torch.tensor(self.q_matrix[self.test_set[:, 1], :]),
-#                 torch.tensor(self.test_set[:, 2], dtype=torch.float64)
-#             )
-#         else:
-#             raise ValueError("Only \"train\" and \"test\" are capable for parameter choice")
-#         return DataLoader(dataset, batch_size, shuffle=True)
-#
-#     # ⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️初始化全-1 ：【总学生✖️总题目】
-#     def get_r_matrix(self, choice="train"):
-#         r_matrix = -1 * np.ones(shape=(int(self.config["student_num"]), int(self.config["exercise_num"])))
-#         if choice == "train":
-#             for line in self.train_set:
-#                 student_id = line[0]
-#                 exercise_id = line[1]
-#                 score = line[2]
-#                 r_matrix[student_id, exercise_id] = int(score)
-#         elif choice == "test":
-#             for line in self.test_set:
-#                 student_id = line[0]
-#                 exercise_id = line[1]
-#                 score = line[2]
-#                 r_matrix[student_id, exercise_id] = int(score)
-#         elif choice == "total":
-#             for line in self.train_set:
-#                 student_id = line[0]
-#                 exercise_id = line[1]
-#                 score = line[2]
-#                 r_matrix[student_id, exercise_id] = int(score)
-#             for line in self.test_set:
-#                 student_id = line[0]
-#                 exercise_id = line[1]
-#                 score = line[2]
-#                 r_matrix[student_id, exercise_id] = int(score)
-#         else:
-#             raise ValueError("Only \"train\" and \"test\" are capable for parameter choice")
-#         return r_matrix
-
-
-# class HyperCDM:
-#     def __init__(self, student_num, exercise_num, knowledge_num, feature_dim, emb_dim=64, layers=4,
-#                  device="cpu"):
-#         self.net: HSCD_Net
-#
-#         self.student_num = student_num
-#         self.exercise_num = exercise_num
-#         self.knowledge_num = knowledge_num
-#         self.feature_dim = feature_dim
-#         self.emb_dim = emb_dim
-#         self.layers = layers
-#
-#         self.student_hyper = None
-#         self.exercise_hyper = None
-#         self.knowledge_hyper = None
-#
-#         self.device = device
-#
-#     def train(self, train_set, valid_set=None, q_matrix=None, r_matrix=None, epoch=4, lr=0.0001):
-#         # train is transformed
-#         if self.student_hyper is None or self.exercise_hyper is None or self.knowledge_hyper is None:
-#             raise RuntimeError("Use hyperbuild() method first")
-#         self.net = HSCD_Net(self.student_num, self.exercise_num, self.knowledge_num,
-#                             self.feature_dim, self.emb_dim,
-#                             student_adj=self.student_hyper.to_tensor_nadj().to(self.device),
-#                             exercise_adj=self.exercise_hyper.to_tensor_nadj().to(self.device),
-#                             knowledge_adj=self.knowledge_hyper.to_tensor_nadj().to(self.device),
-#                             layers=self.layers,
-#                             device=self.device)
-#         self.net.to(self.device)
-#         bce_loss_function = nn.BCELoss()
-#         optimizer = optim.Adam(self.net.parameters(), lr=lr, weight_decay=0.0005)
-#         total_params = sum(p.numel() for p in self.net.parameters())
-#         print("Total number of parameters of HGCDM: {}".format(total_params))
-#
-#         for epoch_i in range(epoch):
-#             self.net.train()
-#
-#             epoch_losses = []
-#             for batch_data in tqdm(train_set, "Epoch {}".format(epoch_i + 1)):
-#                 student_id, exercise_id, knowledge, y = batch_data
-#                 student_id: torch.Tensor = student_id.to(self.device)
-#                 exercise_id: torch.Tensor = exercise_id.to(self.device)
-#                 knowledge = knowledge.to(self.device)
-#                 y: torch.Tensor = y.to(self.device)
-#                 pred_y = self.net.forward(student_id, exercise_id, knowledge)
-#                 bce_loss = bce_loss_function(pred_y, y)
-#                 optimizer.zero_grad()
-#                 bce_loss.backward()
-#                 optimizer.step()
-#                 self.net.apply_clipper()
-#                 epoch_losses.append(bce_loss.mean().item())
-#             print("[Epoch %d] average loss: %.6f" % (epoch_i + 1, float(np.mean(epoch_losses))))
-#
-#             if valid_set is not None:
-#                 pprint(self.eval(valid_set, q_matrix, r_matrix))
-#
-#     def eval(self, test_set, q_matrix=None, r_matrix=None):
-#         self.net = self.net.to(self.device)
-#         self.net.eval()
-#         y_true, y_pred = [], []
-#         proficiency = self.net.get_proficiency_level()
-#         for batch_data in tqdm(test_set, "Evaluating"):
-#             student_id, exercise_id, knowledge, y = batch_data
-#             student_id: torch.Tensor = student_id.to(self.device)
-#             exercise_id: torch.Tensor = exercise_id.to(self.device)
-#             knowledge = knowledge.to(self.device)
-#             y: torch.Tensor = y.to(self.device)
-#             pred_y = self.net.forward(student_id, exercise_id, knowledge)
-#             y_pred.extend(pred_y.detach().cpu().tolist())
-#             y_true.extend(y.tolist())
-#         auc = roc_auc_score(y_true, y_pred)
-#         acc = accuracy_score(y_true, np.array(y_pred) >= 0.5)
-#         f1 = f1_score(y_true, np.array(y_pred) >= 0.5)
-#         if q_matrix is None or r_matrix is None:
-#             print("Evaluation AUC: %.6f. ACC: %.6f. F1: %.6f" % (auc, acc, f1))
-#             return {"auc": auc, "acc": acc, "f1": f1}
-#         else:
-#             #doa = DOA(proficiency, q_matrix, r_matrix) #⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️⚠️待修改
-#             #print("Evaluation AUC: %.6f. ACC: %.6f. F1: %.6f. DOA: %.6f" % (auc, acc, f1, doa))
-#             #return {"auc": auc, "acc": acc, "f1": f1, "doa": doa}
-#             print("Evaluation AUC: %.6f. ACC: %.6f. F1: %.6f. DOA: %.6f" % (auc, acc, f1))
-#             return {"auc": auc, "acc": acc, "f1": f1}
-#
-#     # def hyper_build(self, response_logs):
-#     #     self.student_hyper = response_logs.hyper_construct("student")
-#     #     self.exercise_hyper = response_logs.hyper_construct("exercise")
-#     #     self.knowledge_hyper = response_logs.hyper_construct("knowledge")
-#
-#     def hyper_build(self, response_logs, q_matrix, r_matrix):
-#         print("Construct student hypergraph")
-#         X = torch.tensor(r_matrix, dtype=torch.float64)
-#         n_clusters = int(self.student_num * 0.02)
-#
-#         student_response_loader = DataLoader(dataset=X, batch_size=256, shuffle=False)
-#         clf = DeepClusteringNet(
-#             input_dim=self.exercise_num,
-#             hidden_dims=[512, 256, 128],
-#             latent_dim=64,
-#             n_clusters=n_clusters,
-#             device=self.device
-#         )
-#         clf.pretrain(student_response_loader)
-#         clf.fit(student_response_loader)
-#         groups = clf.gain_clusters(student_response_loader, n_clusters // 2)
-#         H_student = np.zeros((self.student_num, n_clusters))
-#         for i in range(H_student.shape[0]):
-#             H_student[i, groups[i]] = 1
-#         H_student = H_student[:, np.count_nonzero(H_student, axis=0) >= 2]
-#         self.student_hyper = Hypergraph(H_student)
-#
-#         print("Construct exercise hypergraph")
-#         H_exer = q_matrix.copy()
-#         H_exer = H_exer[:, np.count_nonzero(H_exer, axis=0) >= 2]
-#         self.exercise_hyper = Hypergraph(H_exer)
-#
-#         print("Construct knowledge concept hypergraph")
-#         H_know = q_matrix.T.copy()
-#         H_know = H_know[:, np.count_nonzero(H_know, axis=0) >= 2]
-#         self.knowledge_hyper = Hypergraph(H_know)
-
-
-
-# response_logs = ResponseLogs("data/math1")
-# config = response_logs.config
-# cdm = HyperCDM(int(config["student_num"]), int(config["exercise_num"]), int(config["knowledge_num"]), 512, 16, 5, device="cuda")
-# cdm.hyper_build(response_logs)
-# cdm.train(response_logs.transform(choice="train", batch_size=64),
-#           response_logs.transform(choice="test", batch_size=64),
-#           q_matrix=response_logs.q_matrix,
-#           r_matrix=response_logs.get_r_matrix(choice="test"),
-#           epoch=5)
-
-# measure HI and CI
-# proficiency_level = cdm.net.get_proficiency_level()
-#
-# mask = np.zeros((response_logs.config["student_num"], response_logs.config["student_num"]))
-# scores = [0] * response_logs.config["student_num"]
-# for line in response_logs.response_logs:
-#     student_id = line[0]
-#     score = line[2]
-#     # if int(line[1]) in top_k:
-#     scores[student_id] += int(score)
-# for i in tqdm(range(len(scores))):
-#     for j in range(i + 1, len(scores)):
-#         if scores[i] == scores[j]:
-#             mask[i, j] = mask[j, i] = 1
-# normalized = np.count_nonzero(mask)
-#
-# sim_r = cosine_similarity(expit(response_logs.get_r_matrix("total")))
-# sim_hypercdm = euclidean_similarity(proficiency_level)
-#
-# print(np.sum(sim_hypercdm * mask)/normalized)
-# print(np.mean(sim_hypercdm * sim_r))
-
-
-# #原代码的训练流程
-# from pycd.models.hypercdm import HyperCDM, ResponseLogs
-#
-# response_logs = ResponseLogs("data/math1")
-# config = response_logs.config
-# cdm = HyperCDM(int(config["student_num"]), int(config["exercise_num"]), int(config["knowledge_num"]), 512, 16, 5, device="cuda")
-# cdm.hyper_build(response_logs)
-# cdm.train(response_logs.transform(choice="train", batch_size=64),
-#           response_logs.transform(choice="test", batch_size=64),
-#           q_matrix=response_logs.q_matrix,
-#           r_matrix=response_logs.get_r_matrix(choice="test"),
-#           epoch=5)
-
-
+    """
+    从 CDMDataset 构造响应矩阵 R (user × item)，答对为 1，答错为 0。
+    没做题的留空（值为 -1）
+    """
+    R = -1 * np.ones((num_users, num_exercises), dtype=np.int8)
+    for u_idx, q_idx, _, label in dataset:
+        R[u_idx.item(), q_idx.item()] = int(label.item())
+    return R

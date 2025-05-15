@@ -233,7 +233,7 @@ def l2_loss(*weights):
 
 def dgl2tensor(g):
     nx_graph = g.to_networkx()
-    adj_matrix = nx.to_numpy_matrix(nx_graph)
+    adj_matrix = nx.adjacency_matrix(nx_graph).todense()
     tensor = torch.from_numpy(adj_matrix)
     return tensor
 

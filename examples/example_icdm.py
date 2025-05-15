@@ -5,7 +5,7 @@ from wandb_train_test import main
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser(description='训练NeuralCDM模型')
+    parser = argparse.ArgumentParser(description='训练ICDM模型')
     parser.add_argument('--model_name', type=str, default='icdm')
     # 数据集相关参数
     parser.add_argument('--dataset', type=str, default='assist2009')

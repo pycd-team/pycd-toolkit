@@ -1,6 +1,7 @@
 # pycd/models/init_model.py
 import torch
 import argparse
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 def create_model(args, concept_count, exercise_count, user_count):
     """
@@ -113,7 +114,7 @@ def create_model(args, concept_count, exercise_count, user_count):
             'fold': args.fold
         }
  
-        optimizer = None # 优化器改为在模型里面定义了
+        optimizer = None 
 
     elif model_name == 'hypercdm':
         from pycd.models.hypercdm import HyperCDM
@@ -125,11 +126,8 @@ def create_model(args, concept_count, exercise_count, user_count):
             feature_dim=args.feature_dim,
             emb_dim=args.emb_dim,
             layers=args.layers,  # 默认 3~5
-            device="cpu"
+            device=device
         )
-        # response_logs = extract_response_logs(train_set)
-        # r_matrix = build_r_matrix(train_set, num_users, num_exers)
-        # model.hyper_build(response_logs, q_matrix, r_matrix)
 
         model_params = {
             'feature_dim': args.feature_dim,

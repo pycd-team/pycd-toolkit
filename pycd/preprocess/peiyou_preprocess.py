@@ -198,7 +198,7 @@ def process_data(
         # 按时间戳 + 原始 index 排序
         block = block.sort_values(by=["timestamp", "index"])
 
-        seq_problems = block["stu_id"].tolist()
+        seq_problems = block["que_id"].tolist()
         seq_skills = block["concept_id"].tolist()
         seq_ans = block["label"].astype(int).tolist()
         seq_times = block["timestamp"].tolist()
