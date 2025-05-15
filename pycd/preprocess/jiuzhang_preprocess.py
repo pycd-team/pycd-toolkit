@@ -62,7 +62,6 @@ def process_data(
     
     # 处理用户ID中的下划线
     df.loc[:, 'user_id'] = df['user_id'].apply(replace_text)  # 将下划线替换为'####'
-    df.loc[:, 'jy_question_id'] = df['jy_question_id'].astype(str).apply(replace_text)
     
     # 原始数据统计
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
@@ -78,6 +77,7 @@ def process_data(
     _df = _df[_df['knowledge_list'] != ""]
     _df = _df.dropna(subset=['user_id', 'jy_question_id', 'knowledge_list', 'is_correct', 'created_at'])
     
+    _df.loc[:, 'jy_question_id'] = _df['jy_question_id'].astype(str).apply(replace_text)
     # 验证数据格式
     assert all(_df['is_correct'].isin([0, 1])), "答案格式不正确"
     
@@ -97,7 +97,7 @@ def process_data(
     # 2. 模式1：保留每个用户对每题的第一次答题
     # -------------------
     if mode == 1:
-        sorted_data = df.sort_values(
+        sorted_data = _df.sort_values(
             by=["user_id", "jy_question_id", "created_at", "tmp_index"]
         )
         processed_records = []
