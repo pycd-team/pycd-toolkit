@@ -1,4 +1,7 @@
+import sys
 import os
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
 import json
 import torch
 import pandas as pd
@@ -191,7 +194,12 @@ def main(params):
         import sys
         sys.exit() #因为保存模型和测试部分放在模型里面完成，这里直接提前停止，
         
-        
+    elif params['model_name'] == 'hypercdm':
+        print(" Hypercdm，构建超图结构...")
+        from pycd.models.hypercdm import HyperCDM, extract_response_logs, build_r_matrix
+        train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
+        valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
+        test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
         
     else:
         # 其他模型数据集处理占位
@@ -212,6 +220,13 @@ def main(params):
         len(question2idx), 
         user_count
     )
+
+    #hypercdm建图
+    if params['model_name'] == 'hypercdm':
+        response_logs = extract_response_logs(train_ds)
+        r_matrix = build_r_matrix(train_ds, user_count, len(question2idx))
+        model.hyper_build(response_logs, q_matrix, r_matrix)
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     
     # 学习率调度器
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
