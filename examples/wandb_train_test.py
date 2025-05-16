@@ -13,7 +13,7 @@ from pycd.train.trainer import Trainer, EarlyStopping
 from pycd.evaluate.metrics import accuracy, auc, rmse
 from torch.utils.data import DataLoader
 from pycd.models.init_model import create_model
-
+from examples.wandb_utils import init_wandb_run, WandbTrainer
 
 
 
@@ -83,7 +83,10 @@ def main(params):
     # 为了兼容性，确保从字典中获取值
     from argparse import Namespace
     args = Namespace(**params)
-    
+
+    # Wandb 初始化
+    wandb_instance = init_wandb_run(params) if params.get('use_wandb', 0) == 1 else None
+
     # 设置随机种子
     set_seed(params['seed'])
     
@@ -213,13 +216,17 @@ def main(params):
     test_loader = DataLoader(test_ds, batch_size=params['batch_size'])
     
     # 使用工厂函数创建模型、获取参数和优化器
-    
     model, model_params, optimizer = create_model(
         args, 
         concept_count, 
         len(question2idx), 
         user_count
     )
+    # wandb save hyperparams
+    if wandb_instance:
+        from examples.wandb_utils import collect_hyperparams
+        hyperparams = collect_hyperparams(params, model_params)
+        wandb_instance.config.update(hyperparams)
 
     #hypercdm建图
     if params['model_name'] == 'hypercdm':
@@ -257,7 +264,8 @@ def main(params):
     print(f"model save to: {ckpt_path}")
     
     # 训练器设置
-    trainer = Trainer(
+    trainer = WandbTrainer(
+        wandb_instance=wandb_instance,
         model=model,
         optimizer=optimizer,
         scheduler=scheduler,
@@ -290,6 +298,10 @@ def main(params):
         'test_rmse': test_rmse,
         'model_params': model_params
     }
+    if wandb_instance:
+        wandb_instance.summary["test_auc"] = test_auc
+        wandb_instance.summary["test_accuracy"] = test_acc
+        wandb_instance.summary["test_rmse"] = test_rmse
     
     # 保存实验配置
     save_experiment_config(exp_dir, model_name, dataset_name, model_params)

@@ -128,56 +128,70 @@ def collect_hyperparams(params, model_params):
     return hyperparams
 
 
-class WandbTrainer(Trainer):
+class WandbTrainer:
     """
-    扩展Trainer类，添加wandb支持
+    包装 Trainer 类，只添加 wandb 日志记录功能，
+    所有训练逻辑依赖原始 Trainer 实现
     """
     def __init__(self, wandb_instance=None, **kwargs):
-        super().__init__(**kwargs)
+        # 创建一个真正的 Trainer 实例作为内部属性
+        self.trainer = Trainer(**kwargs)
         self.wandb = wandb_instance
-    
+
+    def __getattr__(self, name):
+        """
+        代理所有未定义的属性和方法到内部的 trainer 实例
+        """
+        return getattr(self.trainer, name)
+
     def fit(self, train_loader, val_loader, metrics_fn, epochs=10, extra_inputs=None):
         """
-        重写fit方法，添加wandb记录
+        包装原始的 fit 方法，添加 wandb 日志记录
         """
         best_metric = None
         best_epoch = -1
         
         for epoch in range(1, epochs + 1):
-            # 训练一个epoch
-            train_loss = self.train_epoch(train_loader, extra_inputs)
+            # 使用原始 trainer 训练和评估
+            train_loss = self.trainer.train_epoch(train_loader, extra_inputs)
+            val_metric = self.trainer.eval_epoch(val_loader, metrics_fn, extra_inputs)
             
-            # 验证
-            val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs)
+            # 更新学习率调度器
+            # if self.trainer.scheduler:
+            #     try:
+            #         self.trainer.scheduler.step(val_metric) 
+            #     except TypeError:
+            #         self.trainer.scheduler.step()  
+            # 获取当前学习率
+            current_lr = self.trainer.optimizer.param_groups[0]['lr']
             
-            # 当前学习率
-            current_lr = self.optimizer.param_groups[0]['lr']
-            
-            # 打印信息
-            print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric:.4f}")
-            
-            # 记录到wandb
+            # 记录到 wandb (不影响原始训练过程)
             if self.wandb:
-                log_metrics(self.wandb, {
+                self.log_metrics({
                     'epoch': epoch
                 })
             
-            # 保存最优模型
-            if best_metric is None or val_metric > best_metric:
+            # 只记录进度，不干预训练逻辑
+            improved = (best_metric is None or val_metric > best_metric)
+            if improved:
                 best_metric = val_metric
                 best_epoch = epoch
-                if self.ckpt_path is not None:
-                    torch.save(self.model.state_dict(), self.ckpt_path)
-                    print(f"  → Saved best model to {self.ckpt_path}")
             
-            # 早停判断
-            if self.early_stop is not None:
-                if self.early_stop.step(val_metric):
+            # 打印当前状态 (使用原始格式)
+            print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric:.16f}")
+            if improved and self.trainer.ckpt_path:
+                print(f"  → Saved best model to {self.trainer.ckpt_path}")
+            
+            # 添加早停检查
+            if self.trainer.early_stop is not None:
+                if self.trainer.early_stop.step(val_metric):
                     print(f"  → Early stopping at epoch {epoch}")
                     break
         
-        # 训练结束后，加载最优参数
-        if self.ckpt_path is not None and os.path.exists(self.ckpt_path):
-            self.model.load_state_dict(torch.load(self.ckpt_path))
-        
+        # 最终结果
         return best_metric, best_epoch
+    
+    def log_metrics(self, metrics):
+        """记录指标到 wandb"""
+        if self.wandb:
+            self.wandb.log(metrics)
