@@ -66,7 +66,7 @@ def create_model(args, concept_count, exercise_count, user_count):
         }
         
         optimizer = torch.optim.Adam(model.irt_net.parameters(), lr=args.lr)
-        
+
     elif model_name == 'mirt':
         from pycd.models.mirt import MIRT
         
@@ -87,7 +87,7 @@ def create_model(args, concept_count, exercise_count, user_count):
         }
         
         optimizer = torch.optim.Adam(model.mirt_net.parameters(), lr=args.lr)
-        
+
     elif model_name == 'neuralcdm':
         from pycd.models.neuralcdm import NeuralCDM
         
@@ -110,7 +110,26 @@ def create_model(args, concept_count, exercise_count, user_count):
         
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
+    elif model_name == 'kscd':
+        from pycd.models.kscd import KSCD
         
+        model = KSCD(
+            n_students=user_count,
+            n_exercises=exercise_count,
+            n_concepts=concept_count,
+            emb_dim=args.emb_dim
+        )
+        
+        model_params = {
+            'emb_dim': args.emb_dim,
+            'lr': args.lr,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+        
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+
     elif model_name == 'icdm':
         from pycd.models.icdm import ICDM
         config = vars(args)

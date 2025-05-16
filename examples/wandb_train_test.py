@@ -115,7 +115,7 @@ def main(params):
     print(f"Training config: model={params['model_name']}, dataset={params['dataset']}, data_dir={base_dir}, device={params['device']}, fold={fold}")
     
     # 数据加载
-    if params['model_name'] in ['neuralcdm', 'kancd', 'mirt','irt']:
+    if params['model_name'] in ['neuralcdm', 'kancd', 'mirt','irt', 'kscd']:
         train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
         valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
         test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
