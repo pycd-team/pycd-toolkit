@@ -1,214 +1,312 @@
 # PYCD/data/graph_utils.py
 import os
 import json
-import pandas as pd
-import torch
-import ast
-def build_e_from_u(csv_paths, output_path):
+import numpy as np
+import dgl
+from typing import List
+
+def construct_kc_kc_graph(dataset_name: str, data_dir: str = "data"):
     """
-    构建 user → exercise 图 e_from_u.txt
-    每条边是一个学生答过的一道题：user_id → exercise_id
-    （注意：item_id 已是映射后的编号，无需再查映射表）
+    构建知识点之间的依赖图（KC-KC graph），输出为 Graph_KC-KC.txt。
+
+    Args:
+        dataset_name (str): 如 "assist2009"
+        data_dir (str): 数据主目录，默认 data
     """
-    edges = set()
-    for path in csv_paths:
-        df = pd.read_csv(path)
-        exer_n=df["question_id"].max()
-        #user_n=df["user_id"].max()
-        for _, row in df.iterrows():
-            user = int(row['user_id'])+exer_n
-            qid_mapped = int(row['question_id'])  # 已是映射 ID
-            edges.add((user, qid_mapped))
+    dataset_path = os.path.join(data_dir, dataset_name)
+    data_path = os.path.join(dataset_path, "data.txt")
+    mapping_path = os.path.join(dataset_path, "id_mapping.json")
+    output_dir = os.path.join(dataset_path, "graph")
 
-    with open(output_path, 'w') as f:
-        for u, e in sorted(edges):
-            f.write(f"{u}\t{e}\n")
-    print(f"[Graph] e_from_u.txt 写入 {len(edges)} 条边 → {output_path}")
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir)
 
-def build_u_from_e(csv_paths, output_path):
-    """
-    构建 exercise → user 图 u_from_e.txt
-    每条边是一个学生答过的一道题：exercise_id → user_id
-    （注意：item_id 已是映射后的编号，无需再查映射表）
-    """
-    edges = set()
-    for path in csv_paths:
-        df = pd.read_csv(path)
-        exer_n=df["question_id"].max()
-        #user_n=df["user_id"].max()
-        for _, row in df.iterrows():
-            user = int(row['user_id'])+exer_n
-            qid_mapped = int(row['question_id'])  # 已是映射 ID
-            edges.add((qid_mapped,user))
+    output_file = os.path.join(output_dir, "Graph_KC-KC.txt")
 
-    with open(output_path, 'w') as f:
-        for e, u in sorted(edges):
-            f.write(f"{e}\t{u}\n")
-    print(f"[Graph] u_from_e.txt 写入 {len(edges)} 条边 → {output_path}")
-    
-
-
-def build_k_from_e(q_matrix_path,output_path):
-    """
-    构建 exercise → concept 图 k_from_e.txt
-    每条边是一道题与其对应知识点的连接（注意：q_matrix.txt里是冒号分隔）
-    """
-
-
-    edges = set()
-    with open(q_matrix_path, 'r', encoding='utf-8') as f:
-        edges = set()
-        
-        df = pd.read_csv(q_matrix_path)
-        df['concept_ids']=df['concept_ids'].apply(lambda x: ast.literal_eval(x))
-        df=df.explode('concept_ids')
-        exer_n=df["question_id"].max()
-        #user_n=df["user_id"].max()
-        for _, row in df.iterrows():
-            kc = int(row['concept_ids'])-1+exer_n
-            qid_mapped = int(row['question_id'])  # 已是映射 ID
-            edges.add((qid_mapped,kc))
-
-    with open(output_path, 'w') as f:
-        for e, k in sorted(edges):
-            f.write(f"{e}\t{k}\n")
-    print(f"[Graph] k_from_e.txt 写入 {len(edges)} 条边 → {output_path}")
-
-def build_e_from_k(q_matrix_path, output_path):
-    """
-    构建 concept → exercise 图 e_from_k.txt
-    每条边是一道题与其对应知识点的连接（注意：q_matrix.txt里是冒号分隔）
-    """
- 
-
-    edges = set()
-    with open(q_matrix_path, 'r', encoding='utf-8') as f:
-        edges = set()
-        
-        df = pd.read_csv(q_matrix_path)
-        df['concept_ids']=df['concept_ids'].apply(lambda x: ast.literal_eval(x))
-        df=df.explode('concept_ids')
-        exer_n=df["question_id"].max()
-        #user_n=df["user_id"].max()
-        for _, row in df.iterrows():
-            kc = int(row['concept_ids'])-1+exer_n
-            qid_mapped = int(row['question_id'])  # 已是映射 ID
-            edges.add((kc,qid_mapped))
-
-    with open(output_path, 'w') as f:
-        for k, e in sorted(edges):
-            f.write(f"{k}\t{e}\n")
-    print(f"[Graph] e_from_k.txt 写入 {len(edges)} 条边 → {output_path}")
-
-
-def build_k_directed(data_txt_path, output_path):
-    """
-    构建知识点先修图 K_Directed.txt
-    从 data.txt 中提取每个学生的知识点序列，形成知识点之间的先后边
-    """
-    edges = set()
-    with open(data_txt_path, 'r') as f:
+    with open(data_path, 'r') as f:
         lines = f.readlines()
-        for i in range(0, len(lines), 6):  # 每6行为一个学生
-            if i + 2 >= len(lines):
-                continue
-            kc_line = lines[i+2].strip()
-            if kc_line == 'NA':
-                continue
-            kcs = kc_line.split(',')
-            for j in range(1, len(kcs)):
-                prev_kc = kcs[j-1]
-                curr_kc = kcs[j]
-                if prev_kc.isdigit() and curr_kc.isdigit():
-                    edges.add((int(prev_kc)-1, int(curr_kc)-1))
 
-    with open(output_path, 'w') as f:
-        for src, dst in sorted(edges):
-            f.write(f"{src}\t{dst}\n")
-    print(f"[Graph] K_Directed.txt 写入 {len(edges)} 条边 → {output_path}")
+    with open(mapping_path, 'r') as f:
+        id_mapping = json.load(f)
+        kc2id = id_mapping["concepts"]  # dict: raw_kc_str -> mapped_id (int)
 
-def build_k_undirected(data_txt_path, output_path):
+    students_data = []
+    i = 0
+    while i < len(lines):
+        student_id_line = lines[i].strip()
+        question_ids = lines[i + 1].strip().split(',')
+        kc_sequences = lines[i + 2].strip().split(',')
+        correct_sequences = list(map(int, lines[i + 3].strip().split(',')))
+        students_data.append((kc_sequences, correct_sequences))
+        i += 7
+
+    def extract_kcs(kc_str: str) -> List[int]:
+        raw_ids = kc_str.strip().split('_')
+        return [kc2id[r] for r in raw_ids if r in kc2id]
+
+    knowledge_n = max(kc2id.values()) + 1
+    knowledgeCorrect = np.zeros([knowledge_n, knowledge_n])
+    edge_dic_deno = {}
+
+    for kc_seq, correct_seq in students_data:
+        if len(kc_seq) < 2:
+            continue
+        for t in range(len(kc_seq) - 1):
+            if correct_seq[t] * correct_seq[t + 1] == 1:
+                pre_kcs = extract_kcs(kc_seq[t])
+                next_kcs = extract_kcs(kc_seq[t + 1])
+                for ki in pre_kcs:
+                    for kj in next_kcs:
+                        if ki != kj:
+                            knowledgeCorrect[ki][kj] += 1.0
+                            edge_dic_deno[ki] = edge_dic_deno.get(ki, 0) + 1
+
+    knowledgeDirected = np.zeros([knowledge_n, knowledge_n])
+    for i in range(knowledge_n):
+        for j in range(knowledge_n):
+            if i != j and knowledgeCorrect[i][j] > 0:
+                knowledgeDirected[i][j] = knowledgeCorrect[i][j] / edge_dic_deno[i]
+
+    o = np.zeros([knowledge_n, knowledge_n])
+    values = []
+    for i in range(knowledge_n):
+        for j in range(knowledge_n):
+            if knowledgeCorrect[i][j] > 0 and i != j:
+                values.append(knowledgeDirected[i][j])
+    if not values:
+        print("No valid KC-KC edges found.")
+        return
+
+    min_c = min(values)
+    max_c = max(values)
+    for i in range(knowledge_n):
+        for j in range(knowledge_n):
+            if knowledgeCorrect[i][j] > 0 and i != j:
+                o[i][j] = (knowledgeDirected[i][j] - min_c) / (max_c - min_c)
+
+    avg = np.mean(o[o > 0])
+    threshold = avg ** 4
+
+    edge_list = []
+    for i in range(knowledge_n):
+        for j in range(knowledge_n):
+            if o[i][j] >= threshold:
+                edge_list.append((i, j))
+
+    with open(output_file, 'w') as f:
+        for i, j in edge_list:
+            f.write(f"{i}\t{j}\n")
+
+    print(f"[construct_kc_kc_graph] Finished. {len(edge_list)} edges written to {output_file}")
+
+def process_edge(dataset_name: str, data_dir: str = "data"):
     """
-    构建知识点先修图 K_Undirected.txt
-    从 data.txt 中提取每个学生的知识点序列，形成知识点之间的先后边
+    对 Graph_KC-KC.txt 中的边进行处理，拆分为单向边（KC-KC_Directed.txt）和共现边（KC-KC_Undirected.txt）
     """
-    edges = set()
-    with open(data_txt_path, 'r') as f:
-        lines = f.readlines()
-        for i in range(0, len(lines), 6):  # 每6行为一个学生
-            if i + 2 >= len(lines):
-                continue
-            kc_line = lines[i+2].strip()
-            if kc_line == 'NA':
-                continue
-            kcs = kc_line.split(',')
-            for j in range(1, len(kcs)):
-                prev_kc = kcs[j-1]
-                curr_kc = kcs[j]
-                if prev_kc.isdigit() and curr_kc.isdigit():
-                    edges.add((int(prev_kc)-1, int(curr_kc)-1))
-                    edges.add((int(prev_kc)-1, int(curr_kc)-1))
+    graph_dir = os.path.join(data_dir, dataset_name, "graph")
+    input_file = os.path.join(graph_dir, "Graph_KC-KC.txt")
+    directed_file = os.path.join(graph_dir, "KC-KC_Directed.txt")
+    undirected_file = os.path.join(graph_dir, "KC-KC_Undirected.txt")
 
-    with open(output_path, 'w') as f:
-        for src, dst in sorted(edges):
-            f.write(f"{src}\t{dst}\n")
-    print(f"[Graph] K_Undirected.txt 写入 {len(edges)} 条边 → {output_path}")
-
-def load_edge_index_from_txt(path):
-    edges = []
-    with open(path, 'r') as f:
+    edge = []
+    with open(input_file, 'r') as f:
         for line in f:
-            parts = line.strip().split()
-            if len(parts) == 2:
-                edges.append((int(parts[0]), int(parts[1])))
-    return torch.tensor(edges, dtype=torch.long).t().contiguous()
+            i, j = line.strip().split('\t')
+            edge.append((i, j))
 
-def load_rcd_graphs(dataset_dir: str) -> tuple:
+    visit = set()
+    directed_edges = []
+    undirected_edges = []
+
+    for e in edge:
+        if e not in visit:
+            if (e[1], e[0]) in edge:
+                undirected_edges.append(e)
+                visit.add(e)
+                visit.add((e[1], e[0]))
+            else:
+                directed_edges.append(e)
+                visit.add(e)
+
+    with open(directed_file, 'w') as f:
+        for i, j in directed_edges:
+            f.write(f"{i}\t{j}\n")
+
+    with open(undirected_file, 'w') as f:
+        for i, j in undirected_edges:
+            f.write(f"{i}\t{j}\n")
+
+    print(f"[process_edge] Directed edges: {len(directed_edges)}, Undirected edges: {len(undirected_edges)}")
+
+def construct_kc_ques_graph(dataset_name: str, data_dir: str = "data"):
+    dataset_path = os.path.join(data_dir, dataset_name)
+    data_path = os.path.join(dataset_path, "data.txt")
+    mapping_path = os.path.join(dataset_path, "id_mapping.json")
+    output_dir = os.path.join(dataset_path, "graph")
+    os.makedirs(output_dir, exist_ok=True)
+
+    with open(mapping_path, 'r') as f:
+        id_mapping = json.load(f)
+        ques2id = id_mapping["questions"]
+        kc2id = id_mapping["concepts"]
+
+    exer_n = len(ques2id)
+    q_from_k = set()
+    k_from_q = set()
+
+    with open(data_path, 'r') as f:
+        lines = f.readlines()
+
+    i = 0
+    while i < len(lines):
+        question_ids = lines[i + 1].strip().split(',')
+        kc_sequences = lines[i + 2].strip().split(',')
+        for qid_raw, kc_str in zip(question_ids, kc_sequences):
+            if qid_raw not in ques2id:
+                continue
+            qid = ques2id[qid_raw]
+            for kc_raw in kc_str.strip().split('_'):
+                if kc_raw not in kc2id:
+                    continue
+                kid = kc2id[kc_raw] + exer_n
+                q_from_k.add((kid, qid))
+                k_from_q.add((qid, kid))
+        i += 7
+
+    with open(os.path.join(output_dir, "Graph_K_from_Q.txt"), 'w') as f:
+        for i, j in k_from_q:
+            f.write(f"{i}\t{j}\n")
+
+    with open(os.path.join(output_dir, "Graph_Q_from_K.txt"), 'w') as f:
+        for i, j in q_from_k:
+            f.write(f"{i}\t{j}\n")
+
+    print(f"[construct_kc_ques_graph] Finished. {len(k_from_q)} Q→K and {len(q_from_k)} K→Q edges")
+
+def construct_stu_ques_graph(dataset_name: str, data_dir: str = "data"):
+    dataset_path = os.path.join(data_dir, dataset_name)
+    data_path = os.path.join(dataset_path, "data.txt")
+    mapping_path = os.path.join(dataset_path, "id_mapping.json")
+    output_dir = os.path.join(dataset_path, "graph")
+    os.makedirs(output_dir, exist_ok=True)
+    
+    with open(mapping_path, 'r') as f:
+        id_mapping = json.load(f)
+        stu2id = id_mapping["uid"]
+        ques2id = id_mapping["questions"]
+
+    exer_n = len(ques2id)
+    u_from_q = set()
+    q_from_u = set()
+
+    with open(data_path, 'r') as f:
+        lines = f.readlines()
+
+    i = 0
+    while i < len(lines):
+        uid = lines[i].strip().split(',')[0]
+        if uid not in stu2id:
+            i += 7
+            continue
+        sid = stu2id[uid] + exer_n
+        ques_seq = lines[i + 1].strip().split(',')
+        for q in ques_seq:
+            if q in ques2id:
+                qid = ques2id[q]
+                u_from_q.add((qid, sid))
+                q_from_u.add((sid, qid))
+        i += 7
+
+    with open(os.path.join(output_dir, "Graph_Stu_from_Q.txt"), 'w') as f:
+        for i, j in u_from_q:
+            f.write(f"{i}\t{j}\n")
+
+    with open(os.path.join(output_dir, "Graph_Q_from_Stu.txt"), 'w') as f:
+        for i, j in q_from_u:
+            f.write(f"{i}\t{j}\n")
+
+    print(f"[construct_stu_ques_graph] Finished. {len(u_from_q)} Q→U and {len(q_from_u)} U→Q edges")
+
+def construct_graph(dataset_name: str, graph_type: str, num_nodes: int, data_dir: str = "data"):
     """
-    自动检测并加载/构建 RCD 所需三张图：
-    - u_from_e.txt
-    - e_from_k.txt
-    - K_Directed.txt
-    若不存在，则调用 build_xxx 构建并保存
+    构建 DGL 图对象，根据图类型加载图文件。
+
+    Args:
+        dataset_name (str): 数据集名称
+        graph_type (str): ['direct', 'undirect', 'k_from_e', 'e_from_k', 'u_from_e', 'e_from_u']
+        num_nodes (int): 图节点总数（由调用者提供）
+        data_dir (str): 数据主目录
+
+    Returns:
+        dgl.DGLGraph: 构建好的图对象
     """
-    ue_path = os.path.join(dataset_dir, 'u_from_e.txt')
-    eu_path = os.path.join(dataset_dir, 'e_from_u.txt')
-    ek_path = os.path.join(dataset_dir, 'e_from_k.txt')
-    ke_path = os.path.join(dataset_dir, 'k_from_e.txt')
-    kk_path = os.path.join(dataset_dir, 'K_Directed.txt')
-    kk_undirected_path = os.path.join(dataset_dir, 'K_Undirected.txt')
+    file_map = {
+        'direct': 'KC-KC_Directed.txt',
+        'undirect': 'KC-KC_Undirected.txt',
+        'k_from_e': 'Graph_K_from_Q.txt',
+        'e_from_k': 'Graph_Q_from_K.txt',
+        'u_from_e': 'Graph_Stu_from_Q.txt',
+        'e_from_u': 'Graph_Q_from_Stu.txt'
+    }
+    assert graph_type in file_map, f"Unsupported graph type: {graph_type}"
 
-    id_map = os.path.join(dataset_dir, 'id_mapping.json')
-    q_matrix = os.path.join(dataset_dir, 'q_matrix.csv')
-    data_txt = os.path.join(dataset_dir, 'data.txt')
+    graph_path = os.path.join(data_dir, dataset_name, "graph", file_map[graph_type])
+    if not os.path.exists(graph_path):
+        raise FileNotFoundError(f"Graph file not found: {graph_path}")
 
-    if not os.path.exists(ue_path):
-        build_u_from_e([
-            os.path.join(dataset_dir, 'train.csv'),
-            os.path.join(dataset_dir, 'valid.csv'),
-            os.path.join(dataset_dir, 'test.csv')
-        ], ue_path)
-    if not os.path.exists(eu_path):
-        build_e_from_u([
-            os.path.join(dataset_dir, 'train.csv'),
-            os.path.join(dataset_dir, 'valid.csv'),
-            os.path.join(dataset_dir, 'test.csv')
-        ], eu_path)
+    g = dgl.DGLGraph()
+    g.add_nodes(num_nodes)
 
-    if not os.path.exists(ek_path):
-        build_e_from_k(q_matrix, ek_path)
-    if not os.path.exists(ke_path):
-        build_k_from_e(q_matrix, ke_path)
+    edge_list = []
+    with open(graph_path, 'r') as f:
+        for line in f:
+            src, dst = map(int, line.strip().split('\t'))
+            edge_list.append((src, dst))
 
-    if not os.path.exists(kk_path):
-        build_k_directed(data_txt, kk_path)
-    if not os.path.exists(kk_undirected_path):
-        build_k_undirected(data_txt, kk_undirected_path)
+    if len(edge_list) == 0:
+        print(f"[construct_graph] No edges loaded from {graph_path}")
+        return g
 
-    return (
-        load_edge_index_from_txt(ue_path),
-        load_edge_index_from_txt(eu_path),
-        load_edge_index_from_txt(ek_path),
-        load_edge_index_from_txt(ke_path),
-        load_edge_index_from_txt(kk_path),
-        load_edge_index_from_txt(kk_undirected_path))
+    src, dst = zip(*edge_list)
+    g.add_edges(src, dst)
+
+    # 对于 undirected 图类型，反向再添加一次边
+    if graph_type == 'undirect':
+        g.add_edges(dst, src)
+
+    print(f"[build_graph] Graph '{graph_type}' with {g.num_nodes()} nodes and {g.num_edges()} edges loaded.")
+    return g
+
+def get_node_count_for_graph(graph_type: str, dataset_name: str, data_dir: str = "data") -> int:
+    """
+    根据图类型返回所需的节点数：
+    - 'direct' / 'undirect' => knowledge_n
+    - 'k_from_e' / 'e_from_k' => knowledge_n + exer_n
+    - 'u_from_e' / 'e_from_u' => student_n + exer_n
+    """
+    mapping_path = os.path.join(data_dir, dataset_name, "id_mapping.json")
+    with open(mapping_path, 'r') as f:
+        id_map = json.load(f)
+
+    knowledge_n = len(id_map.get("concepts", {}))
+    exer_n = len(id_map.get("questions", {}))
+    student_n = len(id_map.get("user_id", {}))
+
+    if graph_type in ['direct', 'undirect']:
+        return knowledge_n
+    elif graph_type in ['k_from_e', 'e_from_k']:
+        return knowledge_n + exer_n
+    elif graph_type in ['u_from_e', 'e_from_u']:
+        return student_n + exer_n
+    else:
+        raise ValueError(f"Unknown graph_type '{graph_type}'")
+
+def construct_local_map(dataset_name: str):
+    return {
+        'directed_g': construct_graph(dataset_name, 'direct', get_node_count_for_graph('direct', dataset_name)),
+        'undirected_g': construct_graph(dataset_name, 'undirect', get_node_count_for_graph('undirect', dataset_name)),
+        'k_from_e': construct_graph(dataset_name, 'k_from_e', get_node_count_for_graph('k_from_e', dataset_name)),
+        'e_from_k': construct_graph(dataset_name, 'e_from_k', get_node_count_for_graph('e_from_k', dataset_name)),
+        'u_from_e': construct_graph(dataset_name, 'u_from_e', get_node_count_for_graph('u_from_e', dataset_name)),
+        'e_from_u': construct_graph(dataset_name, 'e_from_u', get_node_count_for_graph('e_from_u', dataset_name)),
+    }

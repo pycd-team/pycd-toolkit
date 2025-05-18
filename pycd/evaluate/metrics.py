@@ -1,4 +1,4 @@
-# pycd/evaluate/metrics.py
+# PYCD/pycd/evaluate/metrics.py
 import numpy as np
 from sklearn.metrics import accuracy_score, roc_auc_score, mean_squared_error
 

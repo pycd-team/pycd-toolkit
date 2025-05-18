@@ -49,9 +49,6 @@ def load_q_matrix(
     np.ndarray
         形状为(num_exercises, num_concepts)的多热Q矩阵
     """
-    import pandas as pd
-    import json
-    import numpy as np
     
     # 读取CSV文件
     df = pd.read_csv(q_matrix_path)
