@@ -1,0 +1,8 @@
+运行示例：
+python example_lrcd.py --method=orcdf --train_file=SLP/SLP-BIO,SLP/SLP-PHY --test_file=SLP/SLP-MAT --seed=0 --batch_size=256 --device=cuda:0 --epoch_num=20  --lr=2.5e-4 --latent_dim=64 --inter=kancd
+数据集：
+PYCD/data/SLP/SLP-BIO、
+PYCD/data/SLP/SLP-MAT、
+PYCD/data/SLP/SLP-PHY
+运行逻辑是选三个中选两个做训练集，一个做测试集
+数据集链接（给的只有这三个科目）：https://drive.google.com/file/d/10A8fdmqLXlMyw824_1zj0btaiRQ07mhf/view?usp=drive_link
