@@ -36,6 +36,13 @@ data/assist2009
 data/assist2012
 data/assist2017
 data/KT1
+data/**/*.csv
+data/**/*.json
+data/**/*.txt
+data/jiuzhang/
+data/math1/
+data/math2/
+data/frcsub/
 .ipynb_checkpoints
 dev_tools
 tmp*
