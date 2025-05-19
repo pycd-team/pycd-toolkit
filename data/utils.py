@@ -4,10 +4,11 @@ import json
 import pandas as pd
 import numpy as np
 import ast
+
 def convert_csv_to_json(csv_path, q_matrix, out_path):
     """
-    将原始 CSV（包含 user_id, question_id, correct）转换为 JSON，
-    同时添加该题对应的 q_vector（来自 Q 矩阵）
+    将 CSV（包含 user_id, question_id, correct）转换为 JSON，
+    并添加该题对应的 q_vector（来自 Q 矩阵）
     """
     df = pd.read_csv(csv_path)
     samples = []
@@ -26,45 +27,38 @@ def convert_csv_to_json(csv_path, q_matrix, out_path):
         json.dump(samples, f)
     print(f"[Convert] {csv_path} → {out_path}")
 
-def batch_convert_all_splits(data_dir):
+
+def batch_convert_to_rcd_json(data_dir):
     """
-    检查并批量将 train.csv, valid.csv, test.csv 转换为 JSON 格式，附加 q_vector
-    要求同时存在：
-    - id_mapping.json（用于索引）
-    - q_matrix.txt（用于题目-知识点映射）
+    批量将 train_valid.csv 与 test.csv 转换为 JSON（附加 q_vector）
+    要求存在：
+    - id_mapping.json
+    - q_matrix.csv
     """
     id_map_path = os.path.join(data_dir, 'id_mapping.json')
     qmat_path = os.path.join(data_dir, 'q_matrix.csv')
-    train_csv = os.path.join(data_dir, 'train.csv')
-    valid_csv = os.path.join(data_dir, 'valid.csv')
-    test_csv  = os.path.join(data_dir, 'test.csv')
+    train_valid_csv = os.path.join(data_dir, 'train_valid.csv')
+    test_csv = os.path.join(data_dir, 'test.csv')
 
-    train_json = os.path.join(data_dir, 'train_set.json')
-    valid_json = os.path.join(data_dir, 'valid_set.json')
-    test_json  = os.path.join(data_dir, 'test_set.json')
+    train_json = os.path.join(data_dir, 'train_valid.json')
+    test_json = os.path.join(data_dir, 'test.json')
 
-    if all(os.path.exists(p) for p in [train_json, valid_json, test_json]):
-        return  # 已经存在无需转换
+    if all(os.path.exists(p) for p in [train_json, test_json]):
+        print("[Skip] JSON 文件已存在")
+        return
 
     with open(id_map_path, 'r', encoding='utf-8') as f:
-        qid_map = json.load(f)['questions']  # 原始题号 → 连续题号
+        qid_map = json.load(f)['questions']  # 题目映射字典（如果需要）
 
-    max_qid = max(qid_map.values()) + 1
-    max_k = 0
-    raw_map = {}
     df = pd.read_csv(qmat_path)
-    df['concept_ids']=df['concept_ids'].apply(lambda x: ast.literal_eval(x))
-    df=df.explode('concept_ids')
-    max_qid=df["question_id"].max()
-    max_k=df["concept_ids"].max()
+    df['concept_ids'] = df['concept_ids'].apply(lambda x: ast.literal_eval(x))
+    df = df.explode('concept_ids')
+    max_qid = df['question_id'].max()
+    max_kid = df['concept_ids'].max()
 
-
-    q_matrix = np.zeros((max_qid+1, max_k + 1), dtype=np.float32)
+    q_matrix = np.zeros((max_qid + 1, max_kid + 1), dtype=np.float32)
     for _, row in df.iterrows():
-        kc = int(row['concept_ids'])
-        qid_mapped = int(row['question_id'])  # 已是映射 ID
-        q_matrix[qid_mapped, kc] = 1.0
+        q_matrix[int(row['question_id']), int(row['concept_ids'])] = 1.0
 
-    convert_csv_to_json(train_csv, q_matrix, train_json)
-    convert_csv_to_json(valid_csv, q_matrix, valid_json)
-    convert_csv_to_json(test_csv,  q_matrix, test_json)
+    convert_csv_to_json(train_valid_csv, q_matrix, train_json)
+    convert_csv_to_json(test_csv, q_matrix, test_json)
