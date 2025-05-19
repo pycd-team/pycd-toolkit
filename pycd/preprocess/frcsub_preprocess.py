@@ -10,15 +10,15 @@ KEYS = ["user_id", "skill_id", "problem_id"]
 
 def read_data_from_txt(frcsub_file, write_file, seed=42, test_ratio=0.2):
     """
-    处理方式：保持原始答题顺序，并进行分层抽取测试集
+    Processing method: Keep the original answer order, perform stratified sampling of the test set
     
     Args:
-        frcsub_file (str): 输入的Frcsub数据文件路径
-        write_file (str): 输出文件路径
-        seed (int, optional): 随机种子。默认为42
-        test_ratio (float, optional): 测试集比例。默认为0.2
+        frcsub_file (str): Input Frcsub data file path
+        write_file (str): Output file path
+        seed (int, optional): Random seed. Default is 42
+        test_ratio (float, optional): Test set ratio. Default is 0.2
     """
-    set_seed(seed)  # 设置随机种子
+    set_seed(seed)  # Set random seed
     stares = []
     
     # 读取数据
@@ -88,19 +88,19 @@ def read_data_from_txt(frcsub_file, write_file, seed=42, test_ratio=0.2):
     
     # 打印测试集分布
     tc = clean_df["is_test"].sum()
-    print(f"已标记 {tc} 个测试样本（{tc/len(clean_df):.2%}）")
-    print(f"训练集正确率: {clean_df[~clean_df['is_test']]['correct'].mean():.4f}, "
-          f"测试集正确率: {clean_df[clean_df['is_test']]['correct'].mean():.4f}")
+    print(f"Marked {tc} test samples ({tc/len(clean_df):.2%})")
+    print(f"Training set accuracy: {clean_df[~clean_df['is_test']]['correct'].mean():.4f}, "
+          f"Test set accuracy: {clean_df[clean_df['is_test']]['correct'].mean():.4f}")
     
     # 保存测试集详情
-    test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
-    os.makedirs(os.path.dirname(write_file), exist_ok=True)
-    with open(test_info_path, "w") as f:
-        out = {
-            k: [str(x) for x in sorted(list(v))]
-            for k, v in user_test_problems.items()
-        }
-        json.dump(out, f, indent=2)
+    # test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
+    # os.makedirs(os.path.dirname(write_file), exist_ok=True)
+    # with open(test_info_path, "w") as f:
+    #     out = {
+    #         k: [str(x) for x in sorted(list(v))]
+    #         for k, v in user_test_problems.items()
+    #     }
+    #     json.dump(out, f, indent=2)
     
     # 按用户ID分组处理
     ui_df = clean_df.groupby('user_id', sort=False)
@@ -134,7 +134,7 @@ def read_data_from_txt(frcsub_file, write_file, seed=42, test_ratio=0.2):
         os.remove(write_file)
         
     write_txt(write_file, user_inters)
-    print(f"数据处理完成，结果已保存至 {write_file}")
-    print(f"测试集信息已保存至 {test_info_path}")
+    print(f"Data processing completed, results saved to {write_file}")
+    # print(f"Test set information saved to {test_info_path}")
     print("\n".join(stares))
     return
