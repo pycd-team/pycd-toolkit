@@ -32,37 +32,36 @@ def load_q2c_py(fname):
 
 def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_ratio=0.2, min_seq_len=15):
     """
-    根据数据集名称处理原始数据
-    
+    Process raw data according to dataset name
+
     Args:
-        dataset_name: 数据集名称
-        dname2paths: 数据集路径字典
-        split_mode: 处理策略模式 (1, 2, 3)
-        
+        dataset_name: Name of the dataset
+        dname2paths: Dictionary mapping dataset names to paths
+        split_mode: Processing strategy mode (1, 2, 3)
+
     Returns:
-        tuple: (数据目录, 中间TXT文件路径)
+        tuple: (data directory, intermediate TXT file path)
     """
-    print(f"开始处理数据集: {dataset_name}")
+    print(f"Start processing dataset: {dataset_name}")
     
     if dataset_name not in dname2paths:
-        raise ValueError(f"未知的数据集: {dataset_name}")
+        raise ValueError(f"Unknown dataset: {dataset_name}")
         
     readf = dname2paths[dataset_name]
     dname = "/".join(readf.split("/")[0:-1])
     writef = os.path.join(dname, "data.txt")
-    print(f"数据集路径: {readf}")
-    print(f"数据集目录: {dname}")
-    print(f"中间TXT文件路径: {writef}")
+    print(f"Dataset path: {readf}")
+    print(f"Saved TXT file path: {writef}")
 
-    # 根据不同的数据集调用不同的处理函数
-    # 处理 math1 和 math2 特殊情况
+    # Call different processing functions according to different datasets
+    # Special handling for math1 and math2
     if dataset_name in ["math1", "math2"] and split_mode != 1:
-        raise ValueError(f"不支持的处理模式,所有学生对问题回答记录只有1次: {split_mode}")
+        raise ValueError(f"Unsupported processing mode, all student problem answer records only once: {split_mode}")
         
-    # 根据不同的数据集调用不同的处理函数
+    # Call different processing functions according to different datasets
     if dataset_name == "assist2009":
         from .assist2009_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode)  # 传入split_mode作为参数
+        read_data_from_csv(readf, writef, split_mode)  # Pass split_mode as parameter
         
     elif dataset_name == "math1":
         from .math1_preprocess import read_data_from_txt
@@ -95,7 +94,7 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_
     
     elif dataset_name == "nips_task34":
         metap = os.path.join(dname, "metadata")
-        from .nipd_task34_preprocess import read_data_from_csv
+        from .nips_task34_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info, metap, "task_3_4", test_ratio, min_seq_len)
     
     elif dataset_name == "slp_math":
@@ -113,6 +112,6 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_
         read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len) 
     
     else:
-        raise ValueError(f"未知的数据集: {dataset_name}")
+        raise ValueError(f"Unknown dataset: {dataset_name}")
 
     return dname, writef

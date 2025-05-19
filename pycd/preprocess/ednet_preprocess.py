@@ -7,19 +7,19 @@ from .utils import set_seed, sta_infos, write_txt, split_sequences_by_time_gap, 
 
 
 def load_ednet_data(read_file, dataset_name=None):
-    """加载EdNet数据集
+    """Load EdNet dataset
     
     Args:
-        read_file (str): 输入文件目录
-        dataset_name (str, optional): 数据集名称，用于路径替换
+        read_file (str): Input file directory
+        dataset_name (str, optional): Dataset name, used for path replacement
         
     Returns:
-        DataFrame: 加载和处理后的数据框
+        DataFrame: Loaded and processed data frame
     """
     # 处理路径
     if dataset_name is not None:
         write_dir = read_file.replace("/ednet/", f"/{dataset_name}")
-        print(f"数据目录: {write_dir}")
+        print(f"Data directory: {write_dir}")
     else:
         write_dir = read_file
     
@@ -32,7 +32,7 @@ def load_ednet_data(read_file, dataset_name=None):
     start_i = 0
     
     # 读取用户数据文件
-    print("正在加载用户数据...")
+    print("Loading user data...")
     for unum in samp:
         str_unum = str(unum)
         df_path = os.path.join(read_file, f"KT1/u{str_unum}.csv")
@@ -48,9 +48,9 @@ def load_ednet_data(read_file, dataset_name=None):
             start_i = 5000
             break
     
-    print(f"加载的用户总数: {count}")
+    print(f"Loaded {count} users")
     all_sa = pd.concat(file_list[start_i:])
-    print(f"子集处理后的记录数: {len(all_sa)}")
+    print(f"Processed records: {len(all_sa)}")
     all_sa["index"] = range(all_sa.shape[0])
     
     # 读取问题内容文件
@@ -77,19 +77,19 @@ def load_ednet_data(read_file, dataset_name=None):
     return co, write_dir
 
 def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2, min_seq_len=15, seed=42,  dataset_name=None):
-    """处理EdNet数据集并输出到TXT文件，支持三种不同的处理模式
+    """Process EdNet data and output to TXT file, supports three different processing modes
     
     Args:
-        read_file (str): 输入文件目录
-        write_file (str): 输出文件路径
-        mode (int): 处理模式 (1, 2, 或 3)
-        time_gap_weeks (int): 时间间隔阈值(周)，大于0时会切分序列
-        seed (int): 随机种子
-        alpha (float): 模式3中的个人准确率权重系数
-        dataset_name (str): 数据集名称，用于路径替换
+        read_file (str): Input file directory
+        write_file (str): Output file path
+        mode (int): Processing mode (1, 2, or 3)
+        time_gap_weeks (int): Time interval threshold (weeks), greater than 0 will split sequences
+        seed (int): Random seed
+        alpha (float): Weight coefficient for personal accuracy in mode 3
+        dataset_name (str): Dataset name, used for path replacement
         
     Returns:
-        tuple: 处理后的写入目录和文件路径
+        tuple: Processed write directory and file path
     """
     set_seed(seed)
     stares = []
@@ -99,7 +99,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
     # 处理路径
     if dataset_name is not None:
         write_file = write_file.replace("/ednet/", f"/{dataset_name}/")
-        print(f"写入文件: {write_file}")
+        print(f"Write file: {write_file}")
     
     # 加载数据
     process_file = os.path.join(read_file.replace("/ednet/", f"/{dataset_name}" if dataset_name else "/ednet/"), 'ednet_sample_process.csv')
@@ -107,7 +107,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
         # 如果存在预处理数据，直接读取
         co = pd.read_csv(process_file)
         write_dir = os.path.dirname(process_file)
-        print(f"从预处理文件加载数据: {process_file}")
+        print(f"Loaded data from preprocessed file: {process_file}")
     else:
         # 否则加载并预处理数据
         co, write_dir = load_ednet_data(read_file, dataset_name)
@@ -116,12 +116,12 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
     
     # 数据统计
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(co, KEYS, stares)
-    print(f"原始数据: 交互数: {ins}, 用户数: {us}, 问题数: {qs}, 概念数: {cs}")
+    print(f" Original data: Interactions: {ins}, Users: {us}, Questions: {qs}, Concepts: {cs}")
     
     # 为标签创建唯一的标签ID
     tag_mapping = {tag: idx+1 for idx, tag in enumerate(co["tags"].unique())}
     co["tags_id"] = co["tags"].map(tag_mapping)
-    co['tmp_index'] = range(len(co))
+    co['index'] = range(len(co))
     df = co.copy()
      # 记录「原始用户第一次出现」的顺序，用于之后排序
     orig_order = df["user_id"].astype(str).unique().tolist()
@@ -130,27 +130,22 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
     # 2. 模式1：保留每个用户对每题的第一次答题
     # -------------------
     if mode == 1:
-        sorted_data = df.sort_values(
-            by=["user_id", "question_id", "timestamp", "tmp_index"]
+        df2 = df.sort_values(by=["user_id", "index"])
+        processed_df = df2.drop_duplicates(
+            subset=["user_id", "question_id"],
+            keep="first",
+            ignore_index=True
         )
-        processed_records = []
-        seen = set()
-        for _, row in sorted_data.iterrows():
-            key = (row["user_id"], row["question_id"])
-            if key not in seen:
-                processed_records.append(row.to_dict())
-                seen.add(key)
-        processed_df = pd.DataFrame(processed_records)
     elif mode in [2, 3]:
-        raise NotImplementedError(f"模式{mode}尚未实现，请使用模式1")
+        raise NotImplementedError(f"Mode {mode} is not implemented, please use mode 1")
     else:
-        raise ValueError(f"不支持的处理模式: {mode}")
+        raise ValueError(f"Unsupported processing mode: {mode}")
 
     # 过滤掉序列长度<min_seq_len的学生
     student_seq_lens = processed_df.groupby('user_id').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['user_id'].isin(valid_students)]
-    print(f"过滤前学生数: {len(student_seq_lens)}, 过滤后学生数: {len(valid_students)}, 移除了 {len(student_seq_lens) - len(valid_students)} 名学生")
+    print(f"Before filtering: {len(student_seq_lens)}, After filtering: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
     
     # -------------------
     # 3. 分层抽取测试集
@@ -192,21 +187,21 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
 
     # 打印测试集分布
     tc = processed_df["is_test"].sum()
-    print(f"已标记 {tc} 个测试样本（{tc/len(processed_df):.2%}）")
+    print(f" Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
-        f"训练集正确率: {processed_df[~processed_df['is_test']]['correct'].mean():.4f}, "
-        f"测试集正确率: {processed_df[processed_df['is_test']]['correct'].mean():.4f}"
+        f"Training set accuracy: {processed_df[~processed_df['is_test']]['correct'].mean():.4f}, "
+        f"Test set accuracy: {processed_df[processed_df['is_test']]['correct'].mean():.4f}"
     )
 
     # 保存测试集详情
-    test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
-    os.makedirs(os.path.dirname(write_file), exist_ok=True)
-    with open(test_info_path, "w") as f:
-        out = {
-            k: [str(x) if isinstance(x, str) else (int(x) if hasattr(x, "item") else x) for x in sorted(list(v))]
-            for k, v in user_test_problems.items()
-        }
-        json.dump(out, f, indent=2)
+    # test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
+    # os.makedirs(os.path.dirname(write_file), exist_ok=True)
+    # with open(test_info_path, "w") as f:
+    #     out = {
+    #         k: [str(x) if isinstance(x, str) else (int(x) if hasattr(x, "item") else x) for x in sorted(list(v))]
+    #         for k, v in user_test_problems.items()
+    #     }
+    #     json.dump(out, f, indent=2)
 
     # -------------------
     # 4. 时间间隔切分 & 合并（可选）
@@ -221,8 +216,8 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
         )
         after_cnt = processed_df["user_id"].nunique()
         print(
-            f"切分前用户数 {before_cnt}，切分后用户数 {after_cnt}；"
-            f"测试样本仍为 {processed_df['is_test'].sum()}"
+            f"Before splitting: {before_cnt}, After splitting: {after_cnt}; "
+            f"Test samples still {processed_df['is_test'].sum()}"
         )
 
     # 确保测试标记没丢
@@ -254,7 +249,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
     for uid in processed_students:
         block = processed_df[processed_df["user_id"] == uid].copy()
         # 按时间戳 + 原始 index 排序
-        block = block.sort_values(by=["tmp_index"])
+        block = block.sort_values(by=["timestamp", "index"])
         seq_len = len(block)
         seq_problems = block["question_id"].tolist()
         seq_skills = block["tags_id"].tolist()
@@ -284,23 +279,23 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
     if os.path.exists(write_file):
         os.remove(write_file)
     write_txt(write_file, user_inters)
-    print(f"数据处理完成，结果已保存至 {write_file}")
+    print(f"Data processing completed, results saved to {write_file}")
         
         
 
 def read_data_from_csv(read_file, write_file, split_mode=1, time_gap_weeks=0, test_ratio=0.2, min_seq_len=15, seed=42, dataset_name='ednet'):
-    """处理CSV数据的主函数
+    """Main function to process CSV data
     
     Args:
-        read_file (str): 输入文件目录
-        write_file (str): 输出文件路径
-        split_mode (int): 处理模式 (1, 2, 或 3)
-        time_gap_weeks (int): 时间间隔阈值(周)，用于切分长序列
-        seed (int): 随机种子
-        dataset_name (str, optional): 数据集名称，用于路径替换
+        read_file (str): Input file directory
+        write_file (str): Output file path
+        split_mode (int): Processing mode (1, 2, or 3)
+        time_gap_weeks (int): Time interval threshold (weeks), used to split long sequences
+        seed (int): Random seed
+        dataset_name (str, optional): Dataset name, used for path replacement
     """
     if split_mode not in [1, 2, 3]:
-        raise ValueError(f"不支持的处理模式: {split_mode}")
+        raise ValueError(f"Unsupported processing mode: {split_mode}")
     
     # 调用处理函数
     process_data(read_file, write_file, mode=split_mode, time_gap_weeks=time_gap_weeks, test_ratio=test_ratio, min_seq_len=min_seq_len, seed=seed, dataset_name=dataset_name)
