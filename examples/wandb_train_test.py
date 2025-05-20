@@ -1,6 +1,8 @@
 import os
 import json
 import torch
+import pickle
+import scipy as sp
 import pandas as pd
 from argparse import Namespace
 from pycd.preprocess.utils import set_seed
@@ -15,6 +17,7 @@ from wandb_utils import (
     init_wandb_run, log_metrics, 
     log_model, finish_run, collect_hyperparams, WandbTrainer
 )
+from data.graph_utils import construct_local_map,construct_kc_kc_graph,construct_kc_ques_graph,process_edge,construct_stu_ques_graph,disengcd_get_file
 
 def process_common_args(args_or_dict, model_name=None):
     """
@@ -40,8 +43,10 @@ def process_common_args(args_or_dict, model_name=None):
     if 'data_dir' not in args_dict or args_dict['data_dir'] is None:
         if 'dataset' in args_dict:
             args_dict['data_dir'] = os.path.join(proj_root, 'data', args_dict['dataset'])
+            args_dict['base_dir'] = os.path.join(proj_root, 'data')
         else:
             args_dict['data_dir'] = os.path.join(proj_root, 'data', 'default')
+            args_dict['base_dir'] = os.path.join(proj_root, 'data', 'default')
 
     if 'device' not in args_dict or args_dict['device'] is None:
         args_dict['device'] = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -83,11 +88,12 @@ def main(params):
     args = Namespace(**params)
     set_seed(params['seed'])
 
-    base_dir = params['data_dir']
-    mapping_path = os.path.join(base_dir, 'id_mapping.json')
-    q_matrix_path = os.path.join(base_dir, 'q_matrix.csv')
-    train_valid_csv = os.path.join(base_dir, 'train_valid.csv')
-    test_csv = os.path.join(base_dir, 'test.csv')
+    data_dir = params['data_dir']
+    base_dir = params['base_dir']
+    mapping_path = os.path.join(data_dir, 'id_mapping.json')
+    q_matrix_path = os.path.join(data_dir, 'q_matrix.csv')
+    train_valid_csv = os.path.join(data_dir, 'train_valid.csv')
+    test_csv = os.path.join(data_dir, 'test.csv')
     fold = params['fold']
 
     question2idx = load_question_mapping(mapping_path)
@@ -223,6 +229,55 @@ def main(params):
             valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
             test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
 
+        elif params['model_name'] == 'disengcd':
+            from pycd.models.disengcd import sparse_mx_to_torch_sparse_tensor,normalize_row,normalize_sym,crop_tensors_to_smallest_square
+            import numpy as np
+            params['user_n'] = user_count
+            params['exer_n'] = len(question2idx)
+            params['knowledge_n'] = concept_count
+            print(" Disengcd，构建meta multigraph结构...")
+            train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
+            valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
+            test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
+            data_txt_path = os.path.join(base_dir, params["dataset"], "data.txt")
+            if os.path.exists(data_txt_path):
+                construct_kc_kc_graph(params["dataset"],base_dir)
+                process_edge(params["dataset"],base_dir)
+                construct_kc_ques_graph(params["dataset"],base_dir)
+                construct_stu_ques_graph(params["dataset"],base_dir)
+                disengcd_get_file(params["dataset"],base_dir)
+            else:
+                print(f"警告: 找不到文件 {data_txt_path}，跳过图构建步骤")
+
+            with open(os.path.join(data_dir,'graph/edges.pkl'), "rb") as f: 
+                edges = pickle.load(f) 
+                f.close()
+            edges2=edges
+            adjs_pt = []
+            for mx in edges:
+                mx_tensor=mx.astype(np.float32).toarray()
+                id_matrix=sp.eye(mx.shape[0], dtype=np.float32)
+                mx_tesnor_reshape,id_matrix_reshape=crop_tensors_to_smallest_square(mx_tensor,id_matrix)
+
+                adjs_pt.append(sparse_mx_to_torch_sparse_tensor(
+                    normalize_row( mx_tesnor_reshape+ id_matrix_reshape)).to(params['device']))
+                adjs_pt.append(
+                    sparse_mx_to_torch_sparse_tensor(sp.sparse.coo_matrix(sp.eye(params["knowledge_n"]+params["exer_n"]+params["user_n"], dtype=np.float32)).tocoo()).to(params['device'])) 
+                adjs_pt.append(torch.sparse.FloatTensor(size=edges[0].shape).to(params['device']))
+
+            node_types = np.zeros((params["knowledge_n"]+params["exer_n"]+params["user_n"],), dtype=np.int32)
+            print(node_types.shape)
+            a = np.arange(params["knowledge_n"])                                                      
+            b = np.arange(params["knowledge_n"],params["knowledge_n"]+params["exer_n"])                                                   
+            c = np.arange(params["knowledge_n"]+params["exer_n"],params["user_n"] + params["exer_n"]+params["user_n"])
+            node_types[a.shape[0]:a.shape[0] + b.shape[0]] = 1                       
+            node_types[a.shape[0] + b.shape[0]:] = 2 
+            params["node_types"]=node_types
+            params["local_map"]=construct_local_map(params['dataset'],base_dir)
+            params["all_map"]=adjs_pt
+            args=Namespace(**params)
+            
+
         else:
             print(f"警告: 未实现模型 {params['model_name']} 的数据集处理，使用默认CDMDataset")
             train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
@@ -253,10 +308,13 @@ def main(params):
         wandb.config.update(hyperparams)
         print(f"记录超参数到wandb: {', '.join(hyperparams.keys())}")
 
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode='max', patience=3, factor=0.5
-    )
-
+    if params['model_name'] == 'disengcd':
+        # DisenGCD模型不使用scheduler
+        scheduler = None
+    else:
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+            optimizer, mode='max', patience=3, factor=0.5)
+            
     early_stop = EarlyStopping(patience=5, mode='max')
 
     model_name = params['model_name']
@@ -273,16 +331,32 @@ def main(params):
     )
     ckpt_path = os.path.join(exp_dir, f'best_model.pth')
     print(f"Model save to: {ckpt_path}")
-
-    trainer = WandbTrainer(
-        model=model,
-        optimizer=optimizer,
-        scheduler=scheduler,
-        device=params['device'],
-        early_stop=early_stop,
-        ckpt_path=ckpt_path,
-        wandb_instance=wandb
-    )
+    
+    # 判断是否为DisenGCD模型
+    if params['model_name'] == 'disengcd':
+        # 使用专门为DisenGCD设计的训练器
+        from pycd.train.trainer import Trainer4DisenGCD
+        trainer = WandbTrainer(
+            model=model,
+            optimizer=optimizer,  # 这里传入的是优化器列表
+            scheduler=None,       # DisenGCD模型不使用scheduler
+            device=params['device'],
+            early_stop=early_stop,
+            ckpt_path=ckpt_path,
+            wandb_instance=wandb,
+            trainer_class=Trainer4DisenGCD  # 使用专门的训练器类
+        )
+    else:
+        # 其他模型使用普通的Trainer
+        trainer = WandbTrainer(
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            device=params['device'],
+            early_stop=early_stop,
+            ckpt_path=ckpt_path,
+            wandb_instance=wandb
+        )
 
     best_valid_auc, best_epoch = trainer.fit(
         train_loader,

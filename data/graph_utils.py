@@ -1,9 +1,14 @@
 # PYCD/data/graph_utils.py
 import os
 import json
-import numpy as np
 import dgl
+import ast
+import torch
+import numpy as np
 from typing import List
+import scipy as sp
+import pickle
+from data.dataset import load_q_matrix,load_question_mapping
 
 def construct_kc_kc_graph(dataset_name: str, data_dir: str = "data"):
     """
@@ -301,12 +306,67 @@ def get_node_count_for_graph(graph_type: str, dataset_name: str, data_dir: str =
     else:
         raise ValueError(f"Unknown graph_type '{graph_type}'")
 
-def construct_local_map(dataset_name: str):
+def construct_local_map(dataset_name: str,data_dir: str = "data"):
     return {
-        'directed_g': construct_graph(dataset_name, 'direct', get_node_count_for_graph('direct', dataset_name)),
-        'undirected_g': construct_graph(dataset_name, 'undirect', get_node_count_for_graph('undirect', dataset_name)),
-        'k_from_e': construct_graph(dataset_name, 'k_from_e', get_node_count_for_graph('k_from_e', dataset_name)),
-        'e_from_k': construct_graph(dataset_name, 'e_from_k', get_node_count_for_graph('e_from_k', dataset_name)),
-        'u_from_e': construct_graph(dataset_name, 'u_from_e', get_node_count_for_graph('u_from_e', dataset_name)),
-        'e_from_u': construct_graph(dataset_name, 'e_from_u', get_node_count_for_graph('e_from_u', dataset_name)),
+        'directed_g': construct_graph(dataset_name, 'direct', get_node_count_for_graph('direct', dataset_name,data_dir), data_dir),
+        'undirected_g': construct_graph(dataset_name, 'undirect', get_node_count_for_graph('undirect', dataset_name,data_dir), data_dir),
+        'k_from_e': construct_graph(dataset_name, 'k_from_e', get_node_count_for_graph('k_from_e', dataset_name,data_dir), data_dir),
+        'e_from_k': construct_graph(dataset_name, 'e_from_k', get_node_count_for_graph('e_from_k', dataset_name,data_dir), data_dir),
+        'u_from_e': construct_graph(dataset_name, 'u_from_e', get_node_count_for_graph('u_from_e', dataset_name,data_dir), data_dir),
+        'e_from_u': construct_graph(dataset_name, 'e_from_u', get_node_count_for_graph('e_from_u', dataset_name,data_dir), data_dir),
     }
+
+
+def disengcd_get_file(dataset_name: str, data_dir: str = "data"):
+    dataset_path = os.path.join(data_dir, dataset_name)
+    output_dir = os.path.join(dataset_path, "graph")
+    #data_len = 22032
+  
+    rows1 = []
+    cols1 = []
+    with open(os.path.join(output_dir,'Graph_K_from_Q.txt'), 'r') as f1:
+      for line in f1.readlines():
+          row, col = line.strip().split('\t')  
+          rows1.append(int(row))
+          cols1.append(int(col))
+
+    rows1 = np.array(rows1, dtype=np.int64)
+    cols1 = np.array(cols1, dtype=np.int64)
+    data1 = np.ones(len(rows1))
+    matrix1 = sp.sparse.coo_matrix((data1,(rows1,cols1)))    
+    matrix2 = sp.sparse.coo_matrix((data1,(cols1,rows1)))    
+
+
+    rows2 = []
+    cols2 = []
+    with open(os.path.join(output_dir,'Graph_Q_from_Stu.txt'), 'r') as file2:
+        for line in file2.readlines():
+            line = line.replace('\n', '').split('\t')
+            rows2.append(int(line[0]))
+            cols2.append(int(line[1]))
+    data2 = np.ones(len(rows2))
+    matrix3 = sp.sparse.coo_matrix((data2,(rows2,cols2)))  
+    matrix4 = sp.sparse.coo_matrix((data2,(cols2,rows2)))   
+
+    rows3 = []
+    cols3 = []
+    with open(os.path.join(output_dir,'KC-KC_Directed.txt'), 'r') as file2:
+        for line in file2.readlines():
+            line = line.replace('\n', '').split('\t')
+            rows3.append(int(line[0]))
+            cols3.append(int(line[1]))
+    data3 = np.ones(len(rows3))
+    matrix5 = sp.sparse.coo_matrix((data3, (rows3, cols3)))
+    rows4 = []
+    cols4 = []
+    with open(os.path.join(output_dir,'KC-KC_Undirected.txt'), 'r') as file2:
+        for line in file2.readlines():
+            line = line.replace('\n', '').split('\t')
+            rows4.append(int(line[0]))
+            cols4.append(int(line[1]))
+    data4 = np.ones(len(rows4))
+    matrix6 = sp.sparse.coo_matrix((data4, (rows4, cols4)))
+
+    sparse_matrices = [matrix1,matrix2,matrix3,matrix4]
+    with open(os.path.join(data_dir,dataset_name,"graph","edges.pkl"), 'wb') as file:
+        pickle.dump(sparse_matrices, file)
