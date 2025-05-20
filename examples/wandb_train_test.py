@@ -215,6 +215,13 @@ def main(params):
             # print(results)
             import sys
             sys.exit() #因为保存模型和测试部分放在模型里面完成，这里直接提前停止，
+        
+        elif params['model_name'] == 'hypercdm':
+            print(" Hypercdm，构建超图结构...")
+            from pycd.models.hypercdm import HyperCDM, extract_response_logs, build_r_matrix
+            train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
+            valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
+            test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
 
         else:
             print(f"警告: 未实现模型 {params['model_name']} 的数据集处理，使用默认CDMDataset")
@@ -232,6 +239,13 @@ def main(params):
         len(question2idx), 
         user_count
     )
+
+    #hypercdm build graph
+    if params['model_name'] == 'hypercdm':
+        response_logs = extract_response_logs(train_ds)
+        r_matrix = build_r_matrix(train_ds, user_count, len(question2idx))
+        model.hyper_build(response_logs, q_matrix, r_matrix)
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
     if wandb:
         from wandb_utils import collect_hyperparams
