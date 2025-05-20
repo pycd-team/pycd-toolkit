@@ -18,7 +18,32 @@ def create_model(args, concept_count, exercise_count, user_count):
     """
     model_name = args.model_name
 
-    if model_name == 'irt':
+    if model_name == 'dina':
+        from pycd.models.dina import DINA
+        
+        model = DINA(
+            user_num=user_count,
+            item_num=exercise_count,
+            hidden_dim=args.hidden_dim,
+            concept_dim=concept_count,
+            ste=bool(args.ste)
+        )
+
+        model_params = {
+            'hidden_dim': args.hidden_dim,
+            'concept_dim': concept_count,
+            'ste': bool(args.ste),
+            'max_slip': args.max_slip if hasattr(args, 'max_slip') else 0.4,
+            'max_guess': args.max_guess if hasattr(args, 'max_guess') else 0.4,
+            'lr': args.lr,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+        
+        optimizer = torch.optim.Adam(model.dina_net.parameters(), lr=args.lr)
+
+    elif model_name == 'irt':
         from pycd.models.irt import IRT
         
         model = IRT(
