@@ -108,6 +108,36 @@ def create_model(args, concept_count, exercise_count, user_count):
 
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
+    elif model_name == 'icdm':
+        from pycd.models.icdm import ICDM
+
+        model = ICDM(stu_num=user_count, 
+                    prob_num=exercise_count, 
+                    know_num=concept_count,
+                    dim=args.dim, 
+                    device=args.device, 
+                    gcn_layers=args.gcnlayers,
+                    weight_reg=args.weight_reg,
+                    graph=args.graph_dict, 
+                    agg_type=args.agg_type, 
+                    cdm_type=args.cdm_type,
+                    khop=args.khop)
+
+        model_params = {
+            'dim': args.dim,
+            'lr': args.lr,
+            'gcn_layers':args.gcnlayers,
+            'weight_reg':args.weight_reg,
+            'agg_type':args.agg_type,
+            'cdm_type':args.cdm_type,
+            'khop':args.khop,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+ 
+        optimizer = None 
+
     else:
         raise ValueError(f"不支持的模型: {model_name}")
 

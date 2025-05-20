@@ -12,8 +12,8 @@ if __name__ == "__main__":
     
     # 模型超参数
     parser.add_argument('--lr', type=float, default=2e-3)
-    parser.add_argument('--batch_size', type=int, default=256)
-    parser.add_argument('--epochs', type=int, default=10)
+    parser.add_argument('--batch_size', type=int, default=512)
+    parser.add_argument('--epochs', type=int, default=3)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--fold', type=int, default=1)
     parser.add_argument('--method', default='icdm-glif', type=str, help='方法类型')
@@ -26,6 +26,8 @@ if __name__ == "__main__":
     parser.add_argument('--khop', default=3, type=int)
     parser.add_argument('--weight_reg', type=float, default=0.001, help='the inherent CDM')
     
+    # 使用wandb
+    parser.add_argument('--use_wandb', type=int, default=1, help='Use wandb for tracking')
     # 保存路径
     parser.add_argument('--save_dir', type=str, default=None, help='保存目录，如果为None则使用 examples/model_save/neuralcdm')
 

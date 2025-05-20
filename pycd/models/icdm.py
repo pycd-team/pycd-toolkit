@@ -870,7 +870,7 @@ class ICDM(CDM):
         
         
 
-    def train(self, np_train, np_val, np_test, np_test_new=None, q=None, batch_size=None, exp_dir=None, epoch=10, lr=0.0005):
+    def train(self, np_train, np_val, np_test, np_test_new=None, q=None, batch_size=None, exp_dir=None, wandb_instance=None, epoch=10, lr=0.0005):
 
         # 训练集, 验证集, 测试集
         train_data, val_data, test_data = [
@@ -878,6 +878,13 @@ class ICDM(CDM):
             for _ in [np_train, np_val, np_test]
         ]
         # print(val_data)
+
+
+        def log_metrics(metrics):
+            """记录指标到wandb（如果启用）"""
+            if wandb_instance:
+                 wandb_instance.log(metrics)
+
 
         def get_adj_matrix(tmp_adj):
             adj_mat = tmp_adj + tmp_adj.T
@@ -930,9 +937,10 @@ class ICDM(CDM):
         print(f"model save to: {ckpt_path}")
 
         best_metric = None
+        best_epoch = None
 
 
-        for epoch_i in range(epoch):
+        for epoch_i in range(1, epoch+1):
 
             losses = []
             bce_losses = []
@@ -972,24 +980,30 @@ class ICDM(CDM):
 
             loss = sum(losses) / len(losses)
 
-            back_p = {
-                'loss': None,
-                'old':
-                    {'auc': None, 'accuracy': None, 'accuracy': None, 'rmse': None, 'f1': None, 'doa': None
-                    },
-                'new':
-                    {'all_auc': None, 'all_acc': None, 'all_doa': None, 'new_auc': None, 'new_acc': None,
-                    'new_doa': None
-                    }
-            }
-            back_p['loss'] = loss
+            if wandb_instance:
+                log_metrics({
+                    'epoch': epoch_i
+                })
+
+
+            # back_p = {
+            #     'loss': None,
+            #     'old':
+            #         {'auc': None, 'accuracy': None, 'accuracy': None, 'rmse': None, 'f1': None, 'doa': None
+            #         },
+            #     'new':
+            #         {'all_auc': None, 'all_acc': None, 'all_doa': None, 'new_auc': None, 'new_acc': None,
+            #         'new_doa': None
+            #         }
+            # }
+            # back_p['loss'] = loss
 
             if self.exist_idx is None:
                 
                 auc, accuracy, rmse, f1, doa = self.eval(val_data, q=q, r=r, val_test="Eval")
 
-                back_p['old']['auc'], back_p['old']['accuracy'], back_p['old']['rmse'], back_p['old']['f1'], \
-                back_p['old']['doa'] = auc, accuracy, rmse, f1, doa
+                # back_p['old']['auc'], back_p['old']['accuracy'], back_p['old']['rmse'], back_p['old']['f1'], \
+                # back_p['old']['doa'] = auc, accuracy, rmse, f1, doa
 
                 #格式化输出
                 # print(f"Train Loss: {loss:.4f}, Val Metric(Auc): {auc}, Val Accuracy: {accuracy:.4f}, Val F1: {f1:.4f}, Val RMSE: {rmse:.4f}, Val DOA: {doa:.4f}")
@@ -999,13 +1013,14 @@ class ICDM(CDM):
                 if ckpt_path is not None:
                     if best_metric is None or auc > best_metric:
                         best_metric = auc
+                        best_epoch = epoch_i
                         torch.save(self.net.state_dict(), ckpt_path)
                         print(f"  → Saved best model to {ckpt_path}")
 
                 # 早停判断
                 if early_stop is not None:
                     if early_stop.step(auc):
-                        print(f"  → Early stopping at epoch {epoch}")
+                        print(f"  → Early stopping at epoch {epoch_i}")
                         break
 
 
@@ -1014,8 +1029,8 @@ class ICDM(CDM):
             else: # 如果使用这部分，参数要怎么设置暂时不知道，要的参数格式不清楚
                 all_auc, all_acc, all_doa, new_auc, new_acc, new_doa = self.eval(val_data, q=q, r=r, r_new=r_new, val_test="Eval")
 
-                back_p['new']['all_auc'], back_p['new']['all_acc'], back_p['new']['all_doa'] = all_auc, all_acc, all_doa
-                back_p['new']['new_auc'], back_p['new']['new_acc'], back_p['new']['new_doa'] = new_auc, new_acc, new_doa
+                # back_p['new']['all_auc'], back_p['new']['all_acc'], back_p['new']['all_doa'] = all_auc, all_acc, all_doa
+                # back_p['new']['new_auc'], back_p['new']['new_acc'], back_p['new']['new_doa'] = new_auc, new_acc, new_doa
                 # print(back_p['new'])
 
                 #格式化输出
@@ -1044,8 +1059,17 @@ class ICDM(CDM):
                 r = get_r_matrix(np_test, self.stu_num, self.prob_num) # 因为原来的r矩阵用的是验证集的，这里使用测试集，所以使用测试集构建
 
                 auc, accuracy, rmse, f1, doa = self.eval(test_data, q=q, r=r, val_test="Test")
+
+                # # wandb记录
+                # if wandb_instance:
+                #     wandb_instance.summary["test_auc"] = auc
+                #     wandb_instance.summary["test_accuracy"] = accuracy
+                #     wandb_instance.summary["test_rmse"] = rmse
+                #     wandb_instance.summary["test_f1"] = f1
+                #     wandb_instance.summary["test_doa"] = doa
+
                 
-                return auc, accuracy, rmse, f1, doa
+                return auc, accuracy, rmse, f1, doa, ckpt_path, best_metric, best_epoch
         else:
             # 训练结束后，加载最优参数
             if ckpt_path is not None:
