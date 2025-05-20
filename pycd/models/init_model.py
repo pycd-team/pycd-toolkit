@@ -204,6 +204,23 @@ def create_model(args, concept_count, exercise_count, user_count):
 
         optimizer = None
 
+    elif model_name == 'disengcd':
+        from pycd.models.disengcd import DisenGCD
+        model = DisenGCD(args=args)
+        model_params = {
+            'lr': args.lr,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+        optimizer=[torch.optim.Adam(
+        model.parameters(),
+        lr=args.lr,
+        weight_decay = args.weight_decay
+
+    ),
+    torch.optim.Adam(model.FusionLayer1.alphas(), lr=args.alr)]
+
     else:
         raise ValueError(f"不支持的模型: {model_name}")
 

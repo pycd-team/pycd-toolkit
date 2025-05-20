@@ -133,9 +133,19 @@ class WandbTrainer:
     包装 Trainer 类，只添加 wandb 日志记录功能，
     所有训练逻辑依赖原始 Trainer 实现
     """
-    def __init__(self, wandb_instance=None, **kwargs):
+    def __init__(self, model, optimizer, scheduler=None, device='cpu', 
+             early_stop=None, ckpt_path=None, wandb_instance=None,
+             trainer_class=None):
         # 创建一个真正的 Trainer 实例作为内部属性
-        self.trainer = Trainer(**kwargs)
+        trainer_cls = trainer_class or Trainer
+        self.trainer = trainer_cls(
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            device=device,
+            early_stop=early_stop,
+            ckpt_path=ckpt_path
+        )
         self.wandb = wandb_instance
 
     def __getattr__(self, name):
