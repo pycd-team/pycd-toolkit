@@ -178,6 +178,31 @@ def create_model(args, concept_count, exercise_count, user_count):
         }
  
         optimizer = None 
+    
+    elif model_name == 'hypercdm':
+        from pycd.models.hypercdm import HyperCDM
+
+        model = HyperCDM(
+            student_num=user_count,
+            exercise_num=exercise_count,
+            knowledge_num=concept_count,
+            feature_dim=args.feature_dim,
+            emb_dim=args.emb_dim,
+            layers=args.layers,  # 默认 3~5
+            device="cpu"
+        )
+
+        model_params = {
+            'feature_dim': args.feature_dim,
+            'emb_dim': args.emb_dim,
+            'layers': args.layers,
+            'lr': args.lr,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+
+        optimizer = None
 
     else:
         raise ValueError(f"不支持的模型: {model_name}")

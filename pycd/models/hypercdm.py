@@ -340,6 +340,11 @@ class HSCD_Net(nn.Module):
         self.layers = layers
         self.leaky = leaky
 
+        assert student_adj is not None and exercise_adj is not None and knowledge_adj is not None
+        self.register_buffer('student_adj',   student_adj)
+        self.register_buffer('exercise_adj',  exercise_adj)
+        self.register_buffer('knowledge_adj', knowledge_adj)
+
         self.student_emb = nn.Embedding(student_num, emb_dim)
         self.exercise_emb = nn.Embedding(exercise_num, emb_dim)
         self.knowledge_emb = nn.Embedding(knowledge_num, emb_dim)
@@ -375,16 +380,21 @@ class HSCD_Net(nn.Module):
         self.to(self.device)
 
     def convolution(self, embedding, adj):
-        all_emb = embedding.weight.to(self.device)
+        adj = adj.to(embedding.weight.device)
+        all_emb = embedding.weight 
         final = [all_emb]
         for i in range(self.layers):
-            # implement momentum hypergraph convolution
             all_emb = torch.sparse.mm(adj, all_emb) + 0.8 * all_emb
             final.append(all_emb)
         final_emb = torch.mean(torch.stack(final, dim=1), dim=1)
         return final_emb
 
     def forward(self, student_id, exercise_id, knowledge):
+
+        student_id  = student_id.to(self.student_emb.weight.device)
+        exercise_id = exercise_id.to(self.exercise_emb.weight.device)
+        knowledge = knowledge.to(self.knowledge_emb.weight.device)
+
         convolved_student_emb = self.convolution(self.student_emb, self.student_adj)
         convolved_exercise_emb = self.convolution(self.exercise_emb, self.exercise_adj)
         convolved_knowledge_emb = self.convolution(self.knowledge_emb, self.knowledge_adj)
@@ -567,9 +577,10 @@ class HyperCDM(nn.Module):
         
         auc = roc_auc_score(y_true, y_pred)
         acc = accuracy_score(y_true, np.array(y_pred) >= 0.5)
+        rmse = np.sqrt(np.mean((np.array(y_true) - np.array(y_pred)) ** 2))
         f1 = f1_score(y_true, np.array(y_pred) >= 0.5)
         
-        return {"auc": auc, "acc": acc, "f1": f1}
+        return {"auc": auc, "acc": acc, "rmse": rmse, "f1": f1}
 
 
 def extract_response_logs(dataset):
