@@ -102,7 +102,7 @@ def main(params):
     if wandb:
         print(f"Wandb tracking: enabled, project={wandb.run.project}, run={wandb.run.name}")
 
-    if params['model_name'] in ['neuralcdm', 'kancd', 'mirt']:
+    if params['model_name'] in ['neuralcdm', 'kancd',' irt', 'mirt']:
         train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
         valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
         test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
