@@ -43,6 +43,27 @@ def create_model(args, concept_count, exercise_count, user_count):
         }
 
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+        
+    elif model_name == 'irt':
+        from pycd.models.irt import IRT
+        
+        model = IRT(
+            n_students=user_count,
+            n_exercises=exercise_count,
+            value_range=args.value_range,
+            a_range=args.a_range
+        )
+        
+        model_params = {
+            'value_range': args.value_range,
+            'a_range': args.a_range,
+            'lr': args.lr,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+        
+        optimizer = torch.optim.Adam(model.irt_net.parameters(), lr=args.lr)
 
     elif model_name == 'mirt':
         from pycd.models.mirt import MIRT
