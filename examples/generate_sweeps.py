@@ -1,16 +1,17 @@
-# generate_sweeps.py
+#!/usr/bin/env python
 import os
 import json
 import argparse
+import re
+import yaml
 
 def str2bool(s):
     return s.lower() == "true"
 
-# 生成启动sweep的脚本
 def main(params):
     src_dir = params["src_dir"]
     project_name = params["project_name"]
-    dataset_names = params["dataset_names"]
+    dataset = params["dataset"]
     model_names = params["model_names"]
     folds = params["folds"]
     all_dir = params["all_dir"]
@@ -37,7 +38,7 @@ def main(params):
         pre = f"WANDB_API_KEY={WANDB_API_KEY} wandb sweep "
         
         # 遍历所有数据集
-        for dataset_name in dataset_names.split(","):
+        for dataset_name in dataset.split(","):
             # 遍历所有模型
             for model in model_names.split(","):
                 # 构建源yaml文件路径
@@ -48,9 +49,16 @@ def main(params):
                     print(f"Warning: Source file {fpath} does not exist. Skipping.")
                     continue
                 
-                # 读取原始yaml内容
+                # 读取源YAML文件内容
                 with open(fpath, "r") as fin:
                     yaml_content = fin.read()
+                
+                # 解析YAML为Python对象
+                try:
+                    yaml_dict = yaml.safe_load(yaml_content)
+                except Exception as e:
+                    print(f"Error parsing YAML in {fpath}: {e}")
+                    continue
                 
                 # 遍历所有fold
                 for fold in folds.split(","):
@@ -58,21 +66,34 @@ def main(params):
                     fname = f"{dataset_name}_{model}_{fold}.yaml"
                     ftarget = os.path.join(all_dir, fname)
                     
-                    # 替换必要的参数
-                    # 注意：这些替换需要根据你的yaml文件结构进行调整
-                    mod_content = yaml_content
-                    mod_content = mod_content.replace("assist2009", dataset_name)
-                    mod_content = mod_content.replace("[0, 1, 2, 3, 4]", f"[{fold}]")
+                    # 修改YAML对象
+                    modified_yaml = yaml_dict.copy()
                     
-                    # 添加sweep名称到yaml内容前
+                    # 更新数据集名称
+                    if 'parameters' in modified_yaml and 'dataset_name' in modified_yaml['parameters']:
+                        modified_yaml['parameters']['dataset_name']['values'] = [dataset_name]
+                    
+                    # 更新fold值
+                    if 'parameters' in modified_yaml and 'fold' in modified_yaml['parameters']:
+                        modified_yaml['parameters']['fold']['values'] = [int(fold)]
+                    
+                    # 添加sweep名称
+                    modified_yaml_with_name = {
+                        'name': f"{dataset_name}_{model}_{fold}"
+                    }
+                    modified_yaml_with_name.update(modified_yaml)
+                    
+                    # 写入目标文件
                     with open(ftarget, "w") as fout:
-                        fout.write(f"name: {dataset_name}_{model}_{fold}\n")
-                        fout.write(mod_content)
+                        yaml.dump(modified_yaml_with_name, fout, default_flow_style=False)
                     
                     print(f"Created sweep config: {ftarget}")
                     
                     # 添加sweep命令到启动脚本
-                    fallsh.write(f"{pre} {ftarget} -p {project_name}\n")
+                    fallsh.write(f"{pre} {ftarget}")
+                    if project_name:
+                        fallsh.write(f" --project {project_name}")
+                    fallsh.write("\n")
         
         # 添加执行权限
         os.chmod(launch_file, 0o755)
@@ -82,7 +103,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--src_dir", type=str, default="./seedwandb/")
     parser.add_argument("--project_name", type=str, default="pycd-experiments")
-    parser.add_argument("--dataset_names", type=str, default="assist2009")
+    parser.add_argument("--dataset", type=str, default="assist2009")
     parser.add_argument("--model_names", type=str, default="neuralcdm")
     parser.add_argument("--folds", type=str, default="0,1,2,3,4")
     parser.add_argument("--all_dir", type=str, default="all_sweeps")

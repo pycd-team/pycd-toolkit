@@ -108,7 +108,7 @@ def main(params):
     if wandb:
         print(f"Wandb tracking: enabled, project={wandb.run.project}, run={wandb.run.name}")
 
-    if params['model_name'] in ['irt', 'mirt', 'neuralcdm', 'kancd', 'kscd']:
+    if params['model_name'] in ['dina', 'irt', 'mirt', 'neuralcdm', 'kancd', 'kscd']:
         train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
         valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
         test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
@@ -314,7 +314,7 @@ def main(params):
     else:
         scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
             optimizer, mode='max', patience=3, factor=0.5)
-            
+
     early_stop = EarlyStopping(patience=5, mode='max')
 
     model_name = params['model_name']

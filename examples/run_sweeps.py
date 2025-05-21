@@ -8,7 +8,7 @@ def main(args):
     output_script = args.output_script
     start_sweep = args.start_sweep
     end_sweep = args.end_sweep
-    dataset_name = args.dataset_name
+    dataset = args.dataset
     model_name = args.model_name
     gpu_ids = args.gpu_ids.split(",")
     project_name = args.project_name if args.project_name else "pycd-experiments"
@@ -78,7 +78,7 @@ if __name__ == "__main__":
     parser.add_argument("output_script", help="Output script filename")
     parser.add_argument("start_sweep", type=int, help="Start sweep index")
     parser.add_argument("end_sweep", type=int, help="End sweep index")
-    parser.add_argument("dataset_name", help="Dataset name to filter")
+    parser.add_argument("dataset", help="Dataset name to filter")
     parser.add_argument("model_name", help="Model name to filter")
     parser.add_argument("gpu_ids", help="Comma-separated GPU IDs")
     parser.add_argument("--project_name", help="Wandb project name")
