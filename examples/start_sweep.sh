@@ -2,9 +2,9 @@
 # start_sweep.sh
 
 # 设置参数
-PROJECT_NAME="pycd-neuralcdm-test"
-MODEL_NAME="neuralcdm"
-DATASET_NAME="assist2009" 
+PROJECT_NAME="PYCD-KSCD-math1"
+MODEL_NAME="kscd"
+DATASET="math1" 
 FOLDS="0,1,2,3,4"
 GPU_IDS="0,1,2,3"
 AGENT_SCRIPT="run_agents.sh"
@@ -26,7 +26,7 @@ echo "Using WANDB_API_KEY: $WANDB_API_KEY"
 
 # 第一步：生成sweep配置
 echo "Step 1: Generating sweep configurations..."
-python generate_sweeps.py --model_names $MODEL_NAME --dataset_names $DATASET_NAME --folds $FOLDS --project_name "$PROJECT_NAME"
+python generate_sweeps.py --model_names $MODEL_NAME --dataset $DATASET --folds $FOLDS --project_name "$PROJECT_NAME"
 
 # 第二步：逐个创建sweep并直接捕获ID
 echo "Step 2: Creating sweeps and capturing IDs..."
@@ -116,8 +116,8 @@ echo "echo 'Check $LOG_FILE for output from all agents.'" >> $AGENT_SCRIPT
 chmod +x $AGENT_SCRIPT
 
 echo ""
-echo "Agent run script has been generated in '$AGENT_SCRIPT'."
-echo "To launch all agents in background with output redirection to $LOG_FILE, run:"
+# echo "Agent run script has been generated in '$AGENT_SCRIPT'."
+# echo "To launch all agents in background with output redirection to $LOG_FILE, run:"
 echo "  bash $AGENT_SCRIPT"
 echo ""
 echo "The script contains the following commands:"

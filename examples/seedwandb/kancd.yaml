@@ -7,6 +7,8 @@ metric:
 parameters:
   model_name:
     values: ["kancd"]
+  dataset:
+    values: ["xes"]
   hidden_dims1:
     values: [128, 256, 512]
   hidden_dims2:

@@ -9,6 +9,8 @@ if __name__ == '__main__':
     
     # Model hyperparameters
     parser.add_argument('--emb_dim', type=int, default=20)
+    parser.add_argument('--hidden_dims1', type=int, default=512)
+    parser.add_argument('--hidden_dims2', type=int, default=256)
     parser.add_argument('--lr', type=float, default=2e-3)
     parser.add_argument('--batch_size', type=int, default=256)
     parser.add_argument('--epochs', type=int, default=30)

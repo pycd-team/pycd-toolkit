@@ -7,6 +7,8 @@ metric:
 parameters:
   model_name:
     values: ["dina"]
+  dataset:
+    values: ["xes"]
   hidden_dim:
     values: [20, 30, 40, 50]
   ste:
