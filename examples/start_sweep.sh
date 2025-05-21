@@ -2,9 +2,9 @@
 # start_sweep.sh
 
 # 设置参数
-PROJECT_NAME="PYCD-KSCD-math1"
+PROJECT_NAME="PYCD-KSCD-math2"
 MODEL_NAME="kscd"
-DATASET="math1" 
+DATASET="math2" 
 FOLDS="0,1,2,3,4"
 GPU_IDS="0,1,2,3"
 AGENT_SCRIPT="run_agents.sh"
