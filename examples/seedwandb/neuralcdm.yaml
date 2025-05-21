@@ -24,4 +24,4 @@ parameters:
   fold:
     values: [0, 1, 2, 3, 4]
   seed:
-    values: [42, 37]
+    values: [42, 3407]

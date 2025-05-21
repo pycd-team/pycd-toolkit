@@ -2,7 +2,6 @@
 import os
 import json
 import argparse
-import re
 import yaml
 
 def str2bool(s):
@@ -69,9 +68,22 @@ def main(params):
                     # 修改YAML对象
                     modified_yaml = yaml_dict.copy()
                     
-                    # 更新数据集名称
-                    if 'parameters' in modified_yaml and 'dataset_name' in modified_yaml['parameters']:
-                        modified_yaml['parameters']['dataset_name']['values'] = [dataset_name]
+                    # 检查参数中是否有dataset_name或dataset并更新
+                    if 'parameters' in modified_yaml:
+                        if 'dataset_name' in modified_yaml['parameters']:
+                            # 如果有dataset_name，更新它
+                            modified_yaml['parameters']['dataset_name']['values'] = [dataset_name]
+                            print(f"Updated dataset_name to {dataset_name}")
+                        elif 'dataset' in modified_yaml['parameters']:
+                            # 如果有dataset，更新它
+                            modified_yaml['parameters']['dataset']['values'] = [dataset_name]
+                            print(f"Updated dataset to {dataset_name}")
+                        else:
+                            # 如果两者都没有，输出警告
+                            print(f"Warning: Neither dataset_name nor dataset found in {fpath}")
+                            # 添加dataset_name参数
+                            modified_yaml['parameters']['dataset_name'] = {'values': [dataset_name]}
+                            print(f"Added dataset_name parameter with value {dataset_name}")
                     
                     # 更新fold值
                     if 'parameters' in modified_yaml and 'fold' in modified_yaml['parameters']:
