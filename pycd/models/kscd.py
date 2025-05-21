@@ -94,9 +94,19 @@ class KSCD(BaseCDModel):
         s_k_concat = torch.sigmoid(self.f_sk(torch.cat([stu_emb_expanded, knowledge_emb_expanded], dim=-1)))
         e_k_concat = torch.sigmoid(self.f_ek(torch.cat([diff_emb_expanded, knowledge_emb_expanded], dim=-1)))
         
-        # Final prediction
-        pred = torch.sigmoid(disc * self.f_se(torch.mean((s_k_concat - e_k_concat) * q_relevant, dim=1))).view(-1)
-        
+        ability_advantage = s_k_concat - e_k_concat
+        concept_utility = self.f_se(ability_advantage).squeeze(-1)
+
+        # Knowledge relevance weight (part of formula 10)
+        weighted_utility = q_vector * concept_utility
+
+        # Sum over all concepts (part of formula 10)
+        utility_sum = torch.sum(weighted_utility, dim=1)
+
+        # Normalize and final activation (remaining part of formula 10)
+        normalized_sum = utility_sum / (disc.view(-1) + 1e-8)
+        pred = torch.sigmoid(normalized_sum)
+                
         return pred
     
     def get_knowledge_mastery(self, stu_id=None):
