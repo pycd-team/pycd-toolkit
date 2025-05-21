@@ -33,47 +33,71 @@ def init_wandb_run(params):
         # 初始化wandb
         wandb_run = wandb.init(**init_args)
         
-        print(f"Wandb: 项目 '{project_name}', 运行 '{wandb_run.name}'")
+        print(f"Wandb: PROJECT '{project_name}', RUN '{wandb_run.name}'")
         return wandb
         
     except ImportError:
         print("Warning: wandb not installed. Running without wandb tracking.")
         return None
 
-# def generate_run_name(params, exclude_keys=None):
-#     """生成运行名称，可选添加UUID"""
-#     if exclude_keys is None:
-#         exclude_keys = ['other_config', 'save_dir', 'data_dir', 'device', 'use_wandb', 
-#                         'project_name', 'run_name', 'add_uuid']
-    
-#     # 过滤掉不需要的参数
-#     params_str = "_".join([f"{k}_{v}" for k, v in params.items() 
-#                          if k not in exclude_keys])
-    
-#     # 如果启用wandb并需要UUID，则添加
-#     if params.get('use_wandb', 0) == 1 and params.get('add_uuid', 0) == 1:
-#         params_str = params_str + f"_{str(uuid.uuid4())[:8]}"  # 使用较短的UUID
-    
-#     return params_str
+
 
 def log_metrics(wandb_instance, metrics):
     """记录指标到wandb（如果启用）"""
     if wandb_instance:
         wandb_instance.log(metrics)
 
-def log_model(wandb_instance, model_path, aliases=None):
+def log_model(wandb_instance, model_path, model=None, aliases=None):
     """将模型保存到wandb（如果启用）"""
     if wandb_instance:
         try:
-            artifact = wandb_instance.Artifact(
-                name=f"model-{wandb_instance.run.id}", 
-                type="model",
-                description="训练好的模型检查点")
-            artifact.add_file(model_path)
-            wandb_instance.log_artifact(artifact, aliases=aliases)
+            import os
+            if not os.path.exists(model_path):
+                print(f"warning: model file not found: {model_path}")
+                # 尝试查找同一目录下的其他模型文件
+                model_dir = os.path.dirname(model_path)
+                model_files = [f for f in os.listdir(model_dir) if f.endswith('.pth')]
+                
+                if model_files:
+                    alt_path = os.path.join(model_dir, model_files[0])
+                    print(f"find alternative model file: {alt_path}")
+                    model_path = alt_path
+                elif model is not None:
+                    # 如果提供了模型对象，尝试重新保存
+                    print(f"try to save model to: {model_path}")
+                    try:
+                        torch.save(model.state_dict(), model_path)
+                        if os.path.exists(model_path):
+                            print(f"model saved successfully: {model_path}")
+                        else:
+                            print(f"error: cannot save model: {model_path}")
+                            return
+                    except Exception as save_e:
+                        print(f"error: cannot save model: {save_e}")
+                        return
+                else:
+                    print(f"cannot save model: file not found and no model object provided")
+                    return
+            
+            # 验证文件是否存在且有效
+            if os.path.exists(model_path) and os.path.isfile(model_path):
+                file_size = os.path.getsize(model_path)
+                if file_size == 0:
+                    print(f"warning: model file size is 0: {model_path}")
+                    return
+                    
+                print(f"Save model to wandb: {model_path} (size: {file_size} bytes)")
+                artifact = wandb_instance.Artifact(
+                    name=f"model-{wandb_instance.run.id}", 
+                    type="model",
+                    description="trained model checkpoint")
+                artifact.add_file(model_path)
+                wandb_instance.log_artifact(artifact, aliases=aliases)
+            else:
+                print(f"warning: model file not found or not a valid file: {model_path}")
         except Exception as e:
-            print(f"Warning: 保存模型到wandb失败: {e}")
-
+            print(f"warning: cannot save model to wandb: {e}")
+            
 def finish_run(wandb_instance):
     """完成wandb运行（如果启用）"""
     if wandb_instance:

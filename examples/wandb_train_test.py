@@ -162,7 +162,7 @@ def main(params):
                 from wandb_utils import collect_hyperparams
                 hyperparams = collect_hyperparams(params, model_params)
                 wandb.config.update(hyperparams)
-                print(f"记录超参数到wandb: {', '.join(hyperparams.keys())}")
+                print(f"record hyperparams to wandb: {', '.join(hyperparams.keys())}")
 
             os.makedirs(params['save_dir'], exist_ok=True)
             exp_dir = get_experiment_dir(params['save_dir'], params['model_name'], params['dataset'], params=model_params, seed=None)
@@ -306,7 +306,7 @@ def main(params):
         from wandb_utils import collect_hyperparams
         hyperparams = collect_hyperparams(params, model_params)
         wandb.config.update(hyperparams)
-        print(f"记录超参数到wandb: {', '.join(hyperparams.keys())}")
+        print(f"record hyperparams to wandb: {', '.join(hyperparams.keys())}")
 
     if params['model_name'] == 'disengcd':
         # DisenGCD模型不使用scheduler
@@ -383,6 +383,18 @@ def main(params):
     }
 
     if wandb:
+        # 训练结束后，确保模型文件仍然存在
+        if os.path.exists(ckpt_path):
+            file_size = os.path.getsize(ckpt_path)
+        else:
+            # 重新保存模型
+            torch.save(model.state_dict(), ckpt_path)
+            if os.path.exists(ckpt_path):
+                print(f"model file size: {os.path.getsize(ckpt_path)} bytes, save success")
+            else:
+                print(f"error: cannot save model file")
+                
+        # 然后上传
         log_metrics(wandb, {
             'test_auc': test_auc,
             'test_acc': test_acc,
@@ -397,7 +409,7 @@ def main(params):
     with open(results_path, 'w') as f:
         json.dump(final_results, f, indent=4)
 
-    print(f"实验结果已保存到: {results_path}")
+    print(f"Results saved to: {results_path}")
 
     if wandb:
         finish_run(wandb)
