@@ -68,6 +68,9 @@ class Trainer:
             loss = self.model.loss(preds, batch[-1])
             loss.backward()
             self.optimizer.step()
+            if hasattr(self.model, 'apply_clipper'): #rcd
+                self.model.apply_clipper()
+                
             losses.append(loss.item())
         if self.scheduler:
             try:
