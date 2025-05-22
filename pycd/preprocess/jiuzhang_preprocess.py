@@ -96,7 +96,7 @@ def process_data(
     # 2. 模式1：保留每个用户对每题的第一次答题
     # -------------------
     if mode == 1:
-        df2 = df.sort_values(by=["user_id", "index"])
+        df2 = df.sort_values(by=["user_id", "tmp_index"])
         processed_df = df2.drop_duplicates(
             subset=["user_id", "jy_question_id"],
             keep="first",
