@@ -155,9 +155,10 @@ def create_model(args, concept_count, exercise_count, user_count):
 
     elif model_name == 'rcd':  # Mingliang Hou, 2025-05-25, add the rcd model import.
         from pycd.models.rcd import RCD
-        from data.graph_utils import construct_local_map
+        from data.graph_utils import construct_local_map,ensure_rcd_graph_files
+        ensure_rcd_graph_files(args.dataset, args.base_dir)
         args.gpu = 0 
-        local_map = construct_local_map(args.dataset)
+        local_map = construct_local_map(args.dataset, args.base_dir)
 
         model = RCD(args, local_map)
 

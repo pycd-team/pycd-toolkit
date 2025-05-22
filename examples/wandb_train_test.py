@@ -114,14 +114,14 @@ def main(params):
         test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
     else:
         if params['model_name'] == 'rcd':
-            batch_convert_to_rcd_json(base_dir)
-            train_json = os.path.join(base_dir, 'train_valid.json')
-            test_json = os.path.join(base_dir, 'test.json')
+            batch_convert_to_rcd_json(data_dir)
+            train_json = os.path.join(data_dir, 'train_valid.json')
+            test_json = os.path.join(data_dir, 'test.json')
             train_ds = RCDDataset(train_json)
             valid_ds = RCDDataset(train_json) 
             test_ds = RCDDataset(test_json)
 
-        if params['model_name'] == 'icdm':
+        elif params['model_name'] == 'icdm':
             import numpy as np
             from pycd.models.icdm import build_graph4CE, build_graph4SE, build_graph4SC
             params['stu_num'] = user_count

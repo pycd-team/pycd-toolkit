@@ -189,6 +189,7 @@ class RCD(nn.Module):
         """
         preds: Tensor of shape [B, 1] — 表示正类概率
         labels: Tensor of shape [B] or [B, 1] — 标签（0或1）
+        origin implement: NLLLoss + log_softmax
         """
         if preds.dim() > 1 and preds.size(1) == 1:
             preds = preds.squeeze(1)
