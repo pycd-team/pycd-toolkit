@@ -10,6 +10,53 @@ import scipy as sp
 import pickle
 from data.dataset import load_q_matrix,load_question_mapping
 
+def ensure_rcd_graph_files(dataset_name: str, data_dir: str = "data"):
+    """确保RCD模型所需的特定图文件存在"""
+    print("Checking RCD required graph files...")
+    
+    graph_dir = os.path.join(data_dir, dataset_name, "graph")
+    os.makedirs(graph_dir, exist_ok=True)
+    
+    # RCD需要的特定文件
+    required_files = {
+        "KC-KC_Directed.txt": "Knowledge-Knowledge Directed Graph",
+        "KC-KC_Undirected.txt": "Knowledge-Knowledge Undirected Graph", 
+        "Graph_K_from_Q.txt": "Exercise-Knowledge Directed Graph",
+        "Graph_Q_from_K.txt": "Knowledge-Exercise Directed Graph",
+        "Graph_Stu_from_Q.txt": "Exercise-Student Directed Graph",
+        "Graph_Q_from_Stu.txt": "Student-Exercise Directed Graph"
+    }
+    
+    missing_files = []
+    for file_name, desc in required_files.items():
+        file_path = os.path.join(graph_dir, file_name)
+        if not os.path.exists(file_path):
+            missing_files.append((file_name, desc))
+    
+    if not missing_files:
+        print("All RCD graph files already exist")
+        return
+        
+    print(f"Missing {len(missing_files)} graph files:")
+    for file_name, desc in missing_files:
+        print(f"  - {file_name} ({desc})")
+    
+    # 按依赖顺序构建
+    if any("KC-KC" in f[0] for f in missing_files):
+        print("→ Constructing knowledge dependency graph...")
+        construct_kc_kc_graph(dataset_name, data_dir)
+        process_edge(dataset_name, data_dir)
+        
+    if any("K_from_Q" in f[0] or "Q_from_K" in f[0] for f in missing_files):
+        print("→ Constructing knowledge-exercise graph...")
+        construct_kc_ques_graph(dataset_name, data_dir)
+        
+    if any("Stu_from_Q" in f[0] or "Q_from_Stu" in f[0] for f in missing_files):
+        print("→ Constructing student-exercise graph...")
+        construct_stu_ques_graph(dataset_name, data_dir)
+        
+    print("All RCD graph files constructed successfully")
+
 def construct_kc_kc_graph(dataset_name: str, data_dir: str = "data"):
     """
     构建知识点之间的依赖图（KC-KC graph），输出为 Graph_KC-KC.txt。
@@ -256,6 +303,7 @@ def construct_graph(dataset_name: str, graph_type: str, num_nodes: int, data_dir
     assert graph_type in file_map, f"Unsupported graph type: {graph_type}"
 
     graph_path = os.path.join(data_dir, dataset_name, "graph", file_map[graph_type])
+
     if not os.path.exists(graph_path):
         raise FileNotFoundError(f"Graph file not found: {graph_path}")
 
@@ -295,7 +343,7 @@ def get_node_count_for_graph(graph_type: str, dataset_name: str, data_dir: str =
 
     knowledge_n = len(id_map.get("concepts", {}))
     exer_n = len(id_map.get("questions", {}))
-    student_n = len(id_map.get("user_id", {}))
+    student_n = len(id_map.get("uid", {}))
 
     if graph_type in ['direct', 'undirect']:
         return knowledge_n
