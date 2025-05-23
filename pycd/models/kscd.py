@@ -104,7 +104,9 @@ class KSCD(BaseCDModel):
         utility_sum = torch.sum(weighted_utility, dim=1)
 
         # Normalize and final activation (remaining part of formula 10)
-        normalized_sum = utility_sum / (disc.view(-1) + 1e-8)
+        # normalized_sum = utility_sum / (disc.view(-1) + 1e-8)
+        concept_count = torch.sum(q_vector, dim=1)
+        normalized_sum = utility_sum / (concept_count + 1e-8)
         pred = torch.sigmoid(normalized_sum)
                 
         return pred
