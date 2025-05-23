@@ -214,8 +214,8 @@ def create_model(args, concept_count, exercise_count, user_count):
             knowledge_num=concept_count,
             feature_dim=args.feature_dim,
             emb_dim=args.emb_dim,
-            layers=args.layers,  # 默认 3~5
-            device="cpu"
+            layers=args.layers,
+            device=args.device
         )
 
         model_params = {
