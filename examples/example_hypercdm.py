@@ -12,8 +12,6 @@ if __name__ == "__main__":
                         help='映射到超图传播的特征维度')
     parser.add_argument('--emb_dim', type=int, default=16,
                         help='初始学生/题目/知识点嵌入维度')
-    parser.add_argument('--n_clusters', type=int, default=30,
-                        help='聚类的类别数')
     parser.add_argument('--layers', type=int, default=5,
                         help='超图卷积网络层数')
 
