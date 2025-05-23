@@ -1,6 +1,6 @@
 # kscd.yaml
 program: example_kscd.py
-method: grid
+method: bayes
 metric:
   goal: maximize
   name: valid_metric
