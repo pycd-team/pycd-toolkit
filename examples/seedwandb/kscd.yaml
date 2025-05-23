@@ -12,7 +12,7 @@ parameters:
   emb_dim:
     values: [10, 15, 20, 30, 40]
   lr:
-    values: [5e-4, 1e-3, 2e-3, 5e-3]
+    values: [5e-3]
   batch_size:
     values: [32, 64, 128, 256]
   fold:
