@@ -300,7 +300,7 @@ def main(params):
         response_logs = extract_response_logs(train_ds)
         r_matrix = build_r_matrix(train_ds, user_count, len(question2idx))
         model.hyper_build(response_logs, q_matrix, r_matrix)
-        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=0.0005)
 
     if wandb:
         from wandb_utils import collect_hyperparams

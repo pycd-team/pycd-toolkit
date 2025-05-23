@@ -49,7 +49,7 @@ class AutoEncoder(nn.Module):
             if idx == 0:  #第一层，输入层
                 layers.update(
                     {
-                        'linear0': nn.Linear(self.input_dim, hidden_dim),
+                        'linear0': nn.Linear(self.input_dim, hidden_dim, dtype=torch.float64),
                         'activation0': nn.ReLU()
                     }
                 )
@@ -57,10 +57,10 @@ class AutoEncoder(nn.Module):
                 layers.update(
                     {
                         'linear{}'.format(idx): nn.Linear(
-                            self.hidden_dims[idx-1], hidden_dim),  #前一层-->当前层
+                            self.hidden_dims[idx-1], hidden_dim, dtype=torch.float64),  #前一层-->当前层
                         'activation{}'.format(idx): nn.ReLU(),
                         'bn{}'.format(idx): nn.BatchNorm1d(
-                            self.hidden_dims[idx])
+                            self.hidden_dims[idx], dtype=torch.float64)
                     }
                 )
         self.encoder = nn.Sequential(layers)
@@ -73,17 +73,17 @@ class AutoEncoder(nn.Module):
                 layers.update(
                     {
                         'linear{}'.format(idx): nn.Linear(
-                            hidden_dim, self.output_dim),
+                            hidden_dim, self.output_dim, dtype=torch.float64),
                     }
                 )
             else:
                 layers.update(
                     {
                         'linear{}'.format(idx): nn.Linear(
-                            hidden_dim, tmp_hidden_dims[idx+1]),
+                            hidden_dim, tmp_hidden_dims[idx+1], dtype=torch.float64),
                         'activation{}'.format(idx): nn.ReLU(),
                         'bn{}'.format(idx): nn.BatchNorm1d(
-                            tmp_hidden_dims[idx+1])
+                            tmp_hidden_dims[idx+1], dtype=torch.float64)
                     }
                 )
         self.decoder = nn.Sequential(layers)
@@ -205,8 +205,8 @@ class DeepClusteringNet(nn.Module):
         rec_loss = self.lamda * self.criterion(X, rec_X)
 
         # Regularization term on clustering
-        dist_loss = torch.tensor(0., device=self.device)   #初始时，聚类损失为0
-        clusters = torch.FloatTensor(self.kmeans.clusters).to(self.device)
+        dist_loss = torch.tensor(0., device=self.device, dtype=torch.float64)   #初始时，聚类损失为0
+        clusters = torch.tensor(self.kmeans.clusters, dtype=torch.float64, device=self.device)
         for i in range(batch_size):
             diff_vec = latent_X[i] - clusters[cluster_id[i]]
             sample_dist_loss = torch.matmul(diff_vec.view(1, -1),
@@ -309,8 +309,8 @@ class Hypergraph:
     def to_tensor_nadj(self):
         coo = sp.coo_matrix(self.H @ np.diag(1 / self.De) @ self.H.T @ np.diag(1 / self.Dv)) #超图邻接矩阵归一化：A = H * D_e^{-1} * H^T *D_v^{-1}
         indices = torch.from_numpy(np.asarray([coo.row, coo.col]))
-        values = torch.from_numpy(coo.data).float()  # 确保使用float32类型
-        return torch.sparse_coo_tensor(indices, values, torch.Size(coo.shape)).coalesce()
+        values = torch.from_numpy(coo.data).double()  # 确保使用float64类型
+        return torch.sparse_coo_tensor(indices, values, torch.Size(coo.shape), dtype=torch.float64).coalesce()
 
 
 #约束神经网络层的权重非负-->正权重不变，负权重置0
@@ -345,31 +345,27 @@ class HSCD_Net(nn.Module):
         self.register_buffer('exercise_adj',  exercise_adj)
         self.register_buffer('knowledge_adj', knowledge_adj)
 
-        self.student_emb = nn.Embedding(student_num, emb_dim)
-        self.exercise_emb = nn.Embedding(exercise_num, emb_dim)
-        self.knowledge_emb = nn.Embedding(knowledge_num, emb_dim)
+        self.student_emb = nn.Embedding(student_num, emb_dim, dtype=torch.float64)
+        self.exercise_emb = nn.Embedding(exercise_num, emb_dim, dtype=torch.float64)
+        self.knowledge_emb = nn.Embedding(knowledge_num, emb_dim, dtype=torch.float64)
 
-        self.student_emb2feature = nn.Linear(emb_dim, feature_dim)
-        self.exercise_emb2feature = nn.Linear(emb_dim, feature_dim)
-        self.knowledge_emb2feature = nn.Linear(emb_dim, feature_dim)
-        self.exercise_emb2discrimination = nn.Linear(emb_dim, 1)
+        self.student_emb2feature = nn.Linear(emb_dim, feature_dim, dtype=torch.float64)
+        self.exercise_emb2feature = nn.Linear(emb_dim, feature_dim, dtype=torch.float64)
+        self.knowledge_emb2feature = nn.Linear(emb_dim, feature_dim, dtype=torch.float64)
+        self.exercise_emb2discrimination = nn.Linear(emb_dim, 1, dtype=torch.float64)
 
         self.clipper = NoneNegClipper()
 
         self.state2response = nn.Sequential(
-            nn.Linear(knowledge_num, 512),
+            nn.Linear(knowledge_num, 512, dtype=torch.float64),
             nn.Tanh(),
-            nn.Linear(512, 256),
+            nn.Linear(512, 256, dtype=torch.float64),
             nn.Tanh(),
-            nn.Linear(256, 128),
+            nn.Linear(256, 128, dtype=torch.float64),
             nn.Tanh(),
-            nn.Linear(128, 1),
+            nn.Linear(128, 1, dtype=torch.float64),
             nn.Sigmoid()
         )
-
-        self.student_adj = student_adj
-        self.exercise_adj = exercise_adj
-        self.knowledge_adj = knowledge_adj
 
         # initialize
         for name, param in self.named_parameters():
@@ -386,7 +382,7 @@ class HSCD_Net(nn.Module):
         for i in range(self.layers):
             all_emb = torch.sparse.mm(adj, all_emb) + 0.8 * all_emb
             final.append(all_emb)
-        final_emb = torch.mean(torch.stack(final, dim=1), dim=1)
+        final_emb = torch.mean(torch.stack(final, dim=1), dim=1, dtype=torch.float64)
         return final_emb
 
     def forward(self, student_id, exercise_id, knowledge):
@@ -477,8 +473,8 @@ class HyperCDM(nn.Module):
         构建三类超图：学生图、题目图、知识点图，并初始化网络结构 self.net
         """
         print("Construct student hypergraph")
-        # 确保使用float32类型
-        X = torch.tensor(r_matrix, dtype=torch.float32)
+        # 确保使用float64类型
+        X = torch.tensor(r_matrix, dtype=torch.float64)
         n_clusters = int(self.student_num * 0.02)
 
         student_loader = DataLoader(dataset=X, batch_size=256, shuffle=False)
