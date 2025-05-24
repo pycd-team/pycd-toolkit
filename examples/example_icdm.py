@@ -11,9 +11,9 @@ if __name__ == "__main__":
     parser.add_argument('--dataset', type=str, default='assist2009')
     
     # 模型超参数
-    parser.add_argument('--lr', type=float, default=2e-3)
+    parser.add_argument('--lr', type=float, default=1e-3)
     parser.add_argument('--batch_size', type=int, default=512)
-    parser.add_argument('--epochs', type=int, default=3)
+    parser.add_argument('--epochs', type=int, default=30)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--fold', type=int, default=1)
     parser.add_argument('--method', default='icdm-glif', type=str, help='方法类型')
