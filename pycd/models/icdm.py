@@ -40,7 +40,7 @@ from torch.utils.data import TensorDataset, DataLoader  # transform 需要
 from joblib import Parallel, delayed  # get_doa_function 需要
 
 
-def transform(q: torch.tensor, user, item, score, batch_size, dtype=torch.float32):
+def transform(q: torch.tensor, user, item, score, batch_size, dtype=torch.float64):
     data_set = TensorDataset(
         torch.tensor(user, dtype=torch.int64),
         torch.tensor(item, dtype=torch.int64),
@@ -240,7 +240,7 @@ def dgl2tensor(g):
 
 def concept_distill(matrix, concept):
     coeff = 1.0 / torch.sum(matrix, dim=1)
-    concept = matrix.to(torch.float32) @ concept
+    concept = matrix.to(concept.dtype) @ concept
     concept_distill = concept * coeff[:, None]
     return concept_distill
 
@@ -292,7 +292,7 @@ def build_graph4SE(config: dict, mode='tl'):
     right_edge_list = []
     wrong_edge_list = []
 
-    for index in range(data.shape[0]-1):
+    for index in range(data.shape[0]):
         stu_id = int(data[index, 0])
         exer_id = int(data[index, 1])
         if int(float(data[index, 2])) == 1:
@@ -634,7 +634,7 @@ class IGNet(nn.Module):
         self.dim = dim
         self.graph = graph
         self.device = device
-        self.norm_adj = norm_adj.to(self.device)
+        self.norm_adj = norm_adj.to(self.device).to(torch.float64)
         self.cdm_type = cdm_type
         self.khop = khop
 
@@ -658,9 +658,9 @@ class IGNet(nn.Module):
         self.attn_C = Attn(self.dim, attn_drop=0.2)
 
         self.Involve_Matrix = dgl2tensor(self.graph['I'])[:self.stu_num, self.stu_num:].to(self.device)
-        self.transfer_stu_layer = nn.Linear(self.dim, self.know_num)
-        self.transfer_exer_layer = nn.Linear(self.dim, self.know_num)
-        self.transfer_concept_layer = nn.Linear(self.dim, self.know_num)
+        self.transfer_stu_layer = nn.Linear(self.dim, self.know_num).to(torch.float64)
+        self.transfer_exer_layer = nn.Linear(self.dim, self.know_num).to(torch.float64)
+        self.transfer_concept_layer = nn.Linear(self.dim, self.know_num).to(torch.float64)
 
         self.change_latent_stu_mirt = nn.Linear(self.know_num, 16)
         self.change_latent_exer_mirt = nn.Linear(self.know_num, 16)
@@ -671,11 +671,13 @@ class IGNet(nn.Module):
         self.disc_emb = nn.Embedding(self.prob_num, 1)
         layers = []
         for i in range(inter_layers):
-            layers.append(nn.Linear(self.know_num if i == 0 else hidden_dim // pow(2, i - 1), hidden_dim // pow(2, i)))
+            layer = nn.Linear(self.know_num if i == 0 else hidden_dim // pow(2, i - 1), hidden_dim // pow(2, i))
+            layers.append(layer.to(torch.float64))
             layers.append(nn.Dropout(p=0.3))
             layers.append(nn.Tanh())
 
-        layers.append(nn.Linear(hidden_dim // pow(2, inter_layers - 1), 1))
+        final_layer = nn.Linear(hidden_dim // pow(2, inter_layers - 1), 1)
+        layers.append(final_layer.to(torch.float64))  # 转换为 float64
         layers.append(nn.Sigmoid())
         self.layers = nn.Sequential(*layers)
         BatchNorm_names = ['layers.{}.weight'.format(4 * i + 1) for i in range(3)]
@@ -685,12 +687,12 @@ class IGNet(nn.Module):
                     nn.init.xavier_normal_(param)
 
     def compute(self, emb):
-        all_emb = emb
+        all_emb = emb.to(torch.float64)
         embs = [emb]
         for layer in range(self.gcn_layers):
             # print(self.norm_adj.dtype,all_emb.dtype) 64 32
 
-            all_emb = torch.sparse.mm(self.norm_adj, all_emb.to(torch.float32))
+            all_emb = torch.sparse.mm(self.norm_adj, all_emb)
             embs.append(all_emb)
         out_embs = torch.mean(torch.stack(embs, dim=1), dim=1)
         return out_embs
@@ -746,14 +748,14 @@ class IGNet(nn.Module):
 
         if self.cdm_type == 'glif':
             out = self.compute(emb)
-            out = out.to(torch.float32)
+            # out = out.to(torch.float64)
             S_forward, E_forward, C_forward = self.transfer_stu_layer(
                 out[:self.stu_num]), self.transfer_exer_layer(out[self.stu_num:]), self.transfer_concept_layer(
                 C_forward)
             exer_concept_distill = concept_distill(knowledge_point, C_forward)
             state = disc * (torch.sigmoid(S_forward[stu_id] * exer_concept_distill) - torch.sigmoid(
                 E_forward[exer_id] * exer_concept_distill)) * knowledge_point
-            return self.layers(state.to(torch.float32)).view(-1)
+            return self.layers(state.to(torch.float64)).view(-1)
 
         elif self.cdm_type == 'ncdm':
             S_forward, E_forward, C_forward = self.transfer_stu_layer(
@@ -897,15 +899,15 @@ class ICDM(CDM):
             return adj_matrix
 
         def sp_mat_to_sp_tensor(sp_mat):
-            coo = sp_mat.tocoo().astype(np.float32)
+            coo = sp_mat.tocoo().astype(np.float64)
             indices = torch.from_numpy(np.asarray([coo.row, coo.col]))
-            return torch.sparse_coo_tensor(indices, coo.data, coo.shape, dtype=torch.float32).coalesce()
+            return torch.sparse_coo_tensor(indices, coo.data, coo.shape, dtype=torch.float64).coalesce()
 
         def create_adj_mat():
             n_nodes = self.stu_num + self.prob_num
             train_stu = np_train[:, 0]
             train_exer = np_train[:, 1]
-            ratings = np.ones_like(train_stu, dtype=np.float32)
+            ratings = np.ones_like(train_stu, dtype=np.float64)
             tmp_adj = sp.csr_matrix((ratings, (train_stu, train_exer + self.stu_num)), shape=(n_nodes, n_nodes))
             return sp_mat_to_sp_tensor(get_adj_matrix(tmp_adj))
 
@@ -913,7 +915,7 @@ class ICDM(CDM):
         self.net = IGNet(stu_num=self.stu_num, prob_num=self.prob_num, know_num=self.know_num, dim=self.dim,
                         device=self.device, graph=self.graph, norm_adj=norm_adj, gcnlayers=self.gcn_layers,
                         agg_type=self.agg_type, cdm_type=self.cdm_type, khop=self.khop).to(self.device)   # 2
-        
+        self.net = self.net.to(torch.float64)
 
         r = get_r_matrix(np_val, self.stu_num, self.prob_num)  # 3
         if self.new_idx is not None:
