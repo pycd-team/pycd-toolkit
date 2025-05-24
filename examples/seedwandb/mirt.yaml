@@ -12,7 +12,7 @@ parameters:
   latent_dim:
     values: [5, 10, 15, 20, 25]
   a_range:
-    values: [null, 1.0, 2.0, 3.0, 5.0]
+    values: [1.0, 2.0, 3.0, 5.0]
   lr:
     values: [1e-3, 5e-4, 1e-4, 5e-5]
   batch_size:
