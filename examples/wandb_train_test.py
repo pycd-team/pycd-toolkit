@@ -276,7 +276,11 @@ def main(params):
             params["local_map"]=construct_local_map(params['dataset'],base_dir)
             params["all_map"]=adjs_pt
             args=Namespace(**params)
-            
+
+        elif params['model_name'] == 'orcdf':
+            train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
+            valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
+            test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
 
         else:
             print(f"警告: 未实现模型 {params['model_name']} 的数据集处理，使用默认CDMDataset")
@@ -302,6 +306,25 @@ def main(params):
         model.hyper_build(response_logs, q_matrix, r_matrix)
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=0.0005)
 
+    # ORCDF  build graph
+    if params["model_name"] == "orcdf":
+        from pycd.models.orcdf import  extract_response_array
+        print("ORCDF Build Graph...")
+        response_array = extract_response_array(train_ds)
+        se_graph_right, se_graph_wrong = [model.extractor._create_adj_se(response_array, is_subgraph=True)[i] for i in range(2)]
+        se_graph = model.extractor._create_adj_se(response_array, is_subgraph=False)
+
+        graph_dict = {
+            'right': model.extractor._final_graph(se_graph_right, q_matrix),
+            'wrong': model.extractor._final_graph(se_graph_wrong, q_matrix),
+            'response': response_array,
+            'Q_Matrix': q_matrix.copy(),
+            'flip_ratio': model.flip_ratio,
+            'all': model.extractor._final_graph(se_graph, q_matrix)
+        }
+        model.extractor.get_graph_dict(graph_dict)
+        model.extractor.get_flip_graph()
+    
     if wandb:
         from wandb_utils import collect_hyperparams
         hyperparams = collect_hyperparams(params, model_params)
