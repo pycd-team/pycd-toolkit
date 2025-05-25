@@ -68,7 +68,7 @@ class Trainer:
             loss = self.model.loss(preds, batch[-1])
             loss.backward()
             self.optimizer.step()
-            if hasattr(self.model, 'apply_clipper'): #rcd
+            if hasattr(self.model, 'apply_clipper'): #rcd & orcdf
                 self.model.apply_clipper()
                 
             losses.append(loss.item())
@@ -93,6 +93,8 @@ class Trainer:
                     pred = self.model(*batch[:-1], *extra_inputs)
                 else:
                     pred = self.model(*batch[:-1])
+                if isinstance(pred, tuple):  #orcdf forward返回logits和extra_loss，取前者
+                    pred = pred[0]                
                 preds.extend(pred.cpu().tolist())
                 trues.extend(batch[-1].cpu().tolist())
         return metrics_fn(trues, preds)
