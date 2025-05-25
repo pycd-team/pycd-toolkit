@@ -428,6 +428,11 @@ class ORCDF(nn.Module):
     def apply_clipper(self):
         if hasattr(self.inter_func, 'monotonicity'):
             self.inter_func.monotonicity()
+    
+    def on_epoch_start(self):
+        """在每个epoch开始时调用，更新flip graph"""
+        if hasattr(self.extractor, 'get_flip_graph') and hasattr(self.extractor, 'graph_dict'):
+            self.extractor.get_flip_graph()
 
     def loss(self, preds, labels):
         if isinstance(preds, tuple):

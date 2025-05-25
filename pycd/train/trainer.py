@@ -56,6 +56,9 @@ class Trainer:
         self.ckpt_path = ckpt_path
 
     def train_epoch(self, dataloader, extra_inputs=None):
+        if hasattr(self.model, 'on_epoch_start'): #orcdf
+            self.model.on_epoch_start()
+
         self.model.train()
         losses = []
         for batch in tqdm(dataloader, desc='Train'):
