@@ -247,6 +247,40 @@ def create_model(args, concept_count, exercise_count, user_count):
     ),
     torch.optim.Adam(model.FusionLayer1.alphas(), lr=args.alr)]
 
+    elif model_name == 'orcdf':
+        from pycd.models.orcdf import ORCDF
+
+        model = ORCDF(
+            student_num=user_count,
+            exercise_num=exercise_count,
+            knowledge_num=concept_count,
+            latent_dim=args.latent_dim,
+            hidden_dims=[args.hidden_dims1, args.hidden_dims2],
+            ssl_temp=args.ssl_temp,
+            ssl_weight=args.ssl_weight,
+            flip_ratio=args.flip_ratio,
+            gcn_layers=args.gcn_layers,
+            keep_prob=args.keep_prob,
+            dtype= args.dtype,
+            if_type=args.if_type, #Interaction Function, here only use kancd
+            device=args.device
+        )
+
+        model_params = {
+            "latent_dim": args.latent_dim,
+            "hidden_dims": [args.hidden_dims1, args.hidden_dims2],
+            "ssl_temp": args.ssl_temp,
+            "ssl_weight": args.ssl_weight,
+            "flip_ratio": args.flip_ratio,
+            'gcn_layers': args.gcn_layers,
+            'lr': args.lr,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+    
     else:
         raise ValueError(f"不支持的模型: {model_name}")
 
