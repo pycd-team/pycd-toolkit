@@ -4,6 +4,7 @@ import json
 import uuid
 import torch
 from pycd.train.trainer import Trainer
+# os.environ['WANDB__SERVICE_WAIT'] = '300'
 
 def init_wandb_run(params):
     """
@@ -31,6 +32,7 @@ def init_wandb_run(params):
             init_args["name"] = params['run_name']
         
         # 初始化wandb
+        init_args["mode"] = "online"
         wandb_run = wandb.init(**init_args)
         
         print(f"Wandb: PROJECT '{project_name}', RUN '{wandb_run.name}'")
