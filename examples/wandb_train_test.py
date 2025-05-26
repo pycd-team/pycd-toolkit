@@ -121,106 +121,69 @@ def main(params):
             valid_ds = RCDDataset(train_json) 
             test_ds = RCDDataset(test_json)
 
-        elif params['model_name'] == 'icdm':
-            import numpy as np
-            from pycd.models.icdm import build_graph4CE, build_graph4SE, build_graph4SC
-            params['stu_num'] = user_count
-            params['prob_num'] = len(question2idx)
-            params['know_num'] = concept_count
+        elif params['model_name'] in ['icdm', 'scd']:
 
-            np_train =  pd.read_csv(train_valid_csv)
-            np_train = np_train[np_train['fold'] != fold].reset_index(drop=True)
-            np_train = np_train.values.astype(np.float64)
-            params['np_train'] = np_train
+            if params['model_name'] == 'icdm':
+                from pycd.models.icdm import build_graph4CE, build_graph4SE, build_graph4SC
+                import numpy as np
+                np_train =  pd.read_csv(train_valid_csv)
+                np_train = np_train[np_train['fold'] != fold].reset_index(drop=True)
+                params['np_train'] = np_train.values.astype(np.float64)
+                np_val =  pd.read_csv(train_valid_csv)
+                np_val = np_val[np_val['fold'] == fold].reset_index(drop=True)
+                params['np_val'] = np_val.values.astype(np.float64)
+                np_test =  pd.read_csv(test_csv)
+                params['np_test'] = np_test.values.astype(np.float64)
+                params['q'] =  torch.tensor(q_matrix).to(params['device'])
+                params['stu_num'] = user_count
+                params['prob_num'] = len(question2idx)
+                params['know_num'] = concept_count
+                right, wrong = build_graph4SE(params)
+                graph_dict = {
+                'right': right,
+                'wrong': wrong,
+                'Q': build_graph4CE(params),
+                'I': build_graph4SC(params)
+                }
+                params['graph_dict'] = graph_dict
+                args = Namespace(**params)
+                model, model_params, optimizer = create_model(args, concept_count, len(question2idx), user_count)
+                os.makedirs(params['save_dir'], exist_ok=True)
+                exp_dir = get_experiment_dir(params['save_dir'], params['model_name'], params['dataset'], params=model_params, seed=None)
 
-            np_val =  pd.read_csv(train_valid_csv)
-            np_val = np_val[np_val['fold'] == fold].reset_index(drop=True)
-            np_val = np_val.values.astype(np.float64)
-            params['np_val'] = np_val
-            
-            np_test =  pd.read_csv(test_csv)
-            np_test = np_test.values.astype(np.float64)
-            params['np_test'] = np_test
-
-            params['q'] =  torch.tensor(q_matrix).to(params['device'])
-            
-            right, wrong = build_graph4SE(params)
-            graph_dict = {
-            'right': right,
-            'wrong': wrong,
-            'Q': build_graph4CE(params),
-            'I': build_graph4SC(params)
-            }
-            
-            params['graph_dict'] = graph_dict
-            args = Namespace(**params)
-            model, model_params, optimizer = create_model(args, concept_count, len(question2idx), user_count)
-
-
-            # 加入wandb
-            if wandb:
-                from wandb_utils import collect_hyperparams
-                hyperparams = collect_hyperparams(params, model_params)
-                wandb.config.update(hyperparams)
-                print(f"record hyperparams to wandb: {', '.join(hyperparams.keys())}")
-
-            os.makedirs(params['save_dir'], exist_ok=True)
-            exp_dir = get_experiment_dir(params['save_dir'], params['model_name'], params['dataset'], params=model_params, seed=None)
-
-            #返回的是测试集的结果，验证集只打印不返回
-            auc_, accuracy_, rmse_, f1_, doa_, ckpt_path, best_metric, best_epoch = model.train(params['np_train'], params['np_val'], params['np_test'], q=params['q'], 
-            batch_size=params['batch_size'], exp_dir=exp_dir, wandb_instance=wandb, epoch=params['epochs'], lr=params['lr'])
+                #返回的是测试集的结果，验证集只打印不返回
+                test_auc, test_accuracy, test_rmse, test_f1, test_doa, ckpt_path, best_metric, best_epoch = model.train(params['np_train'], params['np_val'], 
+                                                                                                                        params['np_test'], q=params['q'], 
+                                                                                                                        batch_size=params['batch_size'], 
+                                                                                                                        exp_dir=exp_dir, wandb_instance=wandb, 
+                                                                                                                        epoch=params['epochs'], lr=params['lr'])
     
+                results = standardization(wandb, exp_dir, model_params, params, test_auc, test_accuracy, ckpt_path, best_metric, best_epoch, rmse_=test_rmse, f1_=test_f1, doa_=test_doa)
 
-            # 测试集评估
-            print(f"Evaluating fold {fold} on test set...")
-            
-            print(f"Fold {fold} Test AUC: {auc_:.4f}, Test Accuracy: {accuracy_:.4f}, Test RMSE: {rmse_:.4f}， Test F1: {f1_:.4f}，Test Doa: {doa_:.4f}")
-            
-            # 保存实验结果
-            results = {
-                'fold': fold,
-                'test_auc': auc_,
-                'test_acc': accuracy_,
-                'test_rmse': rmse_,
-                'test_f1': f1_,
-                'test_doa': doa_,
-                'best_valid_auc': best_metric,
-                'best_epoch': best_epoch,
-                'model_params': model_params
-            }
+            elif params['model_name'] == 'scd':
+                train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
+                valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
+                test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
+                params['train_size'] = len(train_ds)
+                params['train_loader'] = DataLoader(train_ds, batch_size=params['batch_size'], shuffle=True)
+                params['valid_loader'] = DataLoader(valid_ds, batch_size=params['batch_size'])
+                params['test_loader'] = DataLoader(test_ds, batch_size=params['batch_size'])
+                params['q_matrix'] = q_matrix
 
-            if wandb:
-                log_metrics(wandb, {
-                    'test_auc': auc_,
-                    'test_acc': accuracy_,
-                    'test_rmse': rmse_,
-                    'test_f1': f1_,
-                    'test_doa': doa_,
-                    'ckpt_path': ckpt_path
-                })
-                log_model(wandb, ckpt_path, aliases=["best"])
-
-            # 保存实验配置
+                args = Namespace(**params)
+                model, model_params, optimizer = create_model(args, concept_count, len(question2idx), user_count)
+                os.makedirs(params['save_dir'], exist_ok=True)
+                exp_dir = get_experiment_dir(params['save_dir'], params['model_name'], params['dataset'], params=model_params, seed=None)
+                test_auc, test_accuracy, test_f1, ckpt_path, best_metric, best_epoch = model.train(epochs=params['interaction_epochs'], nn_epochs=params['parameter_epochs'], 
+                                                                                                   dir=exp_dir, lr=params['lr'], population_size=params['population_size'], 
+                                                                                                   ngen=params['ngen'], cxpb=params['cxpb'], mutpb=params['mutpb'], wandb_instance=wandb)
+                
+                results = standardization(wandb, exp_dir, model_params, params, test_auc, test_accuracy, ckpt_path, best_metric, best_epoch, f1_=test_f1)
             
-            save_experiment_config(exp_dir, params['model_name'], params['dataset'], model_params)
-            
-            # 保存结果
-            results_path = os.path.join(exp_dir, f'results_fold{fold}.json')
-            with open(results_path, 'w') as f:
-                json.dump(results, f, indent=4)
-            
-            print(f"实验结果已保存到: {results_path}")
-
-            if wandb:
-                finish_run(wandb)
+            else:
+                results = None
 
             return results
-
-            # results = model
-            # print(results)
-            import sys
-            sys.exit() #因为保存模型和测试部分放在模型里面完成，这里直接提前停止，
         
         elif params['model_name'] == 'hypercdm':
             print(" Hypercdm，构建超图结构...")
@@ -438,3 +401,70 @@ def main(params):
         finish_run(wandb)
 
     return final_results
+
+def standardization(wandb, exp_dir, model_params, params, auc_, accuracy_, ckpt_path, best_metric, best_epoch, rmse_=None, f1_=None, doa_=None):
+    # 对train和eval难以实现的，在model.py实现训练流程，返回结果，通过这个函数格式化对齐
+    # 加入wandb
+    fold = params['fold']
+    if wandb:
+        from wandb_utils import collect_hyperparams
+        hyperparams = collect_hyperparams(params, model_params)
+        wandb.config.update(hyperparams)
+        print(f"记录超参数到wandb: {', '.join(hyperparams.keys())}")
+
+    # 测试集评估
+    print(f"Evaluating fold {fold} on test set...")
+
+    if params['model_name'] =='scd':
+        print(f"Fold {fold} Test AUC: {auc_:.4f}, Test Accuracy: {accuracy_:.4f}, Test F1: {f1_:.4f}")
+
+    if params['model_name'] =='icdm':
+        print(f"Fold {fold} Test AUC: {auc_:.4f}, Test Accuracy: {accuracy_:.4f}, Test RMSE: {rmse_:.4f}, Test F1: {f1_:.4f}, Test Doa: {doa_:.4f}")
+    
+    # 保存实验结果
+    results = {
+        'fold': fold,
+        'test_auc': auc_,
+        'test_acc': accuracy_,
+        'test_rmse': rmse_,
+        'test_f1': f1_,
+        'test_doa': doa_,
+        'best_valid_auc': best_metric,
+        'best_epoch': best_epoch,
+        'model_params': model_params
+    }
+
+    if wandb:
+        # 训练结束后，确保模型文件仍然存在
+        if os.path.exists(ckpt_path):
+            file_size = os.path.getsize(ckpt_path)
+        else:
+            print(f"error: cannot save model file") #保存失败
+            return None
+            
+        log_metrics(wandb, {
+            'test_auc': auc_,
+            'test_acc': accuracy_,
+            'test_rmse': rmse_,
+            'test_f1': f1_,
+            'test_doa': doa_,
+            'ckpt_path': ckpt_path
+        })
+        log_model(wandb, ckpt_path, aliases=["best"])
+
+    # 保存实验配置
+    
+    save_experiment_config(exp_dir, params['model_name'], params['dataset'], model_params)
+    
+    # 保存结果
+    results_path = os.path.join(exp_dir, f'results_fold{fold}.json')
+    with open(results_path, 'w') as f:
+        json.dump(results, f, indent=4)
+    
+
+    print(f"实验结果已保存到: {results_path}")
+
+    if wandb:
+        finish_run(wandb)
+
+    return results
