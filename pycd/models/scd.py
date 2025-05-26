@@ -626,7 +626,7 @@ class SymbolicCDM:
 
         for epoch in range(1, epochs+1):
 
-            self.parameter.train(self.train_set, self.test_set, epochs=nn_epochs, lr=lr, wandb_instance=wandb_instance, device=self.device, init=(epoch == 0)) #训练
+            self.parameter.train(self.train_set, self.valid_set, epochs=nn_epochs, lr=lr, wandb_instance=wandb_instance, device=self.device, init=(epoch == 1)) #训练
 
             print(f"The {epoch}-th epoch parameters optimization complete")
             # update arguments
