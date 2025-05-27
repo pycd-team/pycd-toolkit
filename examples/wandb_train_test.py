@@ -450,7 +450,7 @@ def standardization(wandb, exp_dir, model_params, params, auc_, accuracy_, ckpt_
             'test_doa': doa_,
             'ckpt_path': ckpt_path
         })
-        # log_model(wandb, ckpt_path, aliases=["best"])
+        # log_model(wandb, ckpt_path, aliases=["best"]) 不需要上传模型文件
 
     # 保存实验配置
     
