@@ -18,6 +18,7 @@ from torch.utils.data import TensorDataset, DataLoader
 from tqdm import tqdm
 from collections import OrderedDict
 from joblib import Parallel, delayed
+from pycd.models.base import BaseCDModel
 
 '''
 DOA HI CI 待对比迁移
@@ -438,7 +439,7 @@ class HSCD_Net(nn.Module):
         return knowledge_feature.detach().cpu().numpy()
 
 
-class HyperCDM(nn.Module):
+class HyperCDM(BaseCDModel):
     def __init__(self, student_num, exercise_num, knowledge_num,
                  feature_dim, emb_dim, layers, device='cuda'):
         super(HyperCDM, self).__init__()
@@ -577,6 +578,8 @@ class HyperCDM(nn.Module):
         f1 = f1_score(y_true, np.array(y_pred) >= 0.5)
         
         return {"auc": auc, "acc": acc, "rmse": rmse, "f1": f1}
+    def get_all_knowledge_emb(self):
+        return self.net.get_proficiency_level()
 
 
 def extract_response_logs(dataset):

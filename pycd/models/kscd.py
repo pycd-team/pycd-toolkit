@@ -111,7 +111,7 @@ class KSCD(BaseCDModel):
                 
         return pred
     
-    def get_knowledge_mastery(self, stu_id=None):
+    def get_all_knowledge_emb(self):
         """
         Get student's knowledge mastery
         
@@ -126,10 +126,11 @@ class KSCD(BaseCDModel):
             Student's knowledge mastery matrix of shape (n_students, n_concepts) or
             (batch_size, n_concepts) depending on the input
         """
-        if stu_id is None:
-            # Return mastery for all students
-            return torch.sigmoid(self.student_emb.weight @ self.knowledge_emb.T).detach().cpu().numpy()
-        else:
-            # Return mastery for specific students
-            stu_emb = self.student_emb(stu_id)
-            return torch.sigmoid(stu_emb @ self.knowledge_emb.T).detach().cpu().numpy()
+        # if stu_id is None:
+        #     # Return mastery for all students
+        #     return torch.sigmoid(self.student_emb.weight @ self.knowledge_emb.T).detach().cpu().numpy()
+        # else:
+        #     # Return mastery for specific students
+        #     stu_emb = self.student_emb(stu_id)
+        #     return torch.sigmoid(stu_emb @ self.knowledge_emb.T).detach().cpu().numpy()
+        return torch.sigmoid(self.student_emb.weight @ self.knowledge_emb.T).detach().cpu().numpy()

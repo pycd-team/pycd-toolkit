@@ -29,3 +29,5 @@ class BaseCDModel(nn.Module):
         self.eval()
         with torch.no_grad():
             return self.forward(*args, **kwargs)
+    def get_all_knowledge_emb(self):
+        pass

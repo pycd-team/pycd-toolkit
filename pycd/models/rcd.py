@@ -5,6 +5,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from pycd.models.base import BaseCDModel
 
 # -------- GraphLayer --------
 
@@ -115,7 +116,7 @@ class Fusion(nn.Module):
 
 # -------- RCD Model --------
 
-class RCD(nn.Module):
+class RCD(BaseCDModel):
     def __init__(self, args, local_map):
         self.device = torch.device(('cuda:%d' % (args.gpu)) if torch.cuda.is_available() else 'cpu')
         self.knowledge_dim = args.knowledge_n
@@ -198,6 +199,24 @@ class RCD(nn.Module):
 
         loss_fn = nn.BCELoss()
         return loss_fn(preds, labels.float())  # 注意要转换成 float 类型
+    
+    def get_all_knowledge_emb(self):
+        all_stu_emb = self.student_emb(self.stu_index).to(self.device)
+        exer_emb = self.exercise_emb(self.exer_index).to(self.device)
+        kn_emb = self.knowledge_emb(self.k_index).to(self.device)
+
+        kn_emb1, exer_emb1, all_stu_emb1 = self.FusionLayer1(kn_emb, exer_emb, all_stu_emb)
+        kn_emb2, exer_emb2, all_stu_emb2 = self.FusionLayer2(kn_emb1, exer_emb1, all_stu_emb1)
+
+        batch_stu_emb = all_stu_emb2
+        batch_stu_vector = batch_stu_emb.repeat(1, batch_stu_emb.shape[1]).reshape(batch_stu_emb.shape[0], batch_stu_emb.shape[1], batch_stu_emb.shape[1])
+
+        batch_exer_emb = exer_emb2
+        batch_exer_vector = batch_exer_emb.repeat(1, batch_exer_emb.shape[1]).reshape(batch_exer_emb.shape[0], batch_exer_emb.shape[1], batch_exer_emb.shape[1])
+
+        kn_vector = kn_emb2.repeat(batch_stu_emb.shape[0], 1).reshape(batch_stu_emb.shape[0], kn_emb2.shape[0], kn_emb2.shape[1])
+
+        return torch.sigmoid(self.prednet_full1(torch.cat((batch_stu_vector, kn_vector), dim=2)))
 
 
 

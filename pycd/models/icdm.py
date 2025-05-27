@@ -15,7 +15,7 @@ from dgl.base import DGLError
 from dgl import function as fn
 from dgl.utils import check_eq_shape, expand_as_pair
 from dgl.nn.pytorch import GATConv, GATv2Conv
-
+from base import BaseCDModel
 
 from pycd.train.trainer import Trainer, EarlyStopping  #新增早停
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config #新增保存地址
@@ -779,11 +779,9 @@ class IGNet(nn.Module):
         else:
             raise ValueError('We do not support it yet')
 
-    def get_mastery_level(self, pin_memory=False):
-        if pin_memory:
-            device = 'cpu'
-        else:
-            device = self.device
+    def get_all_knowledge_emb(self):
+        
+        device=self.stu_emb.weight.device
         R_subgraph_Right = self.graph['right'].to(device)
         R_subgraph_Wrong = self.graph['wrong'].to(device)
         I_subgraph = self.graph['I'].to(device)
@@ -848,7 +846,7 @@ class IGNet(nn.Module):
                 layer.apply(clipper)
 
 
-class ICDM(CDM):
+class ICDM(BaseCDModel):
     def __init__(self, stu_num, prob_num, know_num, dim=64, device='cuda:0', graph=None, gcn_layers=3, agg_type='mean',
                  weight_reg=0.05, wandb=True, cdm_type='glif', khop=2, exist_idx=None, new_idx=None):
         super(ICDM, self).__init__()

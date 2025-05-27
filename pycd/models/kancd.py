@@ -102,3 +102,23 @@ class KaNCD(BaseCDModel):
         output = torch.sigmoid(self.prednet_full3(input_x))
         
         return output.view(-1)
+    
+    def get_all_knowledge_emb(self):
+        stu_emb = self.student_emb.weight
+        
+        
+        # 获取知识状态 (knowledge proficiency)
+        batch, dim = stu_emb.size()
+        stu_emb_expanded = stu_emb.view(batch, 1, dim).repeat(1, self.n_concepts, 1)
+        knowledge_emb_expanded = self.knowledge_emb.repeat(batch, 1).view(batch, self.n_concepts, -1)
+        
+        if self.mf_type == 'mf':  # simply inner product
+            stat_emb = torch.sigmoid((stu_emb_expanded * knowledge_emb_expanded).sum(dim=-1, keepdim=False))
+        elif self.mf_type == 'gmf':
+            stat_emb = torch.sigmoid(self.stat_full(stu_emb_expanded * knowledge_emb_expanded)).view(batch, -1)
+        elif self.mf_type == 'ncf1':
+            stat_emb = torch.sigmoid(self.stat_full(torch.cat((stu_emb_expanded, knowledge_emb_expanded), dim=-1))).view(batch, -1)
+        elif self.mf_type == 'ncf2':
+            stat_emb = torch.sigmoid(self.stat_full1(torch.cat((stu_emb_expanded, knowledge_emb_expanded), dim=-1)))
+            stat_emb = torch.sigmoid(self.stat_full2(stat_emb)).view(batch, -1)
+        return stat_emb
