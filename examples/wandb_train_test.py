@@ -387,7 +387,7 @@ def main(params):
             'test_rmse': test_rmse,
             'ckpt_path': ckpt_path
         })
-        log_model(wandb, ckpt_path, aliases=["best"])
+        # log_model(wandb, ckpt_path, aliases=["best"])
 
     save_experiment_config(exp_dir, model_name, dataset_name, model_params)
 
@@ -450,7 +450,7 @@ def standardization(wandb, exp_dir, model_params, params, auc_, accuracy_, ckpt_
             'test_doa': doa_,
             'ckpt_path': ckpt_path
         })
-        log_model(wandb, ckpt_path, aliases=["best"])
+        # log_model(wandb, ckpt_path, aliases=["best"])
 
     # 保存实验配置
     
