@@ -13,7 +13,7 @@ if __name__ == '__main__':
     parser.add_argument('--emb_dim', type=int, default=64, help='Embedding维度')
     parser.add_argument('--lr', type=float, default=1e-4, help='学习率')
     parser.add_argument('--batch_size', type=int, default=256)
-    parser.add_argument('--epochs', type=int, default=50)
+    parser.add_argument('--epochs', type=int, default=20)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--fold', type=int, default=0)
 
