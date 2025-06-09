@@ -20,13 +20,15 @@ def init_logger(level: int = logging.INFO, log_file: str = None):
 
 def get_experiment_dir(base_dir, model_name, dataset_name, params=None, seed=None):
     """
-    生成实验目录路径，支持任意参数组合
+    生成实验目录路径 - 通用版本，自动排序参数，fold放最后
+    
+    格式: {model_name}_{dataset_name}_{sorted_param_values}_{fold}_{seed}_{timestamp}
     
     Args:
         base_dir: 基础目录
         model_name: 模型名称
         dataset_name: 数据集名称
-        params: 字典，包含所有需要记录的参数，如 {'lr': 0.001, 'hidden_dims': (512, 256)}
+        params: 字典，包含所有需要记录的参数
         seed: 随机种子
     
     Returns:
@@ -37,28 +39,50 @@ def get_experiment_dir(base_dir, model_name, dataset_name, params=None, seed=Non
     # 获取当前时间戳
     timestamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     
-    # 构建基础目录名
+    # 基础目录名
     dirname = f"{model_name}_{dataset_name}"
     
-    # 如果有额外参数，添加到目录名中
     if params:
-        # 对参数进行排序，确保相同参数生成相同的目录名
-        param_strs = []
-        for k, v in sorted(params.items()):
-            # 处理不同类型的参数
-            if isinstance(v, (tuple, list)):
-                param_str = f"{k}{'-'.join(map(str, v))}"
-            elif isinstance(v, float):
-                param_str = f"{k}{v:.0e}"
-            else:
-                param_str = f"{k}{v}"
-            param_strs.append(param_str)
+        # 跳过这些标准参数，不放在路径中
+        skip_params = {'device', 'save_dir', 'data_dir', 'base_dir'}
         
-        dirname += "_" + "_".join(param_strs)
+        # 收集所有非跳过的参数
+        values = []
+        fold_value = None
+        
+        # 按字母顺序排序参数（除了fold）
+        sorted_params = sorted([k for k in params.keys() if k not in skip_params])
+        
+        for param_name in sorted_params:
+            v = params[param_name]
+            
+            if isinstance(v, (tuple, list)):
+                # 元组或列表用-连接
+                values.append('-'.join(map(str, v)))
+            elif isinstance(v, float):
+                # 浮点数格式化
+                if v < 0.001:
+                    values.append(f"{v:.0e}")  # 科学计数法
+                else:
+                    values.append(str(v))
+            else:
+                values.append(str(v))
+        
+        # 处理fold参数（放最后）
+        if 'fold' in params:
+            fold_value = params['fold']
+        
+        # 添加参数值到目录名
+        if values:
+            dirname += "_" + "_".join(values)
+        
+        # 添加fold（如果存在）
+        if fold_value is not None:
+            dirname += f"_{fold_value}"
     
-    # 添加随机种子（如果提供）
+    # 添加种子
     if seed is not None:
-        dirname += f"_seed{seed}"
+        dirname += f"_{seed}"
     
     # 添加时间戳
     dirname += f"_{timestamp}"

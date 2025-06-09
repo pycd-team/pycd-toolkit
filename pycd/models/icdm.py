@@ -935,7 +935,7 @@ class ICDM(CDM):
         #模型保存设置
         
         exp_dir = exp_dir # 获取实验目录
-        ckpt_path = os.path.join(exp_dir, 'best_model.pth')
+        ckpt_path = os.path.join(exp_dir, 'model.pth')
         print(f"model save to: {ckpt_path}")
 
         best_metric = None

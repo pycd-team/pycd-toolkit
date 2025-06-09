@@ -3,6 +3,7 @@ import os
 import json
 import uuid
 import torch
+import pandas as pd
 from pycd.train.trainer import Trainer
 # os.environ['WANDB__SERVICE_WAIT'] = '300'
 
@@ -160,6 +161,90 @@ def collect_hyperparams(params, model_params):
     
     return hyperparams
 
+
+def cleanup_experiment_dir(exp_dir):
+    """
+    清理实验目录，只保留三个必要文件：config.txt, model.pth, test_predictions.txt
+    """
+    required_files = {'config.txt', 'model.pth', 'test_predictions.txt'}
+    
+    for filename in os.listdir(exp_dir):
+        if filename not in required_files:
+            file_path = os.path.join(exp_dir, filename)
+            try:
+                if os.path.isfile(file_path):
+                    os.remove(file_path)
+                    print(f"Removed file: {file_path}")
+                elif os.path.isdir(file_path):
+                    import shutil
+                    shutil.rmtree(file_path)
+                    print(f"Removed directory: {file_path}")
+            except Exception as e:
+                print(f"Failed to remove {file_path}: {e}")
+    
+    # print(f"Cleanup completed. Experiment directory contains only: {list(required_files)}")
+
+
+def save_test_predictions(test_loader, model, exp_dir, device='cuda'):
+    """
+    保存测试集预测结果到 test_predictions.txt
+    
+    Args:
+        test_loader: 测试集数据加载器
+        model: 训练好的模型
+        exp_dir: 实验目录
+        device: 设备
+    """
+    model.eval()
+    predictions = []
+    
+    with torch.no_grad():
+        for batch in test_loader:
+            # 根据不同模型类型处理输入
+            if len(batch) == 4:  # 标准格式：user_id, item_id, q_vector, label
+                user_ids, item_ids, q_vectors, labels = batch
+                user_ids = user_ids.to(device)
+                item_ids = item_ids.to(device) 
+                q_vectors = q_vectors.to(device)
+                labels = labels.to(device)
+                
+                # 前向传播
+                try:
+                    outputs = model(user_ids, item_ids, q_vectors)
+                    if isinstance(outputs, tuple):  # 处理返回元组的情况
+                        outputs = outputs[0]
+                except Exception as e:
+                    print(f"Model forward error: {e}")
+                    continue
+                    
+            else:
+                print(f"Unexpected batch format with {len(batch)} elements")
+                continue
+            
+            # 转换为概率和预测标签
+            if outputs.dim() > 1:
+                outputs = outputs.squeeze()
+            
+            probs = torch.sigmoid(outputs) if not torch.all((outputs >= 0) & (outputs <= 1)) else outputs
+            pred_labels = (probs >= 0.5).float()
+            
+            # 收集结果
+            for i in range(len(user_ids)):
+                predictions.append({
+                    'user_id': int(user_ids[i].cpu().item()),
+                    'question_id': int(item_ids[i].cpu().item()),
+                    'correct': float(labels[i].cpu().item()),
+                    'predict_correct': int(pred_labels[i].cpu().item()),
+                    'predict_proba': float(probs[i].cpu().item())
+                })
+    
+    # 保存为CSV格式
+    predictions_df = pd.DataFrame(predictions)
+    predictions_path = os.path.join(exp_dir, 'test_predictions.txt')
+    predictions_df.to_csv(predictions_path, index=False)
+    print(f"Test predictions saved to: {predictions_path}")
+    
+    return predictions_path
 
 class WandbTrainer:
     """
