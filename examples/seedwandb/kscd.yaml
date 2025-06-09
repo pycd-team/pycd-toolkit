@@ -14,7 +14,7 @@ parameters:
   lr:
     values: [5e-3]
   batch_size:
-    values: [32, 64, 128, 256]
+    values: [64]
   fold:
     values: [0, 1, 2, 3, 4]
   seed:

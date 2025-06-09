@@ -179,21 +179,22 @@ class Trainer4DisenGCD(Trainer):
         self.model.eval()
         preds, trues = [], []
         
-        for batch in tqdm(dataloader, desc='Eval'):
-            batch = [x.to(self.device) for x in batch]
-            if extra_inputs:
-                output_1 = self.model(*batch[:-1], *extra_inputs)
-            else:
-                output_1 = self.model(*batch[:-1])
-            output_0 = torch.ones(output_1.size()).to(self.device) - output_1
-            output = torch.cat((output_0, output_1), 1)
-            
-            loss_a1 = self.model.loss(torch.log(output + 1e-10),batch[-1])
-            loss_a1.backward()
-            self.optimizer2.step()
-            output = output_1.view(-1)
-            preds.extend(output.cpu().tolist())
-            trues.extend(batch[-1].cpu().tolist())
+        with torch.no_grad():  # 不计算梯度
+            for batch in tqdm(dataloader, desc='Eval'):
+                batch = [x.to(self.device) for x in batch]
+                if extra_inputs:
+                    output_1 = self.model(*batch[:-1], *extra_inputs)
+                else:
+                    output_1 = self.model(*batch[:-1])
+                output_0 = torch.ones(output_1.size()).to(self.device) - output_1
+                output = torch.cat((output_0, output_1), 1)
+                
+                # loss_a1 = self.model.loss(torch.log(output + 1e-10),batch[-1])
+                # loss_a1.backward()
+                # self.optimizer2.step()
+                output = output_1.view(-1)
+                preds.extend(output.cpu().tolist())
+                trues.extend(batch[-1].cpu().tolist())
         return metrics_fn(trues, preds)
 
     def fit(

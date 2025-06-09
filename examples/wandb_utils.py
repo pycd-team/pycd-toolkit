@@ -32,7 +32,7 @@ def init_wandb_run(params):
             init_args["name"] = params['run_name']
         
         # 初始化wandb
-        init_args["mode"] = "online"
+        # init_args["mode"] = "offline"
         wandb_run = wandb.init(**init_args)
         
         print(f"Wandb: PROJECT '{project_name}', RUN '{wandb_run.name}'")
@@ -105,50 +105,57 @@ def finish_run(wandb_instance):
     if wandb_instance:
         wandb_instance.finish()
 
+def _is_wandb_compatible(value):
+    """
+    检查值是否与wandb兼容（只允许基本数据类型）
+    """
+    # 只允许基本的Python数据类型
+    if isinstance(value, (str, int, float, bool)):
+        return True
+    elif isinstance(value, (list, tuple)):
+        # 检查列表/元组中的所有元素都是基本类型
+        return all(_is_wandb_compatible(item) for item in value)
+    elif isinstance(value, dict):
+        # 检查字典中的所有键值都是基本类型
+        return all(isinstance(k, str) and _is_wandb_compatible(v) for k, v in value.items())
+    else:
+        # 拒绝所有复杂对象（张量、模型、图结构等）
+        return False
+
 def collect_hyperparams(params, model_params):
     """
-    自动收集所有相关超参数，不需要为每个模型手动指定
+    只收集基本数据类型的超参数，直接跳过复杂对象
     
     参数:
         params: 完整的参数字典
         model_params: 模型特定的参数字典
         
     返回:
-        hyperparams: 所有相关超参数的字典
+        hyperparams: 只包含基本数据类型的超参数字典
     """
-    # 定义非超参数的参数名列表
-    non_hyperparams = {
-        'device', 'save_dir', 'data_dir', 'ckpt_path', 
-        'use_wandb', 'add_uuid', 'project_name', 'run_name'
-    }
+    # 只收集基本信息
+    hyperparams = {}
     
-    # 收集基本信息
-    hyperparams = {
-        'dataset': params['dataset'],
-        'fold': params['fold'],
-        'seed': params['seed'],
-    }
+    # 添加基本训练信息
+    basic_info = ['dataset', 'fold', 'seed', 'model_name']
+    for key in basic_info:
+        if key in params and _is_wandb_compatible(params[key]):
+            hyperparams[key] = params[key]
     
-    # 收集核心训练超参数
-    train_hyperparams = ['lr', 'batch_size', 'epochs', 'optimizer']
-    for param in train_hyperparams:
-        if param in params and params[param] is not None:
-            hyperparams[param] = params[param]
+    # 添加训练超参数（只要是基本数据类型）
+    train_params = ['lr', 'batch_size', 'epochs', 'hidden_dims1', 'hidden_dims2', 
+                   'dropout1', 'dropout2', 'emb_dim', 'latent_dim', 'feature_dim', 
+                   'layers', 'n_hid', 'weight_decay', 'alr', 'ratio', 'k', 
+                   'lam_seq', 'lam_res']
     
-    # 从params中收集所有其他超参数
+    # 从params中收集基本类型的参数
     for key, value in params.items():
-        if (key not in hyperparams and 
-            key not in non_hyperparams and 
-            value is not None and
-            not key.startswith('_')):
+        if key in train_params and _is_wandb_compatible(value):
             hyperparams[key] = value
     
-    # 从model_params中收集所有模型特定超参数
+    # 从model_params中收集基本类型的参数
     for key, value in model_params.items():
-        if (key not in hyperparams and 
-            key not in non_hyperparams and 
-            value is not None and
-            not key.startswith('_')):
+        if key not in hyperparams and _is_wandb_compatible(value):
             hyperparams[key] = value
     
     return hyperparams

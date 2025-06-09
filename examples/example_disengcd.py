@@ -25,7 +25,7 @@ if __name__ == "__main__":
     parser.add_argument('--device', type=str, default='cuda')
     parser.add_argument('--weight_decay', type=float, default=0.001, help='weight decay')
     parser.add_argument('--alr', type=float, default=0.0003, help='learning rate for architecture parameters')
-    parser.add_argument('--use_wandb', type=int, default=0, help='是否使用wandb')
+    parser.add_argument('--use_wandb', type=int, default=1, help='是否使用wandb')
     parser.add_argument('--save_dir', type=str, default=None)
     
     args = parser.parse_args()

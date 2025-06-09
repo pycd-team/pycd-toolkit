@@ -303,7 +303,8 @@ class DisenGCD(nn.Module):
 
 
         #学生的嵌入
-        self.FusionLayer1 = Model_paths(args.device,args.knowledge_n,args.n_hid,3,len(self.map),args.knowledge_n, [4],
+        gpu_id = 0 if args.device == 'cpu' else int(args.device.split(':')[-1]) if ':' in str(args.device) else 0
+        self.FusionLayer1 = Model_paths(gpu_id,args.knowledge_n,args.n_hid,3,len(self.map),args.knowledge_n, [4],
                                   args.ratio,[3,4],args.k,args.lam_seq,args.lam_res)                         
         self.FusionLayer3 = Fusion(args, local_map)
         self.FusionLayer4 = Fusion(args, local_map)
@@ -325,7 +326,7 @@ class DisenGCD(nn.Module):
   
         all_emb = torch.cat((all_stu_emb,exer_emb,kn_emb),0)
         all_stu_emb1 = self.FusionLayer1(all_emb, self.node_type, self.map)
-        all_stu_emb2 = all_stu_emb1[self.knowledge_dim+self.exer_n:self.stu_n + self.exer_n+self.stu_n, :]
+        all_stu_emb2 = all_stu_emb1[self.knowledge_dim+self.exer_n:self.knowledge_dim+self.exer_n+self.stu_n, :]
         #all_stu_emb2 = all_stu_emb1[1747:3714, :]
 
         exer_emb1,kn_emb1 = self.FusionLayer3(exer_emb,kn_emb)
@@ -364,6 +365,7 @@ class DisenGCD(nn.Module):
         计算损失。
         """
         return nn.NLLLoss()(pred, label.long())
+
 
 
 

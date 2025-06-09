@@ -20,7 +20,7 @@ parameters:
   lr:
     values: [1e-3, 1e-4, 1e-5]
   batch_size:
-    values: [32, 64, 128, 256]
+    values: [64, 256]
   fold:
     values: [0, 1, 2, 3, 4]
   seed:
