@@ -6,29 +6,13 @@ import hashlib
 from collections import defaultdict
 from tqdm import tqdm
 from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str, change2timestamp, split_sequences_by_time_gap, improved_smart_sequence_merge
-KEYS = ["user_id", "knowledge_list", "jy_question_id"]
+KEYS = ["user_id", "kc", "jy_question_id"]
 
-def process_knowledge_list(knowledge_str):
+def process_knowledge_list(kc):
     """
     Handling knowledge list strings, unifying formats and replacing commas, underscores
     """
-    try:
-        knowledge_list = eval(knowledge_str)
-        if not knowledge_list:
-            return ""
-        
-        # 处理每个知识点
-        processed_list = []
-        for kc in knowledge_list:
-            # 替换英文逗号和中文逗号为破折号
-            processed_kc = kc.replace(',', '@@@@').replace('，', '@@@@')
-            processed_list.append(processed_kc)
-            
-        # 用下划线连接所有处理后的知识点
-        return "_".join(processed_list)
-    except Exception as e:
-        print(f"Error processing knowledge string: {knowledge_str}, Error: {e}")
-        return ""
+    return kc.replace(',', '@@@@').replace('，', '@@@@')
 
 def process_data(
     read_file: str,
@@ -71,10 +55,10 @@ def process_data(
     _df = df.copy()
     
     # 处理知识点列表
-    _df.loc[:, 'knowledge_list'] = _df['knowledge_list'].apply(process_knowledge_list)
+    _df.loc[:, 'kc'] = _df['kc'].apply(process_knowledge_list)
     
-    _df = _df[_df['knowledge_list'] != ""]
-    _df = _df.dropna(subset=['user_id', 'jy_question_id', 'knowledge_list', 'is_correct', 'created_at'])
+    _df = _df[_df['kc'] != ""]
+    _df = _df.dropna(subset=['user_id', 'jy_question_id', 'kc', 'is_correct', 'created_at'])
     
     _df.loc[:, 'jy_question_id'] = _df['jy_question_id'].astype(str).apply(replace_text)
     # 验证数据格式
@@ -218,7 +202,7 @@ def process_data(
         block = block.sort_values(by=["created_at", "tmp_index"])
         seq_len = len(block)
         seq_problems = block["jy_question_id"].tolist()
-        seq_skills = block["knowledge_list"].tolist()
+        seq_skills = block["kc"].tolist()
         seq_ans = block["is_correct"].astype(int).tolist()
         seq_times = block["created_at"].tolist()
         seq_costs = ['NA'] * seq_len
