@@ -7,7 +7,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
-from EduCDM import CDM
+from pycd.models import BaseCDModel
 from sklearn.metrics import roc_auc_score, accuracy_score, mean_squared_error, f1_score
 from tqdm import tqdm
 import warnings
@@ -840,6 +840,65 @@ class IGNet(nn.Module):
                 S_forward), self.transfer_exer_layer(E_forward), self.transfer_concept_layer(
                 C_forward)
             return torch.sigmoid(S_forward).detach().cpu().numpy()
+    def get_all_knowledge_emb(self):
+        
+        device=self.stu_emb.weight.device
+        R_subgraph_Right = self.graph['right'].to(device)
+        R_subgraph_Wrong = self.graph['wrong'].to(device)
+        I_subgraph = self.graph['I'].to(device)
+        Q_subgraph = self.graph['Q'].to(device)
+
+        exer_info_right = self.exer_emb_right.weight
+        exer_info_wrong = self.exer_emb_wrong.weight
+        concept_info = self.know_emb.weight
+
+        E_C_right = torch.cat([exer_info_right, concept_info]).to(device)
+        E_C_wrong = torch.cat([exer_info_wrong, concept_info]).to(device)
+
+        E_C_info_right = self.E_C_right(Q_subgraph, E_C_right)
+        E_C_info_wrong = self.E_C_wrong(Q_subgraph, E_C_wrong)
+        #
+        stu_info = self.stu_emb.weight
+        S_C = torch.cat([stu_info, concept_info]).to(device)
+        S_E_right = torch.cat([stu_info, exer_info_right]).to(device)
+        S_E_wrong = torch.cat([stu_info, exer_info_wrong]).to(device)
+        S_E_info_right = self.S_E_right(R_subgraph_Right, S_E_right)
+        S_E_info_wrong = self.S_E_wrong(R_subgraph_Wrong, S_E_wrong)
+
+        self.attn_S = self.attn_S.to(device)
+        self.attn_C = self.attn_C.to(device)
+        self.attn_E_right = self.attn_E_right.to(device)
+        self.attn_E_wrong = self.attn_E_wrong.to(device)
+        self.norm_adj = self.norm_adj.to(device)
+        self.transfer_stu_layer = self.transfer_stu_layer.to(device)
+        self.transfer_exer_layer = self.transfer_exer_layer.to(device)
+        self.transfer_concept_layer = self.transfer_concept_layer.to(device)
+
+        E_forward_right = self.attn_E_right.forward(
+            [E_C_info_right[:self.prob_num], S_E_info_right[self.stu_num:]])
+        E_forward_wrong = self.attn_E_wrong.forward(
+            [E_C_info_wrong[:self.prob_num], S_E_info_wrong[self.stu_num:]])
+        E_forward = E_forward_right * E_forward_wrong
+
+        S_C_info = self.S_C(I_subgraph, S_C)
+        C_forward = self.attn_C.forward(
+            [E_C_info_right[self.prob_num:], E_C_info_wrong[self.prob_num:], S_C_info[self.stu_num:]])
+        S_forward = self.attn_S.forward(
+            [S_E_info_right[:self.stu_num], S_E_info_wrong[:self.stu_num], S_C_info[:self.stu_num]])
+
+        if self.cdm_type == 'glif':
+            emb = torch.cat([S_forward, E_forward]).to(device)
+            out = self.compute(emb)
+            S_forward, E_forward, C_forward = self.transfer_stu_layer(
+                out[:self.stu_num]), self.transfer_exer_layer(out[self.stu_num:]), self.transfer_concept_layer(
+                C_forward)
+            stu_concept_distill = concept_distill(self.Involve_Matrix, C_forward)
+            return torch.sigmoid(S_forward * stu_concept_distill).detach().cpu().numpy()
+        else:
+            S_forward, E_forward, C_forward = self.transfer_stu_layer(
+                S_forward), self.transfer_exer_layer(E_forward), self.transfer_concept_layer(
+                C_forward)
+            return torch.sigmoid(S_forward).detach().cpu().numpy()
 
     def apply_clipper(self):
         clipper = NoneNegClipper()
@@ -848,7 +907,7 @@ class IGNet(nn.Module):
                 layer.apply(clipper)
 
 
-class ICDM(CDM):
+class ICDM(BaseCDModel):
     def __init__(self, stu_num, prob_num, know_num, dim=64, device='cuda:0', graph=None, gcn_layers=3, agg_type='mean',
                  weight_reg=0.05, wandb=True, cdm_type='glif', khop=2, exist_idx=None, new_idx=None):
         super(ICDM, self).__init__()
@@ -1114,3 +1173,6 @@ class ICDM(CDM):
             return roc_auc_score(y_true, y_pred), accuracy_score(y_true, np.array(y_pred) >= 0.5), \
                    doa_func(mas, q.detach().cpu().numpy(), r), roc_auc_score(y_true_new, y_pred_new), accuracy_score(
                 y_true_new, np.array(y_pred_new) >= 0.5), doa_func(mas[self.new_idx], q.detach().cpu().numpy(), r_new)
+    def get_all_knowledge_emb(self):
+        self.net.eval()
+        return self.net.get_all_knowledge_emb()

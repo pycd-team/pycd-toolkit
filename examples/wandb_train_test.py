@@ -480,7 +480,7 @@ from pycd.preprocess.utils import set_seed
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
 from data.dataset import CDMDataset, RCDDataset, load_question_mapping, load_q_matrix
 from pycd.train.trainer import Trainer, EarlyStopping
-from pycd.evaluate.metrics import accuracy, auc, rmse
+from pycd.evaluate.metrics import accuracy, auc, rmse,doa
 from torch.utils.data import DataLoader
 from pycd.models.init_model import create_model
 from data.utils import batch_convert_to_rcd_json
@@ -571,6 +571,8 @@ def main(params):
     question2idx = load_question_mapping(mapping_path)
     q_matrix = load_q_matrix(q_matrix_path, None, num_exercises=len(question2idx), num_concepts=None)
     concept_count = q_matrix.shape[1]
+    params["q_matrix"]=q_matrix
+    params["eval_logs"]=test_csv
 
     df_train_valid = pd.read_csv(train_valid_csv)
     user_count = int(df_train_valid['user_id'].max()) + 1
@@ -834,8 +836,9 @@ def main(params):
     best_valid_auc, best_epoch = trainer.fit(
         train_loader,
         valid_loader,
-        metrics_fn=lambda t, p: auc(t, p),
-        epochs=params['epochs']
+        metrics_fn=lambda m,t, p,pa: auc(m,t, p,pa),
+        epochs=params['epochs'],
+        extra_params=params,
     )
 
     # 确保模型文件被保存
@@ -845,11 +848,12 @@ def main(params):
         print(f"Model saved to: {ckpt_path}")
 
     print(f"Evaluating fold {fold} on test set...")
-    test_auc = trainer.eval_epoch(test_loader, lambda t, p: auc(t, p))
-    test_acc = trainer.eval_epoch(test_loader, lambda t, p: accuracy(t, p))
-    test_rmse = trainer.eval_epoch(test_loader, lambda t, p: rmse(t, p))
+    test_auc = trainer.eval_epoch(test_loader, lambda m,t, p,pa: auc(m,t, p,pa))
+    test_acc = trainer.eval_epoch(test_loader, lambda m,t, p,pa: accuracy(m,t, p,pa))
+    test_rmse = trainer.eval_epoch(test_loader, lambda m,t, p,pa: rmse(m,t, p,pa))
+    test_doa=trainer.eval_epoch(test_loader, lambda m,t, p,pa: doa(m,t, p,pa),extra_params=params)
 
-    print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}")
+    print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
 
     # 保存测试集预测结果
     save_test_predictions(test_loader, model, exp_dir, params['device'])

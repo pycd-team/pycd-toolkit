@@ -178,6 +178,24 @@ class RCD(nn.Module):
         output = sum_out / count_of_concept
         return output.squeeze(-1)
         # return output
+    
+    def get_all_knowledge_emb(self):
+        all_stu_emb = self.student_emb(self.stu_index).to(self.device)
+        exer_emb = self.exercise_emb(self.exer_index).to(self.device)
+        kn_emb = self.knowledge_emb(self.k_index).to(self.device)
+
+        kn_emb1, exer_emb1, all_stu_emb1 = self.FusionLayer1(kn_emb, exer_emb, all_stu_emb)
+        kn_emb2, exer_emb2, all_stu_emb2 = self.FusionLayer2(kn_emb1, exer_emb1, all_stu_emb1)
+
+        batch_stu_emb = all_stu_emb2
+        batch_stu_vector = batch_stu_emb.repeat(1, batch_stu_emb.shape[1]).reshape(batch_stu_emb.shape[0], batch_stu_emb.shape[1], batch_stu_emb.shape[1])
+
+        batch_exer_emb = exer_emb2
+        batch_exer_vector = batch_exer_emb.repeat(1, batch_exer_emb.shape[1]).reshape(batch_exer_emb.shape[0], batch_exer_emb.shape[1], batch_exer_emb.shape[1])
+
+        kn_vector = kn_emb2.repeat(batch_stu_emb.shape[0], 1).reshape(batch_stu_emb.shape[0], kn_emb2.shape[0], kn_emb2.shape[1])
+
+        return torch.sigmoid(self.prednet_full1(torch.cat((batch_stu_vector, kn_vector), dim=2)))
 
     def apply_clipper(self):
         clipper = NoneNegClipper()

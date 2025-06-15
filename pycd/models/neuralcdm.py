@@ -43,3 +43,5 @@ class NeuralCDM(BaseCDModel):
         x = self.drop2(torch.sigmoid(self.fc2(x)))
         y = torch.sigmoid(self.fc3(x)).view(-1)
         return y
+    def get_all_knowledge_emb(self):
+        return torch.sigmoid(self.student_emb.weight).detach().cpu().numpy()

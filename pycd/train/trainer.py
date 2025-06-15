@@ -82,7 +82,7 @@ class Trainer:
                 self.scheduler.step()
         return sum(losses) / len(losses)
 
-    def eval_epoch(self, dataloader, metrics_fn, extra_inputs=None):
+    def eval_epoch(self, dataloader, metrics_fn, extra_inputs=None,extra_params=None):
         """
         在验证/测试集上评估，返回 metrics_fn 计算的结果。
         metrics_fn(trues, preds) 应返回单个指标或字典。
@@ -100,7 +100,7 @@ class Trainer:
                     pred = pred[0]                
                 preds.extend(pred.cpu().tolist())
                 trues.extend(batch[-1].cpu().tolist())
-        return metrics_fn(trues, preds)
+        return metrics_fn(self.model,trues, preds,extra_params)
 
     def fit(
         self,
@@ -108,7 +108,8 @@ class Trainer:
         val_loader,
         metrics_fn,
         epochs: int = 10,
-        extra_inputs=None
+        extra_inputs=None,
+        extra_params=None,
     ):
         """
         完整的训练-验证流程，支持早停、学习率调度与模型 checkpoint。
@@ -116,7 +117,7 @@ class Trainer:
         best_metric = None
         for epoch in range(1, epochs + 1):
             train_loss = self.train_epoch(train_loader, extra_inputs)
-            val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs)
+            val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs,extra_params)
             print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric}")
 
             # 保存最优模型
@@ -171,7 +172,7 @@ class Trainer4DisenGCD(Trainer):
         
         return sum(losses) / len(losses) if losses else 0.0
 
-    def eval_epoch(self, dataloader, metrics_fn, extra_inputs=None):
+    def eval_epoch(self, dataloader, metrics_fn, extra_inputs=None,extra_params=None):
         """
         在验证/测试集上评估，返回 metrics_fn 计算的结果。
         metrics_fn(trues, preds) 应返回单个指标或字典。
@@ -195,38 +196,5 @@ class Trainer4DisenGCD(Trainer):
                 output = output_1.view(-1)
                 preds.extend(output.cpu().tolist())
                 trues.extend(batch[-1].cpu().tolist())
-        return metrics_fn(trues, preds)
+        return metrics_fn(self.model,trues, preds,extra_params)
 
-    def fit(
-        self,
-        train_loader,
-        val_loader,
-        metrics_fn,
-        epochs: int = 10,
-        extra_inputs=None
-    ):
-        """
-        完整的训练-验证流程，支持早停、学习率调度与模型 checkpoint。
-        """
-        best_metric = None
-        for epoch in range(1, epochs + 1):
-            train_loss = self.train_epoch(train_loader, extra_inputs)
-            val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs)
-            print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric}")
-
-            # 保存最优模型
-            if self.ckpt_path is not None:
-                if best_metric is None or val_metric > best_metric:
-                    best_metric = val_metric
-                    torch.save(self.model.state_dict(), self.ckpt_path)
-                    print(f"  → Saved best model to {self.ckpt_path}")
-
-            # 早停判断
-            if self.early_stop is not None:
-                if self.early_stop.step(val_metric):
-                    print(f"  → Early stopping at epoch {epoch}")
-                    break
-
-        # 训练结束后，加载最优参数
-        if self.ckpt_path is not None:
-            self.model.load_state_dict(torch.load(self.ckpt_path))
