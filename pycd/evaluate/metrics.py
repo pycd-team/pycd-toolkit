@@ -80,6 +80,11 @@ def doa(model,trues, preds,extra_params,mode="sample_approx"):
     logs.dropna(subset=required_cols, inplace=True)
 
     mas_level=model.get_all_knowledge_emb()
+    # 检查是否支持DOA计算 - 必须在使用mas_level之前
+    if mas_level is None:
+        print(f"Warning: {model.__class__.__name__} does not support DOA calculation")
+        return 0.0
+    
     if torch.is_tensor(mas_level):
         mas_level = mas_level.detach().cpu().numpy()
     q_matrix=extra_params["q_matrix"]

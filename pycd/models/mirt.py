@@ -139,3 +139,13 @@ class MIRT(BaseCDModel):
         b = torch.squeeze(self.mirt_net.b(exer_id), dim=-1)
         
         return a, b
+
+    def get_all_knowledge_emb(self):
+        """
+        返回学生在各个能力维度上的参数
+        Returns:
+            numpy.ndarray: shape (n_students, n_concepts)
+        """
+        all_student_ids = torch.arange(self.mirt_net.user_num).to(self.mirt_net.theta.weight.device)
+        theta = self.mirt_net.theta(all_student_ids)
+        return theta.detach().cpu().numpy()

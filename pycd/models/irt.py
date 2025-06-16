@@ -176,3 +176,17 @@ class IRT(BaseCDModel):
         c = torch.sigmoid(c)
         
         return a, b, c
+
+    def get_all_knowledge_emb(self):
+        """
+        IRT模型不支持知识点级别的能力建模，返回None
+        这样DOA计算函数可以优雅地处理这种情况
+        """
+        import warnings
+        warnings.warn(
+            "IRT model does not support knowledge-specific ability modeling. "
+            "DOA calculation will return NaN.",
+            UserWarning,
+            stacklevel=2
+        )
+        return None

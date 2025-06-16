@@ -29,5 +29,9 @@ class BaseCDModel(nn.Module):
         self.eval()
         with torch.no_grad():
             return self.forward(*args, **kwargs)
+    
     def get_all_knowledge_emb(self):
-        pass
+        """
+        默认返回None，表示模型不支持DOA计算
+        """
+        return None

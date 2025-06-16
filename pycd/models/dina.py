@@ -149,3 +149,19 @@ class DINA(BaseCDModel):
     def load(self, filepath):
         self.dina_net.load_state_dict(torch.load(filepath))
         logging.info("load parameters from %s" % filepath)
+    
+    def get_all_knowledge_emb(self):
+        """
+        返回学生在各知识点上的掌握状态
+        Returns:
+            numpy.ndarray: shape (n_students, n_concepts), 值为0或1
+        """
+        all_student_ids = torch.arange(self.dina_net._user_num).to(self.dina_net.theta.weight.device)
+        theta = self.dina_net.theta(all_student_ids)
+        
+        if hasattr(self.dina_net, 'sign'):  # STE版本
+            knowledge_state = (theta > 0).float()
+        else:
+            knowledge_state = (torch.sigmoid(theta) > 0.5).float()
+        
+        return knowledge_state.detach().cpu().numpy()
