@@ -365,6 +365,42 @@ class DisenGCD(nn.Module):
         计算损失。
         """
         return nn.NLLLoss()(pred, label.long())
+    def get_all_knowledge_emb(self):
+          
+        all_stu_emb = self.stu_emb(self.index).to(self.device)
+        exer_emb = self.exer_emb(self.exer_index).to(self.device)
+        kn_emb = self.kn_emb(self.k_index).to(self.device)
+
+  
+        all_emb = torch.cat((all_stu_emb,exer_emb,kn_emb),0)
+        all_stu_emb1 = self.FusionLayer1(all_emb, self.node_type, self.map)
+        all_stu_emb2 = all_stu_emb1[self.knowledge_dim+self.exer_n:self.stu_n + self.exer_n+self.stu_n, :]
+        #all_stu_emb2 = all_stu_emb1[1747:3714, :]
+
+        exer_emb1,kn_emb1 = self.FusionLayer3(exer_emb,kn_emb)
+        exer_emb2,kn_emb2 = self.FusionLayer4(exer_emb,kn_emb1)
+
+
+
+        batch_exer_emb = exer_emb2  # 32 123
+        batch_exer_vector = batch_exer_emb.repeat(1, batch_exer_emb.shape[1]).reshape(batch_exer_emb.shape[0],
+                                                                                      batch_exer_emb.shape[1],
+                                                                                      batch_exer_emb.shape[1])
+
+        # get batch student data
+        batch_stu_emb = all_stu_emb2  # 32 123
+        batch_stu_vector = batch_stu_emb.repeat(1, batch_stu_emb.shape[1]).reshape(batch_stu_emb.shape[0],
+                                                                                   batch_stu_emb.shape[1],
+                                                                                   batch_stu_emb.shape[1])
+
+        # get batch knowledge concept data
+        kn_vector = kn_emb2.repeat(batch_stu_emb.shape[0], 1).reshape(batch_stu_emb.shape[0], kn_emb.shape[0],
+                                                                     kn_emb.shape[1])
+
+
+        # C认知诊
+        
+        return batch_stu_vector + kn_vector
 
 
 

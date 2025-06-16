@@ -272,7 +272,7 @@ class WandbTrainer:
         """
         return getattr(self.trainer, name)
 
-    def fit(self, train_loader, val_loader, metrics_fn, epochs=10, extra_inputs=None):
+    def fit(self, train_loader, val_loader, metrics_fn, epochs=10, extra_inputs=None,extra_params=None):
         """
         包装原始的 fit 方法，添加 wandb 日志记录
         """
@@ -282,7 +282,7 @@ class WandbTrainer:
         for epoch in range(1, epochs + 1):
             # 使用原始 trainer 训练和评估
             train_loss = self.trainer.train_epoch(train_loader, extra_inputs)
-            val_metric = self.trainer.eval_epoch(val_loader, metrics_fn, extra_inputs)
+            val_metric = self.trainer.eval_epoch(val_loader, metrics_fn, extra_inputs,extra_params)
             
             # 更新学习率调度器
             # if self.trainer.scheduler:

@@ -1,9 +1,10 @@
 # PYCD/pycd/evaluate/metrics.py
 import numpy as np
 from sklearn.metrics import accuracy_score, roc_auc_score, mean_squared_error
+import joblib,tqdm
+import pandas as pd
 
-
-def accuracy(trues, preds, threshold=0.5):
+def accuracy(model,trues, preds,extra_params, threshold=0.5):
     """
     Classification accuracy.
 
@@ -19,7 +20,7 @@ def accuracy(trues, preds, threshold=0.5):
     return accuracy_score(trues, preds_bin)
 
 
-def auc(trues, preds):
+def auc(model,trues, preds,extra_params,):
     """
     Area Under the Receiver Operating Characteristic Curve (AUC).
 
@@ -33,7 +34,7 @@ def auc(trues, preds):
     return roc_auc_score(trues, preds)
 
 
-def rmse(trues, preds):
+def rmse(model,trues, preds,extra_params):
     """
     Root Mean Squared Error.
 
@@ -47,49 +48,193 @@ def rmse(trues, preds):
     return mean_squared_error(trues, preds, squared=False)
 
 
-def doa(proficiencies, q_matrix, logs):
-    """
-    Degree of Agreement (DOA) for cognitive diagnosis interpretability.
+def doa(model,trues, preds,extra_params,mode="sample_approx"):
+    eval_logs_source = extra_params["eval_logs"]
+    # --- Log Loading and Preprocessing (same as before) ---
+    if isinstance(eval_logs_source, str):
+        try:
+            # Wrap pandas read_csv if it's expected to be slow, though usually fast
+            # For very large files, consider chunked reading if applicable
+            logs = pd.read_csv(eval_logs_source)
+            
+            
+        except FileNotFoundError:
+            print(f"Error: Log file not found at {eval_logs_source}")
+            return float('nan')
+    elif isinstance(eval_logs_source, pd.DataFrame):
+        logs = eval_logs_source.copy()
+       
+        
+    else:
+        raise ValueError("eval_logs must be a path to a CSV file or a pandas DataFrame.")
 
-    Args:
-        proficiencies (np.ndarray): shape (n_students, n_concepts), student's proficiency vectors
-        q_matrix (np.ndarray): shape (n_exercises, n_concepts), binary relevance matrix
-        logs (list of tuples): each tuple is (student_id, exercise_id, correctness)
+    required_cols = ['user_id', 'question_id', 'correct']
+    for col in required_cols:
+        if col not in logs.columns:
+            print(f"Error: Log data missing required column '{col}'.")
+            return float('nan')
+        logs[col] = pd.to_numeric(logs[col], errors='coerce')
 
-    Returns:
-        float: average DOA across concepts
-    """
-    n_students, n_concepts = proficiencies.shape
+    logs.dropna(subset=required_cols, inplace=True)
+
+    mas_level=model.get_all_knowledge_emb()
+    q_matrix=extra_params["q_matrix"]
+    n_students =mas_level.shape[0]
     n_exercises = q_matrix.shape[0]
+    r_matrix = np.full((n_students, n_exercises), -1, dtype=int)
+    if(mode=="sample_approx"):
+        method_func=calculate_doa_refined_k
+    elif(mode=="approx"):
+        method_func=calculate_doa_approx_k
+    elif(mode=="original"):
+        method_func=calculate_doa_original_k
 
-    # Build response matrix, initialize with nan for missing
-    responses = np.full((n_students, n_exercises), np.nan)
-    for s_id, e_id, r in logs:
-        responses[s_id, e_id] = r
+    
+    if not logs.empty:
+        s_ids = (logs['user_id'].values - 1)
+        e_ids = (logs['question_id'].values - 1)
+        r_values = logs['correct'].values.astype(np.float32)
 
-    doa_scores = []
-    # Iterate each concept
-    for k in range(n_concepts):
-        prof_k = proficiencies[:, k]
-        # All ordered student pairs where prof[a] > prof[b]
-        a_idx, b_idx = np.where(prof_k[:, None] > prof_k[None, :])
-        Z = len(a_idx)
-        if Z == 0:
-            continue
-        # Exercises involving concept k
-        ex_idxs = np.where(q_matrix[:, k] == 1)[0]
-        if len(ex_idxs) == 0:
-            continue
-        sum_ratio = 0.0
-        for a, b in zip(a_idx, b_idx):
-            ra = responses[a, ex_idxs]
-            rb = responses[b, ex_idxs]
-            # Only consider exercises both attempted
-            mask = ~np.isnan(ra) & ~np.isnan(rb)
-            cnt = mask.sum()
-            if cnt > 0:
-                sum_ratio += np.sum(ra[mask] > rb[mask]) / cnt
-        doa_k = sum_ratio / Z
-        doa_scores.append(doa_k)
+        valid_s_mask = (s_ids >= 0) & (s_ids < n_students)
+        valid_e_mask = (e_ids >= 0) & (e_ids < n_exercises)
+        valid_mask = valid_s_mask & valid_e_mask
+        
+        s_ids_valid_int = s_ids[valid_mask].astype(int)
+        e_ids_valid_int = e_ids[valid_mask].astype(int)
 
-    return float(np.mean(doa_scores)) if doa_scores else float('nan')
+        if s_ids_valid_int.size > 0:
+            r_matrix[s_ids_valid_int, e_ids_valid_int] = r_values[valid_mask]
+    know_n = q_matrix.shape[1]
+    # 使用joblib并行计算每个k的DOA
+    doa_k_list = joblib.Parallel(n_jobs=-1)(
+        joblib.delayed(method_func)(mas_level, q_matrix, r_matrix, k) 
+        for k in tqdm(range(know_n), desc=f"Calculating with {method_func.__name__}")
+    )
+    return np.mean([val for val in doa_k_list if not np.isnan(val)])
+
+# 1. 原始DOA计算
+def calculate_doa_original_k(mas_level, q_matrix, r_matrix, k):
+    n_students, _ = mas_level.shape
+    
+    # 找出所有模型认为a优于b的学生对
+    delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
+    student_pairs = np.argwhere(delta_matrix)
+    
+    question_hask = np.where(q_matrix[:, k] != 0)[0]
+    
+    if len(student_pairs) == 0 or len(question_hask) == 0:
+        return 0.0
+        
+    ratios = []
+    for a, b in student_pairs:
+        # 对每个学生对，计算其经验优越概率
+        num_ab = 0
+        den_ab = 0
+        for j in question_hask:
+            # 检查两人是否都作答了该题
+            if r_matrix[a, j] != -1 and r_matrix[b, j] != -1:
+                # 检查得分是否不同
+                if r_matrix[a, j] != r_matrix[b, j]:
+                    den_ab += 1
+                    if r_matrix[a, j] > r_matrix[b, j]:
+                        num_ab += 1
+        
+        if den_ab > 0:
+            ratios.append(num_ab / den_ab)
+            
+    return np.mean(ratios) if ratios else 0.0
+
+# 2. 快速近似DOA计算
+def calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k):
+    n_students, _ = mas_level.shape
+    
+    numerator = 0
+    denominator = 0
+    
+    # I(F_ak > F_bk)
+    delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
+    
+    # 找出与k相关的习题
+    question_hask = np.where(q_matrix[:, k] != 0)[0]
+
+    for j in question_hask:
+        # J(j, a, b): 两人都作答了该题
+        attempted_mask = r_matrix[:, j] != -1
+        mask_2d = np.logical_and(attempted_mask.reshape(-1, 1), attempted_mask.reshape(1, -1))
+        
+        # I(r_aj > r_bj)
+        r_j = r_matrix[:, j]
+        delta_r_matrix = r_j.reshape(-1, 1) > r_j.reshape(1, -1)
+        
+        # I(r_aj != r_bj)
+        I_matrix = r_j.reshape(-1, 1) != r_j.reshape(1, -1)
+
+        # 累加分子和分母
+        # I(F>F) & J(j,a,b) & I(r>r)
+        numerator_j = np.logical_and(delta_matrix, np.logical_and(mask_2d, delta_r_matrix))
+        # I(F>F) & J(j,a,b) & I(r!=r)
+        denominator_j = np.logical_and(delta_matrix, np.logical_and(mask_2d, I_matrix))
+        
+        numerator += np.sum(numerator_j)
+        denominator += np.sum(denominator_j)
+
+    return (numerator / denominator) if denominator != 0 else 0.0
+
+# 3. 采样修正的DOA计算
+def calculate_doa_refined_k(mas_level, q_matrix, r_matrix, k, sample_size=1000):
+    # 步骤1: 计算快速近似值
+    doa_approx = calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k)
+    
+    # 步骤2: 采样以估计修正项
+    # 找出所有模型认为a优于b的学生对
+    delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
+    all_pairs = np.argwhere(delta_matrix)
+    
+    if len(all_pairs) < sample_size:
+        sample_pairs = all_pairs
+    else:
+        sample_indices = np.random.choice(len(all_pairs), size=sample_size, replace=False)
+        sample_pairs = all_pairs[sample_indices]
+        
+    question_hask = np.where(q_matrix[:, k] != 0)[0]
+    
+    if len(sample_pairs) == 0 or len(question_hask) == 0:
+        return doa_approx # 无法修正，返回近似值
+
+    # 对每个采样对，计算p_ab和D_ab
+    p_samples = []
+    D_samples = []
+    for a, b in sample_pairs:
+        num_ab = 0
+        den_ab = 0
+        for j in question_hask:
+            if r_matrix[a, j] != -1 and r_matrix[b, j] != -1:
+                if r_matrix[a, j] != r_matrix[b, j]:
+                    den_ab += 1
+                    if r_matrix[a, j] > r_matrix[b, j]:
+                        num_ab += 1
+        if den_ab > 0:
+            p_samples.append(num_ab / den_ab)
+            D_samples.append(den_ab)
+
+    if not p_samples:
+         return doa_approx # 无法修正
+         
+    p_samples = np.array(p_samples)
+    D_samples = np.array(D_samples)
+
+    # 步骤3: 计算估计的修正项
+    E_p = np.mean(p_samples)
+    E_D = np.mean(D_samples)
+    
+    if E_D == 0:
+        return doa_approx
+
+    # cov(p, D) = E[p*D] - E[p]*E[D]
+    cov_p_D = np.mean(p_samples * D_samples) - E_p * E_D
+    correction_term = cov_p_D / E_D
+    
+    # 步骤4: 得到最终的精确近似值
+    doa_refined = doa_approx - correction_term
+    
+    return doa_refined

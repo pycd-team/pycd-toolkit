@@ -7,6 +7,7 @@ import torch.nn.functional as f
 import numpy as np
 import scipy.sparse as sp
 import numbers
+from pycd.models import BaseCDModel
 from torch.utils.data import DataLoader
 from scipy.special import expit
 from pandas import read_csv
@@ -436,9 +437,17 @@ class HSCD_Net(nn.Module):
         convolved_knowledge_emb = self.convolution(self.knowledge_emb, self.knowledge_adj)
         knowledge_feature = f.leaky_relu(self.knowledge_emb2feature(convolved_knowledge_emb), negative_slope=self.leaky)
         return knowledge_feature.detach().cpu().numpy()
+    def get_all_knowledge_emb(self):
+        convolved_student_emb = self.convolution(self.student_emb, self.student_adj)
+        convolved_knowledge_emb = self.convolution(self.knowledge_emb, self.knowledge_adj)
+
+        student_feature = f.leaky_relu(self.student_emb2feature(convolved_student_emb), negative_slope=self.leaky)
+        knowledge_feature = f.leaky_relu(self.knowledge_emb2feature(convolved_knowledge_emb), negative_slope=self.leaky)
+
+        return torch.sigmoid(student_feature @ knowledge_feature.T).detach().cpu().numpy()
 
 
-class HyperCDM(nn.Module):
+class HyperCDM(BaseCDModel):
     def __init__(self, student_num, exercise_num, knowledge_num,
                  feature_dim, emb_dim, layers, device='cuda'):
         super(HyperCDM, self).__init__()
@@ -467,6 +476,9 @@ class HyperCDM(nn.Module):
         """
         labels = labels.to(dtype=preds.dtype)  # 自动转换成 preds 的 dtype
         return nn.functional.binary_cross_entropy(preds, labels)
+    
+    def get_all_knowledge_emb(self):
+        return self.net.get_all_knowledge_emb()
 
     def hyper_build(self, response_logs, q_matrix, r_matrix):
         """
