@@ -150,7 +150,7 @@ def calculate_doa_original_k(mas_level, q_matrix, r_matrix, k):
 
 # 2. 快速近似DOA计算
 def calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k):
-    n_students, _ = mas_level.shape
+    n_students = mas_level.shape[0]
     
     numerator = 0
     denominator = 0
@@ -196,6 +196,11 @@ def calculate_doa_refined_k(mas_level, q_matrix, r_matrix, k, sample_size=1000):
     
     # 步骤2: 采样以估计修正项
     # 找出所有模型认为a优于b的学生对
+    if hasattr(mas_level, 'cpu'):  # 如果是torch tensor
+        mas_level_np = mas_level.cpu().numpy()
+    else:
+        mas_level_np = mas_level
+   
     delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
     all_pairs = np.argwhere(delta_matrix)
     
