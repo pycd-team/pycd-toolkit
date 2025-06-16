@@ -1,7 +1,9 @@
 # PYCD/pycd/evaluate/metrics.py
 import numpy as np
 from sklearn.metrics import accuracy_score, roc_auc_score, mean_squared_error
-import joblib,tqdm
+import torch
+import joblib
+from tqdm import tqdm
 import pandas as pd
 
 def accuracy(model,trues, preds,extra_params, threshold=0.5):
@@ -78,6 +80,8 @@ def doa(model,trues, preds,extra_params,mode="sample_approx"):
     logs.dropna(subset=required_cols, inplace=True)
 
     mas_level=model.get_all_knowledge_emb()
+    if torch.is_tensor(mas_level):
+        mas_level = mas_level.detach().cpu().numpy()
     q_matrix=extra_params["q_matrix"]
     n_students =mas_level.shape[0]
     n_exercises = q_matrix.shape[0]
@@ -108,7 +112,7 @@ def doa(model,trues, preds,extra_params,mode="sample_approx"):
     # 使用joblib并行计算每个k的DOA
     doa_k_list = joblib.Parallel(n_jobs=-1)(
         joblib.delayed(method_func)(mas_level, q_matrix, r_matrix, k) 
-        for k in tqdm(range(know_n), desc=f"Calculating with {method_func.__name__}")
+        for k in tqdm(range(know_n), desc=f"Calculating DOA")
     )
     return np.mean([val for val in doa_k_list if not np.isnan(val)])
 
@@ -168,6 +172,11 @@ def calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k):
         
         # I(r_aj != r_bj)
         I_matrix = r_j.reshape(-1, 1) != r_j.reshape(1, -1)
+
+        # move cpu
+        delta_matrix = delta_matrix.cpu().numpy() if isinstance(delta_matrix, torch.Tensor) else delta_matrix
+        mask_2d = mask_2d.cpu().numpy() if isinstance(mask_2d, torch.Tensor) else mask_2d
+        delta_r_matrix = delta_r_matrix.cpu().numpy() if isinstance(delta_r_matrix, torch.Tensor) else delta_r_matrix
 
         # 累加分子和分母
         # I(F>F) & J(j,a,b) & I(r>r)

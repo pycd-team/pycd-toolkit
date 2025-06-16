@@ -283,7 +283,6 @@ class WandbTrainer:
             # 使用原始 trainer 训练和评估
             train_loss = self.trainer.train_epoch(train_loader, extra_inputs)
             val_metric = self.trainer.eval_epoch(val_loader, metrics_fn, extra_inputs,extra_params)
-            
             # 更新学习率调度器
             # if self.trainer.scheduler:
             #     try:
