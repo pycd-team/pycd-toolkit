@@ -18,7 +18,8 @@ dname2paths = {
     "nips_task34": "../data/nips_task34/train_task_3_4.csv",
     "slp_math": "../data/slp_math/term-mat.csv",
     "jiuzhang": "../data/jiuzhang/practice_record_dump_0~2025.02.25_clean_add_info.csv",
-    "peiyou": "../data/peiyou/grade3_students_b_200.csv"
+    "peiyou": "../data/peiyou/grade3_students_b_200.csv",
+    "jiuzhang_g3": "../data/jiuzhang_g3/practice_record_dump_0~2025.02.25_clean_add_info_grade3_kc_question_mapping_norepeat.csv"
 }
 
 # 配置文件路径
@@ -40,5 +41,5 @@ if __name__ == "__main__":
     print(args)
 
     dname, writef = process_raw_data(args.dataset_name, dname2paths, args.split_mode, args.time_info, args.test_ratio, args.min_seq_len)
-
+    
     split_dataset(dname, writef, args.dataset_name, configf, args.min_seq_len, args.split_mode, args.time_info, args.test_ratio, args.n_folds, args.seed)
