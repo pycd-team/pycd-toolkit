@@ -230,12 +230,19 @@ def save_test_predictions(test_loader, model, exp_dir, device='cuda'):
             
             # 收集结果
             for i in range(len(user_ids)):
+                # 安全地提取张量值，处理0维张量情况
+                def safe_item(tensor):
+                    if tensor.dim() == 0:  # 0维张量
+                        return tensor.item()
+                    else:  # 1维或更高维张量
+                        return tensor.cpu().item()
+
                 predictions.append({
-                    'user_id': int(user_ids[i].cpu().item()),
-                    'question_id': int(item_ids[i].cpu().item()),
-                    'correct': float(labels[i].cpu().item()),
-                    'predict_correct': int(pred_labels[i].cpu().item()),
-                    'predict_proba': float(probs[i].cpu().item())
+                    'user_id': int(safe_item(user_ids[i])),
+                    'question_id': int(safe_item(item_ids[i])),
+                    'correct': float(safe_item(labels[i])),
+                    'predict_correct': int(safe_item(pred_labels[i])),
+                    'predict_proba': float(safe_item(probs[i]))
                 })
     
     # 保存为CSV格式
