@@ -6,14 +6,14 @@ import hashlib
 from collections import defaultdict
 from tqdm import tqdm
 from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str, change2timestamp, split_sequences_by_time_gap, improved_smart_sequence_merge
-KEYS = ["user_id", "kc", "jy_question_id"]
+KEYS = ["user_id", "kc_en", "question_id"]
 
 def process_knowledge_list(kc):
     """
     Handling knowledge list strings, unifying formats and replacing commas, underscores
     """
-    return kc.replace(',', '@@@@').replace('，', '@@@@')
-
+    return kc.replace(', ', '@@').replace(',', '@')     # for grade=3 
+    
 def process_data(
     read_file: str,
     write_file: str,
@@ -50,17 +50,22 @@ def process_data(
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
+    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    orig_order = df["user_id"].astype(str).unique().tolist()
+    
     # 数据清洗
     df['tmp_index'] = range(len(df))
     _df = df.copy()
     
     # 处理知识点列表
-    _df.loc[:, 'kc'] = _df['kc'].apply(process_knowledge_list)
+    _df.loc[:, 'kc_en'] = _df['kc_en'].apply(process_knowledge_list)
+    unique_kc = _df['kc_en'].unique().tolist()
+    print(len(unique_kc), "unique knowledge points found")
+
+    _df = _df[_df['kc_en'] != ""]
+    _df = _df.dropna(subset=['user_id', 'question_id', 'kc_en', 'is_correct', 'created_at'])
     
-    _df = _df[_df['kc'] != ""]
-    _df = _df.dropna(subset=['user_id', 'jy_question_id', 'kc', 'is_correct', 'created_at'])
-    
-    _df.loc[:, 'jy_question_id'] = _df['jy_question_id'].astype(str).apply(replace_text)
+    _df.loc[:, 'question_id'] = _df['question_id'].astype(str).apply(replace_text)
     # 验证数据格式
     assert all(_df['is_correct'].isin([0, 1])), "答案格式不正确"
     
@@ -72,6 +77,9 @@ def process_data(
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(_df, KEYS, stares)
     print(f"after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
+    # 将处理后的数据赋回给df，确保后续处理使用正确的数据
+    df = _df.copy()
+    
     
     # 记录「原始用户第一次出现」的顺序，用于之后排序
     orig_order = df["user_id"].astype(str).unique().tolist()
@@ -82,7 +90,7 @@ def process_data(
     if mode == 1:
         df2 = df.sort_values(by=["user_id", "tmp_index"])
         processed_df = df2.drop_duplicates(
-            subset=["user_id", "jy_question_id"],
+            subset=["user_id", "question_id"],
             keep="first",
             ignore_index=True
         )
@@ -105,8 +113,8 @@ def process_data(
 
     for user_id in processed_df["user_id"].unique():
         user_block = processed_df[processed_df["user_id"] == user_id]
-        corrects = user_block[user_block["is_correct"] == 1]["jy_question_id"].unique()
-        incorrects = user_block[user_block["is_correct"] == 0]["jy_question_id"].unique()
+        corrects = user_block[user_block["is_correct"] == 1]["question_id"].unique()
+        incorrects = user_block[user_block["is_correct"] == 0]["question_id"].unique()
 
         h = int(hashlib.md5(str(user_id).encode()).hexdigest(), 16) % 2**32
         rng = np.random.RandomState(h ^ seed)
@@ -129,7 +137,7 @@ def process_data(
 
         for pid in test_set:
             mask = (processed_df["user_id"] == user_id) & (
-                processed_df["jy_question_id"] == pid
+                processed_df["question_id"] == pid
             )
             processed_df.loc[mask, "is_test"] = True
 
@@ -201,8 +209,8 @@ def process_data(
         # 按时间戳 + 原始 index 排序
         block = block.sort_values(by=["created_at", "tmp_index"])
         seq_len = len(block)
-        seq_problems = block["jy_question_id"].tolist()
-        seq_skills = block["kc"].tolist()
+        seq_problems = block["question_id"].tolist()
+        seq_skills = block["kc_en"].tolist()
         seq_ans = block["is_correct"].astype(int).tolist()
         seq_times = block["created_at"].tolist()
         seq_costs = ['NA'] * seq_len
