@@ -19,7 +19,9 @@ dname2paths = {
     "slp_math": "../data/slp_math/term-mat.csv",
     "jiuzhang": "../data/jiuzhang/practice_record_dump_0~2025.02.25_clean_add_info.csv",
     "peiyou": "../data/peiyou/grade3_students_b_200.csv",
-    "jiuzhang_g3": "../data/jiuzhang_g3/practice_record_dump_0~2025.02.25_clean_add_info_grade3_kc_question_mapping_norepeat.csv"
+    "jiuzhang_g3": "../data/jiuzhang_g3/grade_3_data_en.csv",
+    "jiuzhang_g4_g5": "../data/jiuzhang_g4_g5/grade_4_5_data.csv"
+    "jiuzhang_g7": "../data/jiuzhang_g7/grade_7_data.csv"
 }
 
 # 配置文件路径
