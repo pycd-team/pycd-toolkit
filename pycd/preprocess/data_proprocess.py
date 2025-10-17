@@ -107,8 +107,12 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_
         from .peiyou_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len, dq2c) 
     
-    elif dataset_name == "jiuzhang" or dataset_name == "jiuzhang_g3":
-        from .jiuzhang_preprocess import read_data_from_csv
+    elif dataset_name == "jiuzhang_g3":
+        from .jiuzhang_g3_preprocess import read_data_from_csv
+        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len)
+
+    elif dataset_name == "jiuzhang_g4_g5" or dataset_name == "jiuzhang_g7":
+        from .jiuzhang_g4_g5_g7_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len)
     
     else:
