@@ -130,9 +130,112 @@ bash run_agents.sh
 
 
 
-# Baselines复现
+# 项目结构
 
-- NeuralCDM（侯明良）
-- RCD（侯明良）
-- KaNCD（白友恒）
-- MIRT（白友恒）
+```bash
+PYCD/
+├── examples/                               # 示例和实验脚本
+│   ├── data_preprocess.py                  # 数据集处理入口
+│   ├── example_dina.py                     # DINA模型示例
+│   ├── example_disengcd.py                 # DisengCD模型示例
+│   ├── example_hypercdm.py                 # HyperCDM模型示例
+│   ├── example_icdm.py                     # ICDM模型示例
+│   ├── example_irt.py                      # IRT模型示例
+│   ├── example_kancd.py                    # KANCD模型示例
+│   ├── example_kscd.py                     # KSCD模型示例
+│   ├── example_mirt.py                     # MIRT模型示例
+│   ├── example_neuralcdm.py                # NeuralCDM模型示例
+│   ├── example_orcdf.py                    # ORCDF模型示例
+│   ├── example_rcd.py                      # RCD模型示例
+│   ├── example_scd.py                      # SCD模型示例
+│   ├── generate_sweeps.py                  # 生成超参数搜索配置
+│   ├── run_sweeps.py                       # 运行超参数搜索
+│   ├── start_sweep.sh                      # 启动搜索脚本
+│   ├── wandb_train_test.py                 # WandB训练测试
+│   ├── wandb_utils.py                      # WandB工具函数
+│   └── seedwandb/                          # WandB配置文件
+│       ├── dina.yaml
+│       ├── disengcd.yaml
+│       ├── hypercdm.yaml
+│       ├── icdm.yaml
+│       ├── irt.yaml
+│       ├── kancd.yaml
+│       ├── kscd.yaml
+│       ├── mirt.yaml
+│       ├── neuralcdm.yaml
+│       ├── orcdf.yaml
+│       ├── rcd.yaml
+│       └── scd.yaml
+├── data/                                   # 数据处理模块
+│   ├── __init__.py
+│   ├── dataset.py                          # 数据加载器
+│   ├── graph_utils.py                      # RCD中建图相关方法
+│   ├── utils.py                            # 数据处理工具函数
+│   └── assist2009/                         # ASSISTments 2009数据集
+│       ├── data.txt
+│       ├── id_mapping.json
+│       ├── q_matrix.csv
+│       ├── que_kc_lookup.txt
+│       ├── skill_builder_data_corrected_collapsed.csv
+│       ├── test.csv
+│       ├── test_problems.json
+│       └── train_valid.csv
+├── pycd/                                   # 核心包
+│   ├── __init__.py
+│   ├── configs/                            # 配置模块
+│   │   └── __init__.py
+│   ├── models/                             # 模型实现
+│   │   ├── __init__.py
+│   │   ├── base.py                         # 基础模型类
+│   │   ├── dina.py                         # DINA模型
+│   │   ├── disengcd.py                     # DisengCD模型
+│   │   ├── hypercdm.py                     # HyperCDM模型
+│   │   ├── icdm.py                         # ICDM模型
+│   │   ├── init_model.py                   # 模型初始化
+│   │   ├── irt.py                          # IRT模型
+│   │   ├── kancd.py                        # KANCD模型
+│   │   ├── kscd.py                         # KSCD模型
+│   │   ├── mirt.py                         # MIRT模型
+│   │   ├── neuralcdm.py                    # NeuralCDM模型
+│   │   ├── orcdf.py                        # ORCDF模型
+│   │   ├── rcd.py                          # RCD模型
+│   │   └── scd.py                          # SCD模型
+│   ├── train/                              # 训练模块
+│   │   ├── __init__.py
+│   │   └── trainer.py                      # 训练器
+│   ├── evaluate/                           # 评估模块
+│   │   ├── __init__.py
+│   │   └── metrics.py                      # 评估指标
+│   ├── utils/                              # 工具模块
+│   │   ├── __init__.py
+│   │   ├── config.py                       # 配置工具
+│   │   ├── logging.py                      # 日志工具
+│   │   └── utils.py                        # 通用工具函数
+│   └── preprocess/                         # 数据预处理模块
+│       ├── __init__.py
+│       ├── assist2009_preprocess.py        # ASSISTments 2009预处理
+│       ├── assist2012_preprocess.py        # ASSISTments 2012预处理
+│       ├── assist2017_preprocess.py        # ASSISTments 2017预处理
+│       ├── data_proprocess.py              # 通用数据预处理
+│       ├── ednet_preprocess.py             # EdNet预处理
+│       ├── frcsub_preprocess.py            # FrcSub预处理
+│       ├── jiuzhang_g4_g5_g7_preprocess.py # 九章算术预处理
+│       ├── jiuzhang_preprocess.py          # 九章算术预处理
+│       ├── junyi_preprocess.py             # Junyi预处理
+│       ├── math1_preprocess.py             # Math1预处理
+│       ├── math2_preprocess.py             # Math2预处理
+│       ├── nipd_task34_preprocess.py       # NIPD Task34预处理
+│       ├── nips_task34_preprocess.py       # NIPS Task34预处理
+│       ├── peiyou_preprocess.py            # 培优预处理
+│       ├── slp_math_preprocess.py          # SLP Math预处理
+│       ├── split_datasets.py               # 数据集分割
+│       └── utils.py                        # 预处理工具函数
+├── configs/                                # 全局配置
+│   ├── __init__.py
+│   └── data_config.json                    # 数据配置
+├── setup.py                                # 安装配置
+├── requirements.txt                        # 依赖包列表
+├── README.md                               # 项目说明
+└── .gitignore                              # Git忽略文件
+
+```
