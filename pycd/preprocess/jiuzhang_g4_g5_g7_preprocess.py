@@ -6,7 +6,7 @@ import hashlib
 from collections import defaultdict
 from tqdm import tqdm
 from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str, change2timestamp, split_sequences_by_time_gap, improved_smart_sequence_merge
-KEYS = ["user_id", "kc_en", "question_id"]
+KEYS = ["user_id", "kc", "question_id"]
 
 def process_knowledge_list(kc):
     """
@@ -58,12 +58,12 @@ def process_data(
     _df = df.copy()
     
     # 处理知识点列表
-    _df.loc[:, 'kc_en'] = _df['kc_en'].apply(process_knowledge_list)
-    unique_kc = _df['kc_en'].unique().tolist()
+    _df.loc[:, 'kc'] = _df['kc'].apply(process_knowledge_list)
+    unique_kc = _df['kc'].unique().tolist()
     print(len(unique_kc), "unique knowledge points found")
 
-    _df = _df[_df['kc_en'] != ""]
-    _df = _df.dropna(subset=['user_id', 'question_id', 'kc_en', 'is_correct', 'created_at'])
+    _df = _df[_df['kc'] != ""]
+    _df = _df.dropna(subset=['user_id', 'question_id', 'kc', 'is_correct', 'created_at'])
     
     _df.loc[:, 'question_id'] = _df['question_id'].astype(str).apply(replace_text)
     # 验证数据格式
@@ -210,7 +210,7 @@ def process_data(
         block = block.sort_values(by=["created_at", "tmp_index"])
         seq_len = len(block)
         seq_problems = block["question_id"].tolist()
-        seq_skills = block["kc_en"].tolist()
+        seq_skills = block["kc"].tolist()
         seq_ans = block["is_correct"].astype(int).tolist()
         seq_times = block["created_at"].tolist()
         seq_costs = ['NA'] * seq_len
