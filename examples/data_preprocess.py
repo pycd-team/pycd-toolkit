@@ -1,7 +1,7 @@
 import os, sys
 import argparse
 
-from pycd.preprocess import data_proprocess, process_raw_data
+from pycd.preprocess import data_preprocess, process_raw_data
 
 from pycd.preprocess.split_datasets import main as split_dataset
 

@@ -1,12 +1,13 @@
 # pycd/utils/logging.py
 import datetime
 import logging
-import sys, os
+import sys
+import os
 def init_logger(level: int = logging.INFO, log_file: str = None):
     """
-    初始化全局日志：
-      - level: 日志级别，默认为 INFO
-      - log_file: 如果不为 None，则把日志同时写入该文件
+    Initialize the global logger.
+      - level: logging level, defaults to INFO
+      - log_file: if not None, also write logs to this file
     """
     handlers = [logging.StreamHandler()]
     if log_file:
