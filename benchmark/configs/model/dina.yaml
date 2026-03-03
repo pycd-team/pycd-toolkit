@@ -1,0 +1,7 @@
+hidden_dim: 30
+ste: 1
+max_slip: 0.4
+max_guess: 0.4
+lr: 0.001
+batch_size: 128
+epochs: 30

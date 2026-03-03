@@ -1,0 +1,5 @@
+latent_dim: 15
+a_range: 2.0
+lr: 0.001
+batch_size: 128
+epochs: 30

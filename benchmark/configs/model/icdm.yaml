@@ -1,0 +1,9 @@
+gcnlayers: 3
+dim: 16
+agg_type: mean
+cdm_type: glif
+khop: 3
+weight_reg: 0.001
+lr: 0.001
+batch_size: 512
+epochs: 30

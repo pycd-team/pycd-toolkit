@@ -1,0 +1,12 @@
+n_hid: 64
+dropout1: 0.5
+dropout2: 0.5
+ratio: 0.8
+k: 1
+lam_seq: 0.9
+lam_res: 0.9
+weight_decay: 0.001
+alr: 0.0003
+lr: 0.002
+batch_size: 256
+epochs: 30

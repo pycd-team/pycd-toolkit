@@ -1,0 +1,6 @@
+feature_dim: 512
+emb_dim: 16
+layers: 5
+lr: 0.001
+batch_size: 64
+epochs: 20
