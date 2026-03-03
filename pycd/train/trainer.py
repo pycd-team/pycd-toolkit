@@ -37,7 +37,7 @@ class EarlyStopping:
 
 class Trainer:
     """
-    通用训练器：负责训练、验证/测试循环；支持早停、学习率调度与模型 checkpoint。
+    General-purpose trainer: handles train/validation/test loops with early stopping, LR scheduling, and model checkpointing.
     """
     def __init__(
         self,
@@ -84,8 +84,8 @@ class Trainer:
 
     def eval_epoch(self, dataloader, metrics_fn, extra_inputs=None,extra_params=None):
         """
-        在验证/测试集上评估，返回 metrics_fn 计算的结果。
-        metrics_fn(trues, preds) 应返回单个指标或字典。
+        Evaluate on validation/test set and return the result computed by metrics_fn.
+        metrics_fn(trues, preds) should return a scalar or dict.
         """
         self.model.eval()
         preds, trues = [], []
@@ -96,7 +96,7 @@ class Trainer:
                     pred = self.model(*batch[:-1], *extra_inputs)
                 else:
                     pred = self.model(*batch[:-1])
-                if isinstance(pred, tuple):  #orcdf forward返回logits和extra_loss，取前者
+                if isinstance(pred, tuple):  # orcdf forward returns (logits, extra_loss); take the first
                     pred = pred[0]                
                 preds.extend(pred.cpu().tolist())
                 trues.extend(batch[-1].cpu().tolist())
@@ -112,7 +112,7 @@ class Trainer:
         extra_params=None,
     ):
         """
-        完整的训练-验证流程，支持早停、学习率调度与模型 checkpoint。
+        Full train-validation loop with early stopping, LR scheduling, and checkpointing.
         """
         best_metric = None
         for epoch in range(1, epochs + 1):
@@ -120,20 +120,20 @@ class Trainer:
             val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs,extra_params)
             print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric}")
 
-            # 保存最优模型
+            # Save best model
             if self.ckpt_path is not None:
                 if best_metric is None or val_metric > best_metric:
                     best_metric = val_metric
                     torch.save(self.model.state_dict(), self.ckpt_path)
                     print(f"  → Saved best model to {self.ckpt_path}")
 
-            # 早停判断
+            # Early stopping check
             if self.early_stop is not None:
                 if self.early_stop.step(val_metric):
                     print(f"  → Early stopping at epoch {epoch}")
                     break
 
-        # 训练结束后，加载最优参数
+        # Load best checkpoint after training
         if self.ckpt_path is not None:
             self.model.load_state_dict(torch.load(self.ckpt_path))
 
@@ -167,20 +167,20 @@ class Trainer4DisenGCD(Trainer):
             self.optimizer.step()
                 
             losses.append(loss_w.item())
-            # 更新进度条描述
+            # Update progress bar
             progress_bar.set_description(f"Train (loss={loss_w.item():.4f})")
         
         return sum(losses) / len(losses) if losses else 0.0
 
     def eval_epoch(self, dataloader, metrics_fn, extra_inputs=None,extra_params=None):
         """
-        在验证/测试集上评估，返回 metrics_fn 计算的结果。
-        metrics_fn(trues, preds) 应返回单个指标或字典。
+        Evaluate on validation/test set and return the result computed by metrics_fn.
+        metrics_fn(trues, preds) should return a scalar or dict.
         """
         self.model.eval()
         preds, trues = [], []
-        
-        with torch.no_grad():  # 不计算梯度
+
+        with torch.no_grad():
             for batch in tqdm(dataloader, desc='Eval'):
                 batch = [x.to(self.device) for x in batch]
                 if extra_inputs:

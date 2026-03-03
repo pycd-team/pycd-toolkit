@@ -205,8 +205,8 @@ class RCD(nn.Module):
     
     def loss(self, preds, labels):
         """
-        preds: Tensor of shape [B, 1] — 表示正类概率
-        labels: Tensor of shape [B] or [B, 1] — 标签（0或1）
+        preds: Tensor of shape [B, 1] — predicted positive class probability
+        labels: Tensor of shape [B] or [B, 1] — labels (0 or 1)
         origin implement: NLLLoss + log_softmax
         """
         if preds.dim() > 1 and preds.size(1) == 1:
@@ -215,7 +215,7 @@ class RCD(nn.Module):
             labels = labels.squeeze(1)
 
         loss_fn = nn.BCELoss()
-        return loss_fn(preds, labels.float())  # 注意要转换成 float 类型
+        return loss_fn(preds, labels.float())  # Note: must convert to float type
 
 
 

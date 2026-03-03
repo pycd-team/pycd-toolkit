@@ -10,56 +10,56 @@ from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str
 KEYS = ["UserId", "SubjectId_level3_str", "QuestionId"]
 
 def load_nips_data(primary_data_path, meta_data_dir, task_name):
-    """加载NIPS数据集
-    
-    数据来源: https://competitions.codalab.org/competitions/25449 
-    文档: https://arxiv.org/abs/2007.12061
+    """Load NIPS dataset.
+
+    Source: https://competitions.codalab.org/competitions/25449
+    Paper: https://arxiv.org/abs/2007.12061
 
     Args:
-        primary_data_path (str): 主数据路径
-        meta_data_dir (str): 元数据目录
-        task_name (str): 任务名称，如task_1_2或task_3_4
+        primary_data_path (str): path to primary data file
+        meta_data_dir (str): directory containing metadata files
+        task_name (str): task name, e.g. task_1_2 or task_3_4
 
     Returns:
-        DataFrame: 合并后的数据框
+        DataFrame: merged data frame
     """
-    print("开始加载数据")
+    print("Loading data...")
     answer_metadata_path = os.path.join(meta_data_dir, f"answer_metadata_{task_name}.csv")
     question_metadata_path = os.path.join(meta_data_dir, f"question_metadata_{task_name}.csv")
     subject_metadata_path = os.path.join(meta_data_dir, f"subject_metadata.csv")
     
     df_primary = pd.read_csv(primary_data_path)
-    print(f"主数据长度: {len(df_primary)}")
+    print(f"Primary data length: {len(df_primary)}")
     
-    # 添加时间戳
+    # Add timestamps
     df_answer = pd.read_csv(answer_metadata_path)
     df_answer['answer_timestamp'] = df_answer['DateAnswered'].apply(change2timestamp)
-    # 确保时间戳是毫秒级别的
+    # Ensure timestamps are in milliseconds
     if not ((df_answer['answer_timestamp'] > 1000000000000).any()):
         df_answer['answer_timestamp'] = (df_answer['answer_timestamp'] * 1000).astype(int)
     
     df_question = pd.read_csv(question_metadata_path)
     df_subject = pd.read_csv(subject_metadata_path)
     
-    # 只保留level 3
+    # Keep only level 3
     keep_subject_ids = set(df_subject[df_subject['Level'] == 3]['SubjectId'])
     df_question['SubjectId_level3'] = df_question['SubjectId'].apply(lambda x: set(eval(x)) & keep_subject_ids)
     
-    # 合并数据
-    df_merge = df_primary.merge(df_answer[['AnswerId', 'answer_timestamp']], how='left')  # 合并答题时间
-    df_merge = df_merge.merge(df_question[["QuestionId", "SubjectId_level3"]], how='left')  # 合并问题主题
+    # Merge data
+    df_merge = df_primary.merge(df_answer[['AnswerId', 'answer_timestamp']], how='left')  # merge answer timestamps
+    df_merge = df_merge.merge(df_question[["QuestionId", "SubjectId_level3"]], how='left')  # merge question subjects
     df_merge['SubjectId_level3_str'] = df_merge['SubjectId_level3'].apply(lambda x: "_".join([str(i) for i in x]) if isinstance(x, set) else "")
     
-    print(f"合并后数据长度: {len(df_merge)}")
-    print("数据加载完成")
-    print(f"学生数量: {df_merge['UserId'].unique().size}")
-    print(f"问题数量: {df_merge['QuestionId'].unique().size}")
+    print(f"Merged data length: {len(df_merge)}")
+    print("Data loading complete")
+    print(f"Student count: {df_merge['UserId'].unique().size}")
+    print(f"Question count: {df_merge['QuestionId'].unique().size}")
     
     kcs = []
     for item in df_merge['SubjectId_level3'].values:
         if isinstance(item, set):
             kcs.extend(item)
-    print(f"知识点数量: {len(set(kcs))}")
+    print(f"Concept count: {len(set(kcs))}")
     
     return df_merge
 def process_data(
@@ -73,46 +73,46 @@ def process_data(
     min_seq_len: int = 15,
     seed: int = 42,
 ):
-    """处理CSV数据并输出到TXT文件，支持三种不同的处理模式
+    """Process CSV data and output to TXT file. Supports three processing modes.
 
     Args:
-        read_file (str): 输入CSV文件路径
-        write_file (str): 输出TXT文件路径
-        mode (int): 处理模式 (1, 2, 或 3)
-        time_gap_weeks (int): 时间间隔阈值(周)，大于0时会切分序列
-        seed (int): 随机种子
-        test_ratio (float): 测试集比例，默认0.2（20%）
-        min_seq_len (int): 序列合并时的最小长度要求，默认15
-        sample_size (int): 采样用户数，默认5000
+        read_file (str): input CSV file path
+        write_file (str): output TXT file path
+        mode (int): processing mode (1, 2, or 3)
+        time_gap_weeks (int): time-gap threshold in weeks; splits sequences when > 0
+        seed (int): random seed
+        test_ratio (float): test set ratio, default 0.2 (20%)
+        min_seq_len (int): minimum sequence length for merging, default 15
+        sample_size (int): number of users to sample, default 5000
     """
     set_seed(seed)
     stares = []
 
     # -------------------
-    # 1. 读取、初步统计、清洗
+    # 1. Read, initial statistics, and cleaning
     # -------------------
-    # 加载数据
+    # Load data
     df = load_nips_data(read_file, meta_data_dir, task_name)
     
-    # 数据统计
+    # Data statistics
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
-    # 数据清洗和预处理
+    # Data cleaning and preprocessing
     df['tmp_index'] = range(len(df))
     df = df.dropna(subset=["UserId", "answer_timestamp", "SubjectId_level3_str", "IsCorrect", "QuestionId"])
     
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
 
-    # 转换IsCorrect为数值类型
+    # Convert IsCorrect to numeric type
     df['IsCorrect'] = df['IsCorrect'].astype(int)
     
-    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    # Record order of first appearance of each user (for later sorting)
     orig_order = df["UserId"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. 模式1：保留每个用户对每题的第一次答题
+    # 2. Mode 1: keep each user's first response to each question
     # -------------------
     if mode == 1:
         sorted_data = df.sort_values(
@@ -127,18 +127,18 @@ def process_data(
                 seen.add(key)
         processed_df = pd.DataFrame(processed_records)
     elif mode in [2, 3]:
-        raise NotImplementedError(f"模式{mode}尚未实现，请使用模式1")
+        raise NotImplementedError(f"Mode {mode} not implemented; please use mode 1")
     else:
-        raise ValueError(f"不支持的处理模式: {mode}")
+        raise ValueError(f"Unsupported processing mode: {mode}")
 
-    # 过滤掉序列长度<min_seq_len的学生
+    # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('UserId').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['UserId'].isin(valid_students)]
-    print(f"过滤前学生数: {len(student_seq_lens)}, 过滤后学生数: {len(valid_students)}, 移除了 {len(student_seq_lens) - len(valid_students)} 名学生")
+    print(f"Before filter: {len(student_seq_lens)}, After filter: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
     
     # -------------------
-    # 3. 分层抽取测试集
+    # 3. Stratified test set sampling
     # -------------------
     processed_df["is_test"] = False
     user_test_problems = {}
@@ -175,15 +175,15 @@ def process_data(
 
         user_test_problems[str(user_id)] = set(test_set)
 
-    # 打印测试集分布
+    # Print test set distribution
     tc = processed_df["is_test"].sum()
-    print(f"已标记 {tc} 个测试样本（{tc/len(processed_df):.2%}）")
+    print(f"Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
-        f"训练集正确率: {processed_df[~processed_df['is_test']]['IsCorrect'].mean():.4f}, "
-        f"测试集正确率: {processed_df[processed_df['is_test']]['IsCorrect'].mean():.4f}"
+        f"Train accuracy: {processed_df[~processed_df['is_test']]['IsCorrect'].mean():.4f}, "
+        f"Test accuracy: {processed_df[processed_df['is_test']]['IsCorrect'].mean():.4f}"
     )
 
-    # 保存测试集详情
+    # Save test set details
     test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     with open(test_info_path, "w") as f:
@@ -194,7 +194,7 @@ def process_data(
         json.dump(out, f, indent=2)
 
     # -------------------
-    # 4. 时间间隔切分 & 合并（可选）
+    # 4. Time-interval split & merge (optional)
     # -------------------
     if time_gap_weeks > 0:
         before_cnt = processed_df["UserId"].nunique()
@@ -206,15 +206,15 @@ def process_data(
         )
         after_cnt = processed_df["UserId"].nunique()
         print(
-            f"切分前用户数 {before_cnt}，切分后用户数 {after_cnt}；"
-            f"测试样本仍为 {processed_df['is_test'].sum()}"
+            f"Before split: {before_cnt} users, after split: {after_cnt} users;"
+            f"test samples: {processed_df['is_test'].sum()}"
         )
 
-    # 确保测试标记没丢
-    assert processed_df["is_test"].sum() > 0, "错误：测试集标记丢失！"
+    # Ensure test marks are not lost
+    assert processed_df["is_test"].sum() > 0, "Error: test set marks lost!"
 
     # -------------------
-    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # 5. Generate final UID list by original occurrence order + suffix
     # -------------------
     processed_df["UserId"] = processed_df["UserId"].astype(str)
     all_ids = processed_df["UserId"].unique().tolist()
@@ -226,19 +226,19 @@ def process_data(
         try:
             base_idx = orig_order.index(base)
         except ValueError:
-            # 如果在原始顺序中找不到（可能是切分后的新ID），放到最后
+            # If not found in original order (may be a new split ID), append at end
             base_idx = len(orig_order)
         return (base_idx, suffix)
 
     processed_students = sorted(all_ids, key=sort_key)
 
     # -------------------
-    # 6. 组装输出 lines
+    # 6. Assemble output lines
     # -------------------
     user_inters = []
     for uid in processed_students:
         block = processed_df[processed_df["UserId"] == uid].copy()
-        # 按时间戳 + 原始 index 排序
+        # Sort by timestamp + original index
         block = block.sort_values(by=["tmp_index"])
         seq_len = len(block)
         seq_problems = block["QuestionId"].tolist()
@@ -263,13 +263,13 @@ def process_data(
         )
 
     # -------------------
-    # 7. 写文件
+    # 7. Write output file
     # -------------------
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     if os.path.exists(write_file):
         os.remove(write_file)
     write_txt(write_file, user_inters)
-    print(f"数据处理完成，结果已保存至 {write_file}")
+    print(f"Processing complete. Results saved to: {write_file}")
 
 
 def read_data_from_csv(
@@ -284,9 +284,9 @@ def read_data_from_csv(
     seed: int = 42,
     
 ):
-    """主入口：根据 split_mode 调用 process_data"""
+    """Main entry: call process_data based on split_mode."""
     if split_mode not in [1, 2, 3]:
-        raise ValueError(f"不支持的处理模式: {split_mode}")
+        raise ValueError(f"Unsupported processing mode: {split_mode}")
     process_data(
         read_file,
         write_file,

@@ -80,7 +80,7 @@ def doa(model,trues, preds,extra_params,mode="sample_approx"):
     logs.dropna(subset=required_cols, inplace=True)
 
     mas_level=model.get_all_knowledge_emb()
-    # 检查是否支持DOA计算 - 必须在使用mas_level之前
+    # Check whether DOA calculation is supported - must be done before using mas_level
     if mas_level is None:
         print(f"Warning: {model.__class__.__name__} does not support DOA calculation")
         return 0.0
@@ -114,35 +114,35 @@ def doa(model,trues, preds,extra_params,mode="sample_approx"):
         if s_ids_valid_int.size > 0:
             r_matrix[s_ids_valid_int, e_ids_valid_int] = r_values[valid_mask]
     know_n = q_matrix.shape[1]
-    # 使用joblib并行计算每个k的DOA
+    # Use joblib to compute DOA for each k in parallel
     doa_k_list = joblib.Parallel(n_jobs=-1)(
         joblib.delayed(method_func)(mas_level, q_matrix, r_matrix, k) 
         for k in tqdm(range(know_n), desc=f"Calculating DOA")
     )
     return np.mean([val for val in doa_k_list if not np.isnan(val)])
 
-# 1. 原始DOA计算
+# 1. Original DOA calculation
 def calculate_doa_original_k(mas_level, q_matrix, r_matrix, k):
     n_students, _ = mas_level.shape
-    
-    # 找出所有模型认为a优于b的学生对
+
+    # Find all student pairs where the model predicts a > b
     delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
     student_pairs = np.argwhere(delta_matrix)
-    
+
     question_hask = np.where(q_matrix[:, k] != 0)[0]
-    
+
     if len(student_pairs) == 0 or len(question_hask) == 0:
         return 0.0
-        
+
     ratios = []
     for a, b in student_pairs:
-        # 对每个学生对，计算其经验优越概率
+        # Compute empirical superiority probability for each student pair
         num_ab = 0
         den_ab = 0
         for j in question_hask:
-            # 检查两人是否都作答了该题
+            # Check if both students answered this question
             if r_matrix[a, j] != -1 and r_matrix[b, j] != -1:
-                # 检查得分是否不同
+                # Check if their scores differ
                 if r_matrix[a, j] != r_matrix[b, j]:
                     den_ab += 1
                     if r_matrix[a, j] > r_matrix[b, j]:
@@ -153,21 +153,21 @@ def calculate_doa_original_k(mas_level, q_matrix, r_matrix, k):
             
     return np.mean(ratios) if ratios else 0.0
 
-# 2. 快速近似DOA计算
+# 2. Fast approximate DOA calculation
 def calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k):
     n_students = mas_level.shape[0]
-    
+
     numerator = 0
     denominator = 0
-    
+
     # I(F_ak > F_bk)
     delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
-    
-    # 找出与k相关的习题
+
+    # Find questions related to concept k
     question_hask = np.where(q_matrix[:, k] != 0)[0]
 
     for j in question_hask:
-        # J(j, a, b): 两人都作答了该题
+        # J(j, a, b): both students answered question j
         attempted_mask = r_matrix[:, j] != -1
         mask_2d = np.logical_and(attempted_mask.reshape(-1, 1), attempted_mask.reshape(1, -1))
         
@@ -183,7 +183,7 @@ def calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k):
         mask_2d = mask_2d.cpu().numpy() if isinstance(mask_2d, torch.Tensor) else mask_2d
         delta_r_matrix = delta_r_matrix.cpu().numpy() if isinstance(delta_r_matrix, torch.Tensor) else delta_r_matrix
 
-        # 累加分子和分母
+        # Accumulate numerator and denominator
         # I(F>F) & J(j,a,b) & I(r>r)
         numerator_j = np.logical_and(delta_matrix, np.logical_and(mask_2d, delta_r_matrix))
         # I(F>F) & J(j,a,b) & I(r!=r)
@@ -194,14 +194,14 @@ def calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k):
 
     return (numerator / denominator) if denominator != 0 else 0.0
 
-# 3. 采样修正的DOA计算
+# 3. Sampling-corrected DOA calculation
 def calculate_doa_refined_k(mas_level, q_matrix, r_matrix, k, sample_size=1000):
-    # 步骤1: 计算快速近似值
+    # Step 1: compute fast approximation
     doa_approx = calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k)
-    
-    # 步骤2: 采样以估计修正项
-    # 找出所有模型认为a优于b的学生对
-    if hasattr(mas_level, 'cpu'):  # 如果是torch tensor
+
+    # Step 2: sample to estimate the correction term
+    # Find all student pairs where the model predicts a > b
+    if hasattr(mas_level, 'cpu'):  # if torch tensor
         mas_level_np = mas_level.cpu().numpy()
     else:
         mas_level_np = mas_level
@@ -218,9 +218,9 @@ def calculate_doa_refined_k(mas_level, q_matrix, r_matrix, k, sample_size=1000):
     question_hask = np.where(q_matrix[:, k] != 0)[0]
     
     if len(sample_pairs) == 0 or len(question_hask) == 0:
-        return doa_approx # 无法修正，返回近似值
+        return doa_approx  # cannot correct, return approximation
 
-    # 对每个采样对，计算p_ab和D_ab
+    # Compute p_ab and D_ab for each sampled pair
     p_samples = []
     D_samples = []
     for a, b in sample_pairs:
@@ -237,12 +237,12 @@ def calculate_doa_refined_k(mas_level, q_matrix, r_matrix, k, sample_size=1000):
             D_samples.append(den_ab)
 
     if not p_samples:
-         return doa_approx # 无法修正
-         
+        return doa_approx  # cannot correct
+
     p_samples = np.array(p_samples)
     D_samples = np.array(D_samples)
 
-    # 步骤3: 计算估计的修正项
+    # Step 3: compute estimated correction term
     E_p = np.mean(p_samples)
     E_D = np.mean(D_samples)
     
@@ -253,7 +253,7 @@ def calculate_doa_refined_k(mas_level, q_matrix, r_matrix, k, sample_size=1000):
     cov_p_D = np.mean(p_samples * D_samples) - E_p * E_D
     correction_term = cov_p_D / E_D
     
-    # 步骤4: 得到最终的精确近似值
+    # Step 4: compute final refined approximation
     doa_refined = doa_approx - correction_term
     
     return doa_refined

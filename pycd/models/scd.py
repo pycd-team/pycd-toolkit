@@ -8,7 +8,7 @@ from deap.gp import Primitive
 from inspect import isclass
 from torch.utils.data import TensorDataset, Dataset, DataLoader
 import scipy.special
-from pycd.train.trainer import  EarlyStopping  #新增早停
+from pycd.train.trainer import  EarlyStopping  # Added early stopping
 import os
 import operator
 from deap import base, creator, tools, gp, algorithms
@@ -187,7 +187,7 @@ def init_interaction_function(discrimination, proficiency, q_matrix_line):
 
 # from .interaction import GeneticInteractionFunc
 
-# interaction文件部分
+# interaction file section
 
 
 
@@ -196,7 +196,7 @@ def init_interaction_function(discrimination, proficiency, q_matrix_line):
 # from .utility import mut_uniform_with_pruning, sel_tournament, exam, init_interaction_function
 
 def log_metrics(metrics, wandb_instance):
-    """记录指标到wandb（如果启用）"""
+    """Log metrics to wandb (if enabled)."""
     if wandb_instance:
             wandb_instance.log(metrics)
 
@@ -278,14 +278,14 @@ class InteractionFunc:
 
     def train(self, population_size=200, ngen=10, cxpb=0.5, mutpb=0.1):
 
-        self.population = self.toolbox.population(n=population_size)  #定义群体
+        self.population = self.toolbox.population(n=population_size)  # define the population
         # create hall of fame to record best individual
         if self.hof is None:
             self.hof = tools.HallOfFame(maxsize=1)
         self.population, _ = algorithms.eaSimple(self.population, self.toolbox,
                                                  cxpb, mutpb, ngen,
                                                  stats=self.multi_statistics,
-                                                 halloffame=self.hof, verbose=False) # 更新群体
+                                                 halloffame=self.hof, verbose=False) # update the population
 
     def unpack(self, is_compiled=False):
         if self.hof:
@@ -356,7 +356,7 @@ class GeneticInteractionFunc:
         interaction_funcs_string.append(str(self.interaction.unpack()))
         self.interaction_funcs = interaction_funcs
         self.interaction_funcs_string = interaction_funcs_string
-        fun_str = str(self) #保存交互函数字符串
+        fun_str = str(self) # save interaction function string
         print("Final Function:", str(self))
         return fun_str
 
@@ -376,7 +376,7 @@ class GeneticInteractionFunc:
 
 
 # from .parameter import Parameter
-# parameter文件部分
+# parameter file section
 
 
 
@@ -384,7 +384,7 @@ class GeneticInteractionFunc:
 # from .utility import init_interaction_function
 
 
-class ComputeIF(nn.Module):  # 这里进行向量嵌入
+class ComputeIF(nn.Module):  # vector embedding is performed here
     def __init__(self,
                  student_number,
                  question_number,
@@ -428,17 +428,17 @@ class Parameter:
             for name, param in self.net.named_parameters():
                 if "weight" in name:
                     nn.init.xavier_normal_(param)
-        # 参数初始化
+        # parameter initialization
         self.net = self.net.to(device)
         self.net.train()
         loss_function = nn.BCELoss()
         optimizer = torch.optim.Adam(self.net.parameters(), lr=lr)
-        #学习率调度器定义
+        # learning rate scheduler definition
         scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='max', patience=3, factor=0.5)
-        #早停设置
+        # early stopping setup
         early_stop = EarlyStopping(patience=5, mode='max')
 
-        # 数据训练
+        # data training
         for epoch_i in range(1, epochs+1):
             epoch_losses = []
             for batch_data in tqdm(train_set, "Train"):
@@ -450,7 +450,7 @@ class Parameter:
                 pred: torch.Tensor = self.net(student_id,
                                                 question,
                                                 q_matrix_line,
-                                                self.interaction_function)  #实际用的网络结构是self.interaction_function 即为init_interaction_function，这个函数就是向量之间作了点乘
+                                                self.interaction_function)  # the actual network used is self.interaction_function, i.e. init_interaction_function, which computes the dot product between vectors
                 loss = loss_function(pred, y)
 
                 optimizer.zero_grad()
@@ -473,13 +473,13 @@ class Parameter:
             
             print(f"Parameter train: [Epoch {epoch_i}] Train Loss: {loss:.4f}, Val Metric: {auc}")
 
-            # 早停判断
+            # early stopping check
             if early_stop is not None:
                 if early_stop.step(auc):
                     print(f"  → Early stopping at epoch {epoch_i}")
                     break
 
-    # 测试
+    # Evaluation
     def evaluate(self, test_set, interaction_func, device="cuda"):
         self.net = self.net.to(device)
         self.net.eval()
@@ -513,7 +513,7 @@ class Parameter:
         self.interaction_function_string = interaction_func_str
 
 # from .eval import degree_of_agreement
-#eval文件部分
+# eval file section
 
 
 def accuracy(y_pred, y_true, threshold=0.5, weights=None):
@@ -578,7 +578,7 @@ def degree_of_agreement(q_matrix, proficiency, dataset):
     return np.mean(doaList)
 
 
-# 模型入口部分
+# Model entry point section
 
 class SymbolicCDM:
     def __init__(self,
@@ -606,15 +606,15 @@ class SymbolicCDM:
         self.q_matrix = q_matrix
         self.logs = dict({})
         self.device = device
-        self.saved_function = None # 用于保存最好交互函数
+        self.saved_function = None # used to save the best interaction function
 
     def train(self, epochs, nn_epochs, dir, lr, population_size, ngen, cxpb, mutpb, wandb_instance=None):
         # for logs
         wandb_instance = wandb_instance
         lr = lr
-        exp_dir = dir # 获取实验目录
+        exp_dir = dir # get experiment directory
         ckpt_path = os.path.join(exp_dir, 'best_interaction_fun.json')
-        # 这里的ckpt_path是交互函数的名称保存，不是网络参数
+        # ckpt_path here saves the name of the interaction function, not the network parameters
         print(f"model save to: {ckpt_path}")
 
         best_metric = None
@@ -626,27 +626,27 @@ class SymbolicCDM:
 
         for epoch in range(1, epochs+1):
 
-            self.parameter.train(self.train_set, self.valid_set, epochs=nn_epochs, lr=lr, wandb_instance=wandb_instance, device=self.device, init=(epoch == 1)) #训练
+            self.parameter.train(self.train_set, self.valid_set, epochs=nn_epochs, lr=lr, wandb_instance=wandb_instance, device=self.device, init=(epoch == 1)) # train
 
             print(f"The {epoch}-th epoch parameters optimization complete")
             # update arguments
-            arguments = self.parameter.unpack()  # 只是将tensor转换成np数组
+            arguments = self.parameter.unpack()  # simply converts tensors to np arrays
 
-            # 下面是一个传值的过程，从parameter(类：Parameter) -> interaction(类：GeneticInteractionFunc) -> 类InteractionFunc 
-            # 传递的是三个np数组 分别对应s_id，q_id，q_id((bacth,1))三个进行emb+sigmoid的结果
-            self.interaction.update(*arguments)  
+            # The following is a value-passing process: parameter (class: Parameter) -> interaction (class: GeneticInteractionFunc) -> class InteractionFunc
+            # Three np arrays are passed, corresponding to the emb+sigmoid results for s_id, q_id, and q_id ((batch, 1)) respectively
+            self.interaction.update(*arguments)
 
             # calculate degree of agreement
-            # doa = degree_of_agreement(self.q_matrix, arguments[0], self.valid_set)  # DOA时间有点久，验证的时候暂时不计算
-            # print(f"DOA in this epoch: {doa}")   
+            # doa = degree_of_agreement(self.q_matrix, arguments[0], self.valid_set)  # DOA takes a while; skipping calculation during validation for now
+            # print(f"DOA in this epoch: {doa}")
             # evaluate argument on valid set
 
-            # self.interaction.evaluation() 是同样的三个形状的向量进行预测，只是数据是测试集
-            # Training interaction function  训练互动功能
+            # self.interaction.evaluation() predicts using vectors of the same three shapes, but on the test set
+            # Training interaction function
             # print("Training interaction function...")
 
 
-            fun_str = self.interaction.train(population_size, ngen, cxpb, mutpb)  #训练 这一部分相当于用了遗传算法进行优化 self.interaction.train()这个train()里面会用一个其他类的train()进行参数优化
+            fun_str = self.interaction.train(population_size, ngen, cxpb, mutpb)  # train: this part uses a genetic algorithm for optimization; self.interaction.train() internally calls another class's train() for parameter optimization
 
             print(f"The {epoch}-th epoch interaction function complete")
             # Update interaction function
@@ -654,12 +654,12 @@ class SymbolicCDM:
                 log_metrics({
                     'interaction_train_epoch': epoch
                 }, wandb_instance)
-            self.parameter.update(self.interaction.function(), str(self.interaction))  #这里传递交互函数,把通过遗传算法优化好的函数进行传递，
+            self.parameter.update(self.interaction.function(), str(self.interaction))  # pass the interaction function here, transmitting the function optimized by the genetic algorithm
 
-            val_acc, val_auc, val_f1, val_rmse, current_function = self.interaction.evaluation(self.valid_set, self.saved_function)   # 应该是经过遗传算法优化以后再进行一个验证
+            val_acc, val_auc, val_f1, val_rmse, current_function = self.interaction.evaluation(self.valid_set, self.saved_function)   # perform validation after genetic algorithm optimization
 
 
-            # 这里用来选择最优的交互函数
+            # used to select the best interaction function
             if best_metric is None or val_auc > best_metric:
                 best_metric = val_auc
                 best_epoch = epoch
@@ -668,7 +668,7 @@ class SymbolicCDM:
                     json.dump({"Function": fun_str}, f, indent=4)
                 print(f"  → Saved best model to {ckpt_path}")
 
-            # 交互优化早停判断
+            # interaction optimization early stopping check
             if fun_early_stop is not None:
                 if fun_early_stop.step(val_auc):
                     print(f"  → Early stopping at epoch {epoch}")
@@ -676,7 +676,7 @@ class SymbolicCDM:
 
             print(f"Interaction Fun : Val Metric: {val_auc:.4f}")
 
-        #加载最优模型测试
+        # Load best model for testing
         if ckpt_path is not None:
             test_acc, test_auc, test_f1, test_rmse, _= self.interaction.evaluation(self.test_set, self.saved_function)
             # doa = None

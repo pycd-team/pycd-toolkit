@@ -11,13 +11,13 @@ import pickle
 from data.dataset import load_q_matrix,load_question_mapping
 
 def ensure_rcd_graph_files(dataset_name: str, data_dir: str = "data"):
-    """确保RCD模型所需的特定图文件存在"""
+    """Ensure the specific graph files required by the RCD model exist"""
     print("Checking RCD required graph files...")
     
     graph_dir = os.path.join(data_dir, dataset_name, "graph")
     os.makedirs(graph_dir, exist_ok=True)
     
-    # RCD需要的特定文件
+    # Specific files required by RCD
     required_files = {
         "KC-KC_Directed.txt": "Knowledge-Knowledge Directed Graph",
         "KC-KC_Undirected.txt": "Knowledge-Knowledge Undirected Graph", 
@@ -41,7 +41,7 @@ def ensure_rcd_graph_files(dataset_name: str, data_dir: str = "data"):
     for file_name, desc in missing_files:
         print(f"  - {file_name} ({desc})")
     
-    # 按依赖顺序构建
+    # Build in dependency order
     if any("KC-KC" in f[0] for f in missing_files):
         print("→ Constructing knowledge dependency graph...")
         construct_kc_kc_graph(dataset_name, data_dir)
@@ -59,11 +59,11 @@ def ensure_rcd_graph_files(dataset_name: str, data_dir: str = "data"):
 
 def construct_kc_kc_graph(dataset_name: str, data_dir: str = "data"):
     """
-    构建知识点之间的依赖图（KC-KC graph），输出为 Graph_KC-KC.txt。
+    Build the dependency graph between knowledge concepts (KC-KC graph), output as Graph_KC-KC.txt.
 
     Args:
-        dataset_name (str): 如 "assist2009"
-        data_dir (str): 数据主目录，默认 data
+        dataset_name (str): e.g. "assist2009"
+        data_dir (str): main data directory, default "data"
     """
     dataset_path = os.path.join(data_dir, dataset_name)
     data_path = os.path.join(dataset_path, "data.txt")
@@ -153,7 +153,7 @@ def construct_kc_kc_graph(dataset_name: str, data_dir: str = "data"):
 
 def process_edge(dataset_name: str, data_dir: str = "data"):
     """
-    对 Graph_KC-KC.txt 中的边进行处理，拆分为单向边（KC-KC_Directed.txt）和共现边（KC-KC_Undirected.txt）
+    Process edges from Graph_KC-KC.txt, splitting into directed edges (KC-KC_Directed.txt) and co-occurrence edges (KC-KC_Undirected.txt)
     """
     graph_dir = os.path.join(data_dir, dataset_name, "graph")
     input_file = os.path.join(graph_dir, "Graph_KC-KC.txt")
@@ -281,16 +281,16 @@ def construct_stu_ques_graph(dataset_name: str, data_dir: str = "data"):
 
 def construct_graph(dataset_name: str, graph_type: str, num_nodes: int, data_dir: str = "data"):
     """
-    构建 DGL 图对象，根据图类型加载图文件。
+    Build a DGL graph object by loading a graph file based on graph type.
 
     Args:
-        dataset_name (str): 数据集名称
+        dataset_name (str): dataset name
         graph_type (str): ['direct', 'undirect', 'k_from_e', 'e_from_k', 'u_from_e', 'e_from_u']
-        num_nodes (int): 图节点总数（由调用者提供）
-        data_dir (str): 数据主目录
+        num_nodes (int): total number of graph nodes (provided by the caller)
+        data_dir (str): main data directory
 
     Returns:
-        dgl.DGLGraph: 构建好的图对象
+        dgl.DGLGraph: the constructed graph object
     """
     file_map = {
         'direct': 'KC-KC_Directed.txt',
@@ -323,7 +323,7 @@ def construct_graph(dataset_name: str, graph_type: str, num_nodes: int, data_dir
     src, dst = zip(*edge_list)
     g.add_edges(src, dst)
 
-    # 对于 undirected 图类型，反向再添加一次边
+    # For the undirected graph type, add edges in the reverse direction as well
     if graph_type == 'undirect':
         g.add_edges(dst, src)
 
@@ -332,7 +332,7 @@ def construct_graph(dataset_name: str, graph_type: str, num_nodes: int, data_dir
 
 def get_node_count_for_graph(graph_type: str, dataset_name: str, data_dir: str = "data") -> int:
     """
-    根据图类型返回所需的节点数：
+    Return the required number of nodes based on graph type:
     - 'direct' / 'undirect' => knowledge_n
     - 'k_from_e' / 'e_from_k' => knowledge_n + exer_n
     - 'u_from_e' / 'e_from_u' => student_n + exer_n

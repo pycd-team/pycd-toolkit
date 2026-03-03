@@ -5,7 +5,7 @@ from pycd.preprocess import data_preprocess, process_raw_data
 
 from pycd.preprocess.split_datasets import main as split_dataset
 
-# 数据集路径配置
+# Dataset path configuration
 dname2paths = {
     "assist2009": "../data/assist2009/skill_builder_data_corrected_collapsed.csv",
     "math1": "../data/math1/math1.txt",
@@ -24,21 +24,21 @@ dname2paths = {
     "jiuzhang_g7": "../data/jiuzhang_g7/grade_7_data.csv"
 }
 
-# 配置文件路径
+# Configuration file path
 configf = "../configs/data_config.json"
 
 if __name__ == "__main__":
 
-    # 命令行参数设置
+    # Command-line argument settings
     
-    parser = argparse.ArgumentParser(description='教育数据处理工具 - 从原始CSV到标准数据集')
-    parser.add_argument('--dataset_name', type=str, required=True, help='数据集名称')
-    parser.add_argument('--min_seq_len', type=int, default=15, help='最小序列长度 (默认为15)')
-    parser.add_argument('--split_mode', type=int,  default=1, help='题目多次回答处理策略,1保留第1次交互,2取学生在题目上多次的平均acc,3平均acc+所有学生在该题的acc')
-    parser.add_argument('--time_info', type=int, default=0, help='是否考虑时间信息, 不考虑0, 考虑(1,2,4 week)')
-    parser.add_argument('--test_ratio', type=float, default=0.2, help='测试集比例')
-    parser.add_argument('--n_folds', type=int, default=5, help='交叉验证折数')
-    parser.add_argument('--seed', type=int, default=42, help='随机种子')
+    parser = argparse.ArgumentParser(description='Educational data processing tool - from raw CSV to standard dataset')
+    parser.add_argument('--dataset_name', type=str, required=True, help='Dataset name')
+    parser.add_argument('--min_seq_len', type=int, default=15, help='Min sequence length (default: 15)')
+    parser.add_argument('--split_mode', type=int,  default=1, help='Processing strategy for multiple answers to the same question: 1=keep the first interaction, 2=average acc of a student on the question, 3=average acc + all students acc on the question')
+    parser.add_argument('--time_info', type=int, default=0, help='Whether to consider time information: 0=no, (1,2,4 week)=yes')
+    parser.add_argument('--test_ratio', type=float, default=0.2, help='Test set ratio')
+    parser.add_argument('--n_folds', type=int, default=5, help='Number of cross-validation folds')
+    parser.add_argument('--seed', type=int, default=42, help='Random seed')
     args = parser.parse_args()
     print(args)
 

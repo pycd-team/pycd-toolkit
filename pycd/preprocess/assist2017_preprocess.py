@@ -25,22 +25,22 @@ def process_data(
     test_ratio: float = 0.2,
     min_seq_len: int = 15,
 ):
-    """处理CSV数据并输出到TXT文件，支持三种不同的处理模式
+    """Process CSV data and output to TXT file, supports three different processing modes
 
     Args:
-        read_file (str): 输入CSV文件路径
-        write_file (str): 输出TXT文件路径
-        mode (int): 处理模式 (1, 2, 或 3)
-        time_gap_weeks (int): 时间间隔阈值(周)，大于0时会切分序列
-        seed (int): 随机种子
-        test_ratio (float): 测试集比例，默认0.2（20%）
-        min_seq_len (int): 序列合并时的最小长度要求，默认15
+        read_file (str): Input CSV file path
+        write_file (str): Output TXT file path
+        mode (int): Processing mode (1, 2, or 3)
+        time_gap_weeks (int): Time interval threshold (weeks), greater than 0 will split sequences
+        seed (int): Random seed
+        test_ratio (float): Test set ratio, default 0.2 (20%)
+        min_seq_len (int): Minimum length requirement for sequence merging, default 15
     """
     set_seed(seed)
     stares = []
 
     # -------------------
-    # 1. 读取、初步统计、清洗
+    # 1. Read, initial statistics, cleaning
     # -------------------
     df = pd.read_csv(read_file, encoding="utf-8", low_memory=False)
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
@@ -54,7 +54,7 @@ def process_data(
     df = df.dropna(subset=["studentId", "problemId", "correct", "skill", "startTime"])
     df = df[df["correct"].isin([0, 1])]
 
-    # 转换时间单位 & 确保 correct 是浮点
+    # Convert time units & ensure correct is float
     df["timeTaken"] = df["timeTaken"].apply(lambda x: round(x * 1000))
     df["startTime"] = df["startTime"].apply(lambda t: int(t) * 1000)
     df["correct"] = df["correct"].astype(float)
@@ -66,11 +66,11 @@ def process_data(
         f"avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}"
     )
 
-    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    # Record the order of first appearance of original users, for later sorting
     orig_order = df["studentId"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. 模式1：保留每个用户对每题的第一次答题
+    # 2. Mode 1: Keep each user's first attempt per question
     # -------------------
     if mode == 1:
         sorted_data = df.sort_values(
@@ -85,17 +85,17 @@ def process_data(
                 seen.add(key)
         processed_df = pd.DataFrame(processed_records)
     elif mode in [2, 3]:
-        raise NotImplementedError(f"模式{mode}尚未实现，请使用模式1")
+        raise NotImplementedError(f"Mode {mode} is not implemented, please use mode 1")
     else:
-        raise ValueError(f"不支持的处理模式: {mode}")
+        raise ValueError(f"Unsupported processing mode: {mode}")
 
-    # 过滤掉序列长度<min_seq_len的学生
+    # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('studentId').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['studentId'].isin(valid_students)]
-    print(f"过滤前学生数: {len(student_seq_lens)}, 过滤后学生数: {len(valid_students)}, 移除了 {len(student_seq_lens) - len(valid_students)} 名学生")
+    print(f"Before filtering: {len(student_seq_lens)}, After filtering: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
     # -------------------
-    # 3. 分层抽取测试集
+    # 3. Stratified sampling of test set
     # -------------------
     processed_df["is_test"] = False
     user_test_problems = {}
@@ -132,15 +132,15 @@ def process_data(
 
         user_test_problems[str(user_id)] = set(test_set)
 
-    # 打印测试集分布
+    # Print test set distribution
     tc = processed_df["is_test"].sum()
-    print(f"已标记 {tc} 个测试样本（{tc/len(processed_df):.2%}）")
+    print(f"Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
-        f"训练集正确率: {processed_df[~processed_df['is_test']]['correct'].mean():.4f}, "
-        f"测试集正确率: {processed_df[processed_df['is_test']]['correct'].mean():.4f}"
+        f"Training set accuracy: {processed_df[~processed_df['is_test']]['correct'].mean():.4f}, "
+        f"Test set accuracy: {processed_df[processed_df['is_test']]['correct'].mean():.4f}"
     )
 
-    # 保存测试集详情
+    # Save test set details
     test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     with open(test_info_path, "w") as f:
@@ -151,7 +151,7 @@ def process_data(
         json.dump(out, f, indent=2)
 
     # -------------------
-    # 4. 时间间隔切分 & 合并（可选）
+    # 4. Time interval splitting & merging (optional)
     # -------------------
     if time_gap_weeks > 0:
         before_cnt = processed_df["studentId"].nunique()
@@ -163,15 +163,15 @@ def process_data(
         )
         after_cnt = processed_df["studentId"].nunique()
         print(
-            f"切分前用户数 {before_cnt}，切分后用户数 {after_cnt}；"
-            f"测试样本仍为 {processed_df['is_test'].sum()}"
+            f"Before splitting: {before_cnt}, After splitting: {after_cnt}; "
+            f"Test samples still {processed_df['is_test'].sum()}"
         )
 
-    # 确保测试标记没丢
-    assert processed_df["is_test"].sum() > 0, "错误：测试集标记丢失！"
+    # Ensure test labels are not lost
+    assert processed_df["is_test"].sum() > 0, "Error: Test set labels lost!"
 
     # -------------------
-    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # 5. Generate final UID list by original occurrence order + suffix
     # -------------------
     processed_df["studentId"] = processed_df["studentId"].astype(str)
     all_ids = processed_df["studentId"].unique().tolist()
@@ -185,12 +185,12 @@ def process_data(
     processed_students = sorted(all_ids, key=sort_key)
 
     # -------------------
-    # 6. 组装输出 lines
+    # 6. Assemble output lines
     # -------------------
     user_inters = []
     for uid in processed_students:
         block = processed_df[processed_df["studentId"] == uid].copy()
-        # 按时间戳 + 原始 index 排序
+        # Sort by timestamp + original index
         block = block.sort_values(by=["startTime", "index"])
 
         seq_problems = block["problemId"].tolist()
@@ -214,13 +214,13 @@ def process_data(
         )
 
     # -------------------
-    # 7. 写文件
+    # 7. Write file
     # -------------------
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     if os.path.exists(write_file):
         os.remove(write_file)
     write_txt(write_file, user_inters)
-    print(f"数据处理完成，结果已保存至 {write_file}")
+    print(f"Data processing completed, results saved to {write_file}")
 
 
 def read_data_from_csv(
@@ -232,9 +232,9 @@ def read_data_from_csv(
     seed: int = 42,
     min_seq_len: int = 15,
 ):
-    """主入口：根据 split_mode 调用 process_data"""
+    """Main entry: Call process_data based on split_mode"""
     if split_mode not in [1, 2, 3]:
-        raise ValueError(f"不支持的处理模式: {split_mode}")
+        raise ValueError(f"Unsupported processing mode: {split_mode}")
     process_data(
         read_file,
         write_file,

@@ -21,74 +21,65 @@ def init_logger(level: int = logging.INFO, log_file: str = None):
 
 def get_experiment_dir(base_dir, model_name, dataset_name, params=None, seed=None):
     """
-    生成实验目录路径 - 通用版本，自动排序参数，fold放最后
-    
-    格式: {model_name}_{dataset_name}_{sorted_param_values}_{fold}_{seed}_{timestamp}
-    
+    Generate an experiment directory path. Parameters are sorted alphabetically; fold is placed last.
+
+    Format: {model_name}_{dataset_name}_{sorted_param_values}_{fold}_{seed}_{timestamp}
+
     Args:
-        base_dir: 基础目录
-        model_name: 模型名称
-        dataset_name: 数据集名称
-        params: 字典，包含所有需要记录的参数
-        seed: 随机种子
-    
+        base_dir: base directory
+        model_name: model name
+        dataset_name: dataset name
+        params: dict of all parameters to record in the path
+        seed: random seed
+
     Returns:
-        str: 实验目录路径
+        str: experiment directory path
     """
     import datetime
-    
-    # 获取当前时间戳
+
     timestamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
-    
-    # 基础目录名
+
     dirname = f"{model_name}_{dataset_name}"
-    
+
     if params:
-        # 跳过这些标准参数，不放在路径中
+        # Skip these standard params from the path
         skip_params = {'device', 'save_dir', 'data_dir', 'base_dir'}
-        
-        # 收集所有非跳过的参数
+
         values = []
         fold_value = None
-        
-        # 按字母顺序排序参数（除了fold）
+
+        # Sort params alphabetically (excluding fold)
         sorted_params = sorted([k for k in params.keys() if k not in skip_params])
-        
+
         for param_name in sorted_params:
             v = params[param_name]
-            
+
             if isinstance(v, (tuple, list)):
-                # 元组或列表用-连接
+                # Join tuples/lists with '-'
                 values.append('-'.join(map(str, v)))
             elif isinstance(v, float):
-                # 浮点数格式化
                 if v < 0.001:
-                    values.append(f"{v:.0e}")  # 科学计数法
+                    values.append(f"{v:.0e}")  # scientific notation
                 else:
                     values.append(str(v))
             else:
                 values.append(str(v))
-        
-        # 处理fold参数（放最后）
+
+        # Handle fold (append last)
         if 'fold' in params:
             fold_value = params['fold']
-        
-        # 添加参数值到目录名
+
         if values:
             dirname += "_" + "_".join(values)
-        
-        # 添加fold（如果存在）
+
         if fold_value is not None:
             dirname += f"_{fold_value}"
-    
-    # 添加种子
+
     if seed is not None:
         dirname += f"_{seed}"
-    
-    # 添加时间戳
+
     dirname += f"_{timestamp}"
 
-    # 创建完整的实验目录路径
     exp_dir = os.path.join(base_dir, dirname)
     os.makedirs(exp_dir, exist_ok=True)
     
@@ -96,13 +87,13 @@ def get_experiment_dir(base_dir, model_name, dataset_name, params=None, seed=Non
     
 def save_experiment_config(exp_dir, model_name, dataset_name, model_params):
     """
-    保存实验配置到文件
-    
+    Save experiment configuration to a file.
+
     Args:
-        exp_dir: 实验目录路径
-        model_name: 模型名称
-        dataset_name: 数据集名称
-        model_params: 模型参数字典
+        exp_dir: experiment directory path
+        model_name: model name
+        dataset_name: dataset name
+        model_params: model parameter dict
     """
     config_path = os.path.join(exp_dir, 'config.txt')
     with open(config_path, 'w') as f:

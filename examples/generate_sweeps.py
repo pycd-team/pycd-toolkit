@@ -16,11 +16,11 @@ def main(params):
     all_dir = params["all_dir"]
     launch_file = params["launch_file"]
     
-    # 确保输出目录存在
+    # Ensure the output directory exists
     if not os.path.exists(all_dir):
         os.makedirs(all_dir)
     
-    # 加载wandb配置
+    # Load wandb configuration
     WANDB_API_KEY = os.getenv("WANDB_API_KEY")
     if WANDB_API_KEY is None:
         try:
@@ -36,78 +36,78 @@ def main(params):
     with open(launch_file, "w") as fallsh:
         pre = f"WANDB_API_KEY={WANDB_API_KEY} wandb sweep "
         
-        # 遍历所有数据集
+        # Iterate over all datasets
         for dataset_name in dataset.split(","):
-            # 遍历所有模型
+            # Iterate over all models
             for model in model_names.split(","):
-                # 构建源yaml文件路径
+                # Build the source yaml file path
                 fpath = os.path.join(src_dir, f"{model}.yaml")
                 
-                # 检查源文件是否存在
+                # Check if the source file exists
                 if not os.path.exists(fpath):
                     print(f"Warning: Source file {fpath} does not exist. Skipping.")
                     continue
                 
-                # 读取源YAML文件内容
+                # Read the source YAML file contents
                 with open(fpath, "r") as fin:
                     yaml_content = fin.read()
                 
-                # 解析YAML为Python对象
+                # Parse YAML into a Python object
                 try:
                     yaml_dict = yaml.safe_load(yaml_content)
                 except Exception as e:
                     print(f"Error parsing YAML in {fpath}: {e}")
                     continue
                 
-                # 遍历所有fold
+                # Iterate over all folds
                 for fold in folds.split(","):
-                    # 创建目标yaml文件名
+                    # Create the target yaml filename
                     fname = f"{dataset_name}_{model}_{fold}.yaml"
                     ftarget = os.path.join(all_dir, fname)
                     
-                    # 修改YAML对象
+                    # Modify the YAML object
                     modified_yaml = yaml_dict.copy()
                     
-                    # 检查参数中是否有dataset_name或dataset并更新
+                    # Check if parameters contain dataset_name or dataset and update accordingly
                     if 'parameters' in modified_yaml:
                         if 'dataset_name' in modified_yaml['parameters']:
-                            # 如果有dataset_name，更新它
+                            # If dataset_name exists, update it
                             modified_yaml['parameters']['dataset_name']['values'] = [dataset_name]
                             print(f"Updated dataset_name to {dataset_name}")
                         elif 'dataset' in modified_yaml['parameters']:
-                            # 如果有dataset，更新它
+                            # If dataset exists, update it
                             modified_yaml['parameters']['dataset']['values'] = [dataset_name]
                             print(f"Updated dataset to {dataset_name}")
                         else:
-                            # 如果两者都没有，输出警告
+                            # If neither exists, print a warning
                             print(f"Warning: Neither dataset_name nor dataset found in {fpath}")
-                            # 添加dataset_name参数
+                            # Add dataset_name parameter
                             modified_yaml['parameters']['dataset_name'] = {'values': [dataset_name]}
                             print(f"Added dataset_name parameter with value {dataset_name}")
                     
-                    # 更新fold值
+                    # Update fold value
                     if 'parameters' in modified_yaml and 'fold' in modified_yaml['parameters']:
                         modified_yaml['parameters']['fold']['values'] = [int(fold)]
                     
-                    # 添加sweep名称
+                    # Add sweep name
                     modified_yaml_with_name = {
                         'name': f"{dataset_name}_{model}_{fold}"
                     }
                     modified_yaml_with_name.update(modified_yaml)
                     
-                    # 写入目标文件
+                    # Write to the target file
                     with open(ftarget, "w") as fout:
                         yaml.dump(modified_yaml_with_name, fout, default_flow_style=False)
                     
                     print(f"Created sweep config: {ftarget}")
                     
-                    # 添加sweep命令到启动脚本
+                    # Add sweep command to the launch script
                     fallsh.write(f"{pre} {ftarget}")
                     if project_name:
                         fallsh.write(f" --project {project_name}")
                     fallsh.write("\n")
         
-        # 添加执行权限
+        # Add execute permission
         os.chmod(launch_file, 0o755)
         print(f"Generated sweep launch script: {launch_file}")
 

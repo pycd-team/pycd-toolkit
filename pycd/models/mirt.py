@@ -5,18 +5,18 @@ from .base import BaseCDModel
 
 def irt2pl(theta, a, b, *, F=torch):
     """
-    2PL IRT模型的项目响应函数
+    2PL IRT model's item response function
 
     Parameters:
     -----------
-    theta: 潜在能力向量
-    a: 题目区分度向量
-    b: 题目难度参数
-    F: 计算库 (torch或numpy)
+    theta: latent ability vector
+    a: item discrimination vector
+    b: item difficulty parameter
+    F: computation library (torch or numpy)
 
     Returns:
     --------
-    正确回答概率
+    probability of correct response
     """
     return 1 / (1 + F.exp(- F.sum(F.multiply(a, theta), axis=-1) + b))
 
@@ -77,37 +77,37 @@ class MIRT(BaseCDModel):
     
     def forward(self, stu_id, exer_id, q_vector=None):
         """
-        前向传播计算学生回答正确的概率
-        
+        Forward pass to calculate probability of correct response
+
         Parameters:
         -----------
         stu_id : torch.Tensor
-            学生ID张量
+            Student ID tensor
         exer_id : torch.Tensor
-            题目ID张量
+            Exercise ID tensor
         q_vector : torch.Tensor or None
-            Q矩阵向量，在MIRT中通常不使用，保持接口一致性
-            
+            Q-matrix vector, not used in MIRT but kept for interface consistency
+
         Returns:
         --------
         torch.Tensor
-            预测的回答正确概率
+            Predicted probability of correct response
         """
         return self.mirt_net(stu_id, exer_id, q_vector)
     
     def get_knowledge_status(self, stu_id):
         """
-        获取学生的知识状态（潜在能力）
-        
+        Get the student's knowledge state (latent ability)
+
         Parameters:
         -----------
         stu_id: torch.Tensor or int
-            学生ID
-            
+            Student ID
+
         Returns:
         --------
         torch.Tensor
-            学生的潜在能力向量
+            Student's latent ability vector
         """
         if not isinstance(stu_id, torch.Tensor):
             stu_id = torch.tensor([stu_id])
@@ -115,17 +115,17 @@ class MIRT(BaseCDModel):
     
     def get_exercise_params(self, exer_id):
         """
-        获取题目参数
-        
+        Get exercise parameters
+
         Parameters:
         -----------
         exer_id: torch.Tensor or int
-            题目ID
-            
+            Exercise ID
+
         Returns:
         --------
         tuple(torch.Tensor, torch.Tensor)
-            题目的区分度向量和难度参数
+            Exercise's discrimination vector and difficulty parameter
         """
         if not isinstance(exer_id, torch.Tensor):
             exer_id = torch.tensor([exer_id])
@@ -142,7 +142,7 @@ class MIRT(BaseCDModel):
 
     def get_all_knowledge_emb(self):
         """
-        返回学生在各个能力维度上的参数
+        Return student parameters across all ability dimensions.
         Returns:
             numpy.ndarray: shape (n_students, n_concepts)
         """

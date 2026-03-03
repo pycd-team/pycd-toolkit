@@ -2,7 +2,7 @@ import wandb as wb
 import numpy as np
 import scipy.sparse as sp
 import dgl
-# from dgl.nn.pytorch import SAGEConv 原本就是注释
+# from dgl.nn.pytorch import SAGEConv  # originally commented out
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -17,27 +17,27 @@ from dgl.utils import check_eq_shape, expand_as_pair
 from dgl.nn.pytorch import GATConv, GATv2Conv
 
 
-from pycd.train.trainer import Trainer, EarlyStopping  #新增早停
-from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config #新增保存地址
+from pycd.train.trainer import Trainer, EarlyStopping  # added early stopping
+from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config  # added save path
 import os
 
-# from runners.commonutils.datautils import transform 需要, get_doa_function, get_r_matrix , get_group_acc
-# transform 使用torch的数据加载，照搬还是修改？     get_doa_function 计算DOA 能否替换   get_group_acc 没用上
-# get_r_matrix 构建r矩阵，照搬？ 默认用-1表示未作答，新学生需要重新编号，即0，1替换-1
+# from runners.commonutils.datautils import transform (needed), get_doa_function, get_r_matrix, get_group_acc
+# transform uses torch data loading -- copy as-is or modify?     get_doa_function computes DOA, can it be replaced?   get_group_acc not used
+# get_r_matrix builds the r matrix -- copy as-is? defaults to -1 for unanswered; new students need re-indexing, i.e. replace -1 with 0 or 1
 '''
 np_test = [
- [0, 1, 1],  # 学生0 做 题目1 得分1
- [0, 2, 0],  # 学生0 做 题目2 得分0
- [1, 0, 1]   # 学生1 做 题目0 得分1
+ [0, 1, 1],  # student 0 answers question 1, score 1
+ [0, 2, 0],  # student 0 answers question 2, score 0
+ [1, 0, 1]   # student 1 answers question 0, score 1
 ]
-第一类学生id，第二列题目id,第三列得分情况
-得到的r矩阵是       q1   q2   q3  ...
-              s1    -1   0    1   ...
-              s2     1   0    -1  ...
-              s3
+First column: student id, second column: question id, third column: score
+The resulting r matrix is:    q1   q2   q3  ...
+                          s1  -1    0    1   ...
+                          s2   1    0   -1   ...
+                          s3
 '''
-from torch.utils.data import TensorDataset, DataLoader  # transform 需要
-from joblib import Parallel, delayed  # get_doa_function 需要
+from torch.utils.data import TensorDataset, DataLoader  # needed by transform
+from joblib import Parallel, delayed  # needed by get_doa_function
 
 
 def transform(q: torch.tensor, user, item, score, batch_size, dtype=torch.float64):
@@ -200,8 +200,8 @@ def get_r_matrix(np_test, stu_num, prob_num, new_idx=None):
 
 
 # from runners.commonutils.util import get_number_of_params, NoneNegClipper
-# get_number_of_params 输出参数数量，可以不要
-# NoneNegClipper 类似层权重初始化 照搬？
+# get_number_of_params prints the number of parameters, not strictly needed
+# NoneNegClipper is similar to layer weight initialization -- copy as-is?
 
 class NoneNegClipper(object):
     def __init__(self):
@@ -215,12 +215,12 @@ class NoneNegClipper(object):
 
 
 # from runners.ICDM.utils import l2_loss, dgl2tensor, concept_distill, # get_subgraph
-# l2_loss计算loss的照搬？看看能不能修改
-# dgl2tensor邻居矩阵转换成张量，照搬？
-# concept_distill 图的消息传递，照搬？
-# get_subgraph 将节点转换到GPU 照搬？
+# l2_loss computes the loss -- copy as-is? see if it can be modified
+# dgl2tensor converts the neighbor matrix to a tensor -- copy as-is?
+# concept_distill performs graph message passing -- copy as-is?
+# get_subgraph moves nodes to GPU -- copy as-is?
 
-import networkx as nx  # dgl2tensor需要
+import networkx as nx  # needed by dgl2tensor
 
 
 def l2_loss(*weights):
@@ -249,12 +249,12 @@ def get_subgraph(g, id, device):
     return dgl.in_subgraph(g, id).to(device)
 
 
-# from dgl.nn.pytorch import SAGEConv 原本就是注释的
+# from dgl.nn.pytorch import SAGEConv  # originally commented out
 
 warnings.filterwarnings('ignore')
 
 
-# 构建三个图
+# Build three graphs
 def build_graph4CE(config: dict):
     q = config['q']
     q = q.detach().cpu().numpy()
@@ -677,7 +677,7 @@ class IGNet(nn.Module):
             layers.append(nn.Tanh())
 
         final_layer = nn.Linear(hidden_dim // pow(2, inter_layers - 1), 1)
-        layers.append(final_layer.to(torch.float64))  # 转换为 float64
+        layers.append(final_layer.to(torch.float64))  # convert to float64
         layers.append(nn.Sigmoid())
         self.layers = nn.Sequential(*layers)
         BatchNorm_names = ['layers.{}.weight'.format(4 * i + 1) for i in range(3)]
@@ -690,7 +690,7 @@ class IGNet(nn.Module):
         all_emb = emb.to(torch.float64)
         embs = [emb]
         for layer in range(self.gcn_layers):
-            # print(self.norm_adj.dtype,all_emb.dtype) 64 32
+            # print(self.norm_adj.dtype, all_emb.dtype)  # 64 32
 
             all_emb = torch.sparse.mm(self.norm_adj, all_emb)
             embs.append(all_emb)
@@ -933,7 +933,7 @@ class ICDM(BaseCDModel):
 
     def train(self, np_train, np_val, np_test, np_test_new=None, q=None, batch_size=None, exp_dir=None, wandb_instance=None, epoch=10, lr=0.0005):
 
-        # 训练集, 验证集, 测试集
+        # training set, validation set, test set
         train_data, val_data, test_data = [
             transform(q, _[:, 0], _[:, 1], _[:, 2], batch_size)  
             for _ in [np_train, np_val, np_test]
@@ -942,7 +942,7 @@ class ICDM(BaseCDModel):
 
 
         def log_metrics(metrics):
-            """记录指标到wandb（如果启用）"""
+            """Log metrics to wandb (if enabled)"""
             if wandb_instance:
                  wandb_instance.log(metrics)
 
@@ -970,30 +970,30 @@ class ICDM(BaseCDModel):
             tmp_adj = sp.csr_matrix((ratings, (train_stu, train_exer + self.stu_num)), shape=(n_nodes, n_nodes))
             return sp_mat_to_sp_tensor(get_adj_matrix(tmp_adj))
 
-        norm_adj = create_adj_mat()  # 1
+        norm_adj = create_adj_mat()
         self.net = IGNet(stu_num=self.stu_num, prob_num=self.prob_num, know_num=self.know_num, dim=self.dim,
                         device=self.device, graph=self.graph, norm_adj=norm_adj, gcnlayers=self.gcn_layers,
-                        agg_type=self.agg_type, cdm_type=self.cdm_type, khop=self.khop).to(self.device)   # 2
+                        agg_type=self.agg_type, cdm_type=self.cdm_type, khop=self.khop).to(self.device)
         self.net = self.net.to(torch.float64)
 
-        r = get_r_matrix(np_val, self.stu_num, self.prob_num)  # 3
+        r = get_r_matrix(np_val, self.stu_num, self.prob_num)
         if self.new_idx is not None:
             r_new = get_r_matrix(np_val, len(self.new_idx), self.prob_num, self.new_idx)
 
 
         bce_loss_function = nn.BCELoss()
         optimizer = optim.Adam(self.net.parameters(), lr=lr)
-        # get_number_of_params('igcdm', self.net) 得到参数数量，用不上
+        # get_number_of_params('igcdm', self.net)  # gets the number of parameters, not needed
 
-        #学习率调度器定义
+        # learning rate scheduler definition
         scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='max', patience=3, factor=0.5)
 
-        #早停设置
+        # early stopping configuration
         early_stop = EarlyStopping(patience=5, mode='max')
 
-        #模型保存设置
-        
-        exp_dir = exp_dir # 获取实验目录
+        # model saving configuration
+
+        exp_dir = exp_dir  # get experiment directory
         ckpt_path = os.path.join(exp_dir, 'model.pth')
         print(f"model save to: {ckpt_path}")
 
@@ -1016,14 +1016,14 @@ class ICDM(BaseCDModel):
                 y: torch.Tensor = y.to(self.device)
                 tmp_E_right = self.net.exer_emb_right.weight
                 tmp_E_wrong = self.net.exer_emb_wrong.weight
-                reg_loss = l2_loss(       
+                reg_loss = l2_loss(
                     tmp_E_right[exer_id],
                     tmp_E_wrong[exer_id]
                 )
                 pred = self.net.forward(stu_id, exer_id, knowledge_emb)
                 bce_loss = bce_loss_function(pred, y)
                 bce_losses.append(bce_loss.mean().item())
-                total_loss = bce_loss + self.weight_reg * reg_loss  
+                total_loss = bce_loss + self.weight_reg * reg_loss
                 reg_losses.append((self.weight_reg * reg_loss).detach().cpu().numpy())
                 optimizer.zero_grad()
                 total_loss.backward()
@@ -1031,7 +1031,7 @@ class ICDM(BaseCDModel):
                 self.net.apply_clipper()
                 losses.append(total_loss.mean().item())
 
-                #学习率调度器使用 ，使用之后感觉效果很差
+                # learning rate scheduler usage -- felt it performed poorly after enabling
                 # if scheduler:
                 #     try:
                 #         scheduler.step(sum(losses) / len(losses))
@@ -1066,11 +1066,11 @@ class ICDM(BaseCDModel):
                 # back_p['old']['auc'], back_p['old']['accuracy'], back_p['old']['rmse'], back_p['old']['f1'], \
                 # back_p['old']['doa'] = auc, accuracy, rmse, f1, doa
 
-                #格式化输出
+                # formatted output
                 # print(f"Train Loss: {loss:.4f}, Val Metric(Auc): {auc}, Val Accuracy: {accuracy:.4f}, Val F1: {f1:.4f}, Val RMSE: {rmse:.4f}, Val DOA: {doa:.4f}")
                 print(f"[Epoch {epoch_i}] Train Loss: {loss:.4f}, Val Metric(Auc): {auc}, Val Accuracy: {accuracy:.4f}, Val F1: {f1:.4f}, Val RMSE: {rmse:.4f}, Val DOA: {doa:.4f}")
 
-                #模型保存判断
+                # model saving decision
                 if ckpt_path is not None:
                     if best_metric is None or auc > best_metric:
                         best_metric = auc
@@ -1078,7 +1078,7 @@ class ICDM(BaseCDModel):
                         torch.save(self.net.state_dict(), ckpt_path)
                         print(f"  → Saved best model to {ckpt_path}")
 
-                # 早停判断
+                # early stopping decision
                 if early_stop is not None:
                     if early_stop.step(auc):
                         print(f"  → Early stopping at epoch {epoch_i}")
@@ -1087,41 +1087,41 @@ class ICDM(BaseCDModel):
 
 
 
-            else: # 如果使用这部分，参数要怎么设置暂时不知道，要的参数格式不清楚
+            else:  # if using this branch, unclear how to set parameters for now; expected parameter format unknown
                 all_auc, all_acc, all_doa, new_auc, new_acc, new_doa = self.eval(val_data, q=q, r=r, r_new=r_new, val_test="Eval")
 
                 # back_p['new']['all_auc'], back_p['new']['all_acc'], back_p['new']['all_doa'] = all_auc, all_acc, all_doa
                 # back_p['new']['new_auc'], back_p['new']['new_acc'], back_p['new']['new_doa'] = new_auc, new_acc, new_doa
                 # print(back_p['new'])
 
-                #格式化输出
-                print(f"Train Loss: {loss:.4f}, Val Metric(Auc): {all_auc}, Val Accuracy: {all_acc:.4f}, Val RMSE: {rmse:.4f}, Val DOA: {all_doa:.4f}，\
+                # formatted output
+                print(f"Train Loss: {loss:.4f}, Val Metric(Auc): {all_auc}, Val Accuracy: {all_acc:.4f}, Val RMSE: {rmse:.4f}, Val DOA: {all_doa:.4f}, \
                 Val New_Auc: {all_auc}, Val New_Acc: {all_acc:.4f}, Val New_Doa: {all_doa:.4f}")
 
-                #模型保存判断
+                # model saving decision
                 if ckpt_path is not None:
                     if best_metric is None or all_auc > best_metric:
                         best_metric = all_auc
                         torch.save(self.net.state_dict(), ckpt_path)
                         print(f"  → Saved best model to {ckpt_path}")
 
-                # 早停判断
+                # early stopping decision
                 if early_stop is not None:
                     if early_stop.step(all_auc):
                         print(f"  → Early stopping at epoch {epoch}")
                         break
 
-        # 训练结束后，加载最优参数
+        # after training ends, load the best parameters
         if self.exist_idx is None:
 
             if ckpt_path is not None:
                 self.net.load_state_dict(torch.load(ckpt_path))
 
-                r = get_r_matrix(np_test, self.stu_num, self.prob_num) # 因为原来的r矩阵用的是验证集的，这里使用测试集，所以使用测试集构建
+                r = get_r_matrix(np_test, self.stu_num, self.prob_num)  # the original r matrix used the validation set; here we use the test set, so rebuild with test set
 
                 auc, accuracy, rmse, f1, doa = self.eval(test_data, q=q, r=r, val_test="Test")
 
-                # # wandb记录
+                # # wandb logging
                 # if wandb_instance:
                 #     wandb_instance.summary["test_auc"] = auc
                 #     wandb_instance.summary["test_accuracy"] = accuracy
@@ -1132,7 +1132,7 @@ class ICDM(BaseCDModel):
                 
                 return auc, accuracy, rmse, f1, doa, ckpt_path, best_metric, best_epoch
         else:
-            # 训练结束后，加载最优参数
+            # after training ends, load the best parameters
             if ckpt_path is not None:
                 self.net.load_state_dict(torch.load(ckpt_path))
             

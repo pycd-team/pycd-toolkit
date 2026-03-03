@@ -3,13 +3,13 @@ import torch
 from wandb_train_test import main
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='训练DisenGCD模型')
+    parser = argparse.ArgumentParser(description='Train DisenGCD model')
     parser.add_argument('--model_name', type=str, default='disengcd')
-    
-    # 数据集相关参数
+
+    # Dataset parameters
     parser.add_argument('--dataset', type=str, default='math1')
-    
-    # 模型超参数
+
+    # Model hyperparameters
     parser.add_argument('--n_hid', type=int, default=64, help='hidden dimension')
     parser.add_argument('--dropout1', type=float, default=0.5)
     parser.add_argument('--dropout2', type=float, default=0.5)
@@ -25,7 +25,7 @@ if __name__ == "__main__":
     parser.add_argument('--device', type=str, default='cuda')
     parser.add_argument('--weight_decay', type=float, default=0.001, help='weight decay')
     parser.add_argument('--alr', type=float, default=0.0003, help='learning rate for architecture parameters')
-    parser.add_argument('--use_wandb', type=int, default=1, help='是否使用wandb')
+    parser.add_argument('--use_wandb', type=int, default=1, help='whether to use wandb')
     parser.add_argument('--save_dir', type=str, default=None)
     
     args = parser.parse_args()

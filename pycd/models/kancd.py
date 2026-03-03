@@ -26,20 +26,20 @@ class KaNCD(BaseCDModel):
         self.mf_type = mf_type
         self.prednet_len1, self.prednet_len2 = hidden_dims
 
-        # 嵌入层 - 保持与原始实现相同的命名
+        # Embedding layers - keeping the same naming as the original implementation
         self.student_emb = nn.Embedding(n_students, emb_dim)
         self.exercise_emb = nn.Embedding(n_exercises, emb_dim)
         self.knowledge_emb = nn.Parameter(torch.zeros(n_concepts, emb_dim))
         self.e_discrimination = nn.Embedding(n_exercises, 1)
 
-        # 预测网络 
+        # Prediction network
         self.prednet_full1 = PosLinear(n_concepts, self.prednet_len1)
         self.drop_1 = nn.Dropout(p=dropout[0])
         self.prednet_full2 = PosLinear(self.prednet_len1, self.prednet_len2)
         self.drop_2 = nn.Dropout(p=dropout[1])
         self.prednet_full3 = PosLinear(self.prednet_len2, 1)
 
-        # MF类型特定的层
+        # MF type-specific layers
         if mf_type == 'gmf':
             self.k_diff_full = nn.Linear(emb_dim, 1)
             self.stat_full = nn.Linear(emb_dim, 1)
@@ -52,18 +52,18 @@ class KaNCD(BaseCDModel):
             self.stat_full1 = nn.Linear(2 * emb_dim, emb_dim)
             self.stat_full2 = nn.Linear(emb_dim, 1)
 
-        # 参数初始化 - 与原始实现保持一致
+        # Parameter initialization - consistent with the original implementation
         for name, param in self.named_parameters():
             if 'weight' in name:
                 nn.init.xavier_normal_(param)
         nn.init.xavier_normal_(self.knowledge_emb)
 
     def forward(self, stu_id, exer_id, q_vector):
-        # 获取嵌入
+        # Get embeddings
         stu_emb = self.student_emb(stu_id)
         exer_emb = self.exercise_emb(exer_id)
         
-        # 获取知识状态 (knowledge proficiency)
+        # Get knowledge proficiency
         batch, dim = stu_emb.size()
         stu_emb_expanded = stu_emb.view(batch, 1, dim).repeat(1, self.n_concepts, 1)
         knowledge_emb_expanded = self.knowledge_emb.repeat(batch, 1).view(batch, self.n_concepts, -1)
@@ -78,7 +78,7 @@ class KaNCD(BaseCDModel):
             stat_emb = torch.sigmoid(self.stat_full1(torch.cat((stu_emb_expanded, knowledge_emb_expanded), dim=-1)))
             stat_emb = torch.sigmoid(self.stat_full2(stat_emb)).view(batch, -1)
             
-        # 获取知识难度
+        # Get knowledge difficulty
         batch, dim = exer_emb.size()
         exer_emb_expanded = exer_emb.view(batch, 1, dim).repeat(1, self.n_concepts, 1)
         
@@ -92,10 +92,10 @@ class KaNCD(BaseCDModel):
             k_difficulty = torch.sigmoid(self.k_diff_full1(torch.cat((exer_emb_expanded, knowledge_emb_expanded), dim=-1)))
             k_difficulty = torch.sigmoid(self.k_diff_full2(k_difficulty)).view(batch, -1)
             
-        # 获取练习区分度
+        # Get exercise discrimination
         e_discrimination = torch.sigmoid(self.e_discrimination(exer_id))
         
-        # 预测网络
+        # Prediction network
         input_x = e_discrimination * (stat_emb - k_difficulty) * q_vector
         input_x = self.drop_1(torch.tanh(self.prednet_full1(input_x)))
         input_x = self.drop_2(torch.tanh(self.prednet_full2(input_x)))
@@ -106,7 +106,7 @@ class KaNCD(BaseCDModel):
         stu_emb = self.student_emb.weight
         
         
-        # 获取知识状态 (knowledge proficiency)
+        # Get knowledge proficiency
         batch, dim = stu_emb.size()
         stu_emb_expanded = stu_emb.view(batch, 1, dim).repeat(1, self.n_concepts, 1)
         knowledge_emb_expanded = self.knowledge_emb.repeat(batch, 1).view(batch, self.n_concepts, -1)
