@@ -22,7 +22,7 @@ def accuracy(model,trues, preds,extra_params, threshold=0.5):
     return accuracy_score(trues, preds_bin)
 
 
-def auc(model,trues, preds,extra_params,):
+def auc(model, trues, preds, extra_params):
     """
     Area Under the Receiver Operating Characteristic Curve (AUC).
 
@@ -177,11 +177,6 @@ def calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k):
         
         # I(r_aj != r_bj)
         I_matrix = r_j.reshape(-1, 1) != r_j.reshape(1, -1)
-
-        # move cpu
-        delta_matrix = delta_matrix.cpu().numpy() if isinstance(delta_matrix, torch.Tensor) else delta_matrix
-        mask_2d = mask_2d.cpu().numpy() if isinstance(mask_2d, torch.Tensor) else mask_2d
-        delta_r_matrix = delta_r_matrix.cpu().numpy() if isinstance(delta_r_matrix, torch.Tensor) else delta_r_matrix
 
         # Accumulate numerator and denominator
         # I(F>F) & J(j,a,b) & I(r>r)

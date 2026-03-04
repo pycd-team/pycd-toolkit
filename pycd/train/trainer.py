@@ -113,17 +113,22 @@ class Trainer:
     ):
         """
         Full train-validation loop with early stopping, LR scheduling, and checkpointing.
+
+        Returns:
+            tuple: (best_metric, best_epoch) - best validation metric and the epoch it was achieved.
         """
         best_metric = None
+        best_epoch = -1
         for epoch in range(1, epochs + 1):
             train_loss = self.train_epoch(train_loader, extra_inputs)
-            val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs,extra_params)
+            val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs, extra_params)
             print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric}")
 
             # Save best model
-            if self.ckpt_path is not None:
-                if best_metric is None or val_metric > best_metric:
-                    best_metric = val_metric
+            if best_metric is None or val_metric > best_metric:
+                best_metric = val_metric
+                best_epoch = epoch
+                if self.ckpt_path is not None:
                     torch.save(self.model.state_dict(), self.ckpt_path)
                     print(f"  → Saved best model to {self.ckpt_path}")
 
@@ -136,6 +141,8 @@ class Trainer:
         # Load best checkpoint after training
         if self.ckpt_path is not None:
             self.model.load_state_dict(torch.load(self.ckpt_path))
+
+        return best_metric, best_epoch
 
 
 class Trainer4DisenGCD(Trainer):

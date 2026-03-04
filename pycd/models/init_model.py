@@ -265,13 +265,13 @@ def create_model(args, concept_count, exercise_count, user_count):
             'epochs': args.epochs,
             'fold': args.fold
         }
-        optimizer=[torch.optim.Adam(
-        model.parameters(),
-        lr=args.lr,
-        weight_decay = args.weight_decay
-
-    ),
-    torch.optim.Adam(model.FusionLayer1.alphas(), lr=args.alr)]
+        optimizer = [
+            torch.optim.Adam(
+                model.parameters(), lr=args.lr,
+                weight_decay=args.weight_decay,
+            ),
+            torch.optim.Adam(model.FusionLayer1.alphas(), lr=args.alr),
+        ]
 
     elif model_name == 'orcdf':
         from pycd.models.orcdf import ORCDF

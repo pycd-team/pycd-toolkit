@@ -185,16 +185,6 @@ def init_interaction_function(discrimination, proficiency, q_matrix_line):
 
 
 
-# from .interaction import GeneticInteractionFunc
-
-# interaction file section
-
-
-
-# import SCDM.operators as operators  # not build-in type!
-# from .eval import accuracy, area_under_curve, f1_score
-# from .utility import mut_uniform_with_pruning, sel_tournament, exam, init_interaction_function
-
 def log_metrics(metrics, wandb_instance):
     """Log metrics to wandb (if enabled)."""
     if wandb_instance:
@@ -375,15 +365,6 @@ class GeneticInteractionFunc:
         self.interaction.update(proficiency, difficulty, discrimination)
 
 
-# from .parameter import Parameter
-# parameter file section
-
-
-
-# from .eval import accuracy, area_under_curve, f1_score
-# from .utility import init_interaction_function
-
-
 class ComputeIF(nn.Module):  # vector embedding is performed here
     def __init__(self,
                  student_number,
@@ -511,9 +492,6 @@ class Parameter:
     def update(self, interaction_func, interaction_func_str):
         self.interaction_function = interaction_func
         self.interaction_function_string = interaction_func_str
-
-# from .eval import degree_of_agreement
-# eval file section
 
 
 def accuracy(y_pred, y_true, threshold=0.5, weights=None):

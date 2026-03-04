@@ -2,7 +2,6 @@ import wandb as wb
 import numpy as np
 import scipy.sparse as sp
 import dgl
-# from dgl.nn.pytorch import SAGEConv  # originally commented out
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -20,23 +19,7 @@ from dgl.nn.pytorch import GATConv, GATv2Conv
 from pycd.train.trainer import Trainer, EarlyStopping  # added early stopping
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config  # added save path
 import os
-
-# from runners.commonutils.datautils import transform (needed), get_doa_function, get_r_matrix, get_group_acc
-# transform uses torch data loading -- copy as-is or modify?     get_doa_function computes DOA, can it be replaced?   get_group_acc not used
-# get_r_matrix builds the r matrix -- copy as-is? defaults to -1 for unanswered; new students need re-indexing, i.e. replace -1 with 0 or 1
-'''
-np_test = [
- [0, 1, 1],  # student 0 answers question 1, score 1
- [0, 2, 0],  # student 0 answers question 2, score 0
- [1, 0, 1]   # student 1 answers question 0, score 1
-]
-First column: student id, second column: question id, third column: score
-The resulting r matrix is:    q1   q2   q3  ...
-                          s1  -1    0    1   ...
-                          s2   1    0   -1   ...
-                          s3
-'''
-from torch.utils.data import TensorDataset, DataLoader  # needed by transform
+from torch.utils.data import TensorDataset, DataLoader
 from joblib import Parallel, delayed  # needed by get_doa_function
 
 
@@ -199,10 +182,6 @@ def get_r_matrix(np_test, stu_num, prob_num, new_idx=None):
     return r
 
 
-# from runners.commonutils.util import get_number_of_params, NoneNegClipper
-# get_number_of_params prints the number of parameters, not strictly needed
-# NoneNegClipper is similar to layer weight initialization -- copy as-is?
-
 class NoneNegClipper(object):
     def __init__(self):
         super(NoneNegClipper, self).__init__()
@@ -214,13 +193,7 @@ class NoneNegClipper(object):
             w.add_(a)
 
 
-# from runners.ICDM.utils import l2_loss, dgl2tensor, concept_distill, # get_subgraph
-# l2_loss computes the loss -- copy as-is? see if it can be modified
-# dgl2tensor converts the neighbor matrix to a tensor -- copy as-is?
-# concept_distill performs graph message passing -- copy as-is?
-# get_subgraph moves nodes to GPU -- copy as-is?
-
-import networkx as nx  # needed by dgl2tensor
+import networkx as nx
 
 
 def l2_loss(*weights):
@@ -248,8 +221,6 @@ def concept_distill(matrix, concept):
 def get_subgraph(g, id, device):
     return dgl.in_subgraph(g, id).to(device)
 
-
-# from dgl.nn.pytorch import SAGEConv  # originally commented out
 
 warnings.filterwarnings('ignore')
 
