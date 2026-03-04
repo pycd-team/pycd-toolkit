@@ -20,8 +20,7 @@ from torch.utils.data import DataLoader, TensorDataset
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, PROJECT_ROOT)
 
-# Import modules directly via importlib to avoid pycd/__init__.py which
-# eagerly imports all models (dgl, etc. may not be installed in test env).
+# Import modules directly from file to keep this test isolated from package init side effects.
 import importlib.util
 
 def _import_module_from_file(name, filepath):
@@ -79,6 +78,19 @@ def make_toy_data(n=200, seed=42):
     exercises = torch.from_numpy(rng.randint(0, 5, size=n))
     labels = torch.from_numpy(rng.randint(0, 2, size=n)).float()
     return TensorDataset(students, exercises, labels)
+
+
+
+def test_pycd_import_without_optional_dependencies():
+    """`import pycd` should succeed even when optional model deps are absent."""
+    import pycd
+
+    assert hasattr(pycd, "NeuralCDM")
+
+    try:
+        pycd.ICDM
+    except ModuleNotFoundError as exc:
+        assert "optional dependencies" in str(exc)
 
 
 # ===========================================================================
