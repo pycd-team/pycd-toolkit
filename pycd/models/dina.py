@@ -152,14 +152,14 @@ class DINA(BaseCDModel):
     
     def get_all_knowledge_emb(self):
         """
-        返回学生在各知识点上的掌握状态
+        Return the mastery state of students on each knowledge concept.
         Returns:
-            numpy.ndarray: shape (n_students, n_concepts), 值为0或1
+            numpy.ndarray: shape (n_students, n_concepts), values are 0 or 1
         """
         all_student_ids = torch.arange(self.dina_net._user_num).to(self.dina_net.theta.weight.device)
         theta = self.dina_net.theta(all_student_ids)
         
-        if hasattr(self.dina_net, 'sign'):  # STE版本
+        if hasattr(self.dina_net, 'sign'):  # STE version
             knowledge_state = (theta > 0).float()
         else:
             knowledge_state = (torch.sigmoid(theta) > 0.5).float()

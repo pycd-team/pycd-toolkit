@@ -2,10 +2,10 @@ import pandas as pd
 
 
 def set_seed(seed):
-    """设置全局随机种子。
-    
+    """Set global random seed.
+
     Args:
-        seed (int): 随机种子
+        seed (int): random seed
     """
     try:
         import torch
@@ -21,7 +21,7 @@ def set_seed(seed):
     np.random.seed(seed)
     import random as python_random
     python_random.seed(seed)
-    # cuda环境变量设置
+    # CUDA environment variable setup
     import os
     os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":16:8"
@@ -121,7 +121,7 @@ def one_row_concept_to_question(row):
             new_question.append(q)
             new_response.append(r)
             tmp_concept = [c]
-        else:#如果是 1 就累计知识点
+        else:  # if 1, accumulate concept
             tmp_concept.append(c)
     if len(tmp_concept) != 0:
         new_concept.append("_".join(tmp_concept))
@@ -170,7 +170,7 @@ def get_df_from_row(row):
 def split_sequences_by_time_gap(df, time_gap_weeks=0, 
                                         user_id_col='studentId', timestamp_col='startTime', 
                                         timestamp_unit='ms'):
-    """基于时间间隔切分学生序列，考虑相邻交互间隔和从序列开始的累积时间
+    """Split student sequences based on time gaps, considering both adjacent interaction intervals and cumulative time from the start of the sequence.
     
     Args:
         df (DataFrame): 原始数据框

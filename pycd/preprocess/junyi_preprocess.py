@@ -24,8 +24,8 @@ def load_q2c(qname):
         if name not in dq2c:
             dq2c[name] = topic
         else:
-            print(f"题目已存在于字典中: {name}: {topic}, {dq2c[name]}")
-    print(f"题目到主题映射数量: {len(dq2c)}")
+            print(f"Question already exists in dictionary: {name}: {topic}, {dq2c[name]}")
+    print(f"Number of question-to-topic mappings: {len(dq2c)}")
     return dq2c
 
 
@@ -56,19 +56,19 @@ def process_data(
     stares = []
 
     # -------------------
-    # 1. 读取、初步统计、清洗
+    # 1. Read, preliminary statistics, and cleaning
     # -------------------
-    # 加载数据
+    # Load data
     df = pd.read_csv(read_file)
     user_seq_lengths = df.groupby('user_id').size()
     qualified_users = user_seq_lengths[user_seq_lengths >= min_seq_len].index.tolist()
     if sample_size > 0 and sample_size < len(qualified_users):
-        # 设置随机种子并从合格用户中随机抽样
+        # Set random seed and sample from qualified users
         random.seed(seed)
         sampled_users = random.sample(qualified_users, sample_size)
         print(f"Sampled {len(sampled_users)} users, all users' sequence length >= {min_seq_len}")
     else:
-        # 使用所有合格用户
+        # Use all qualified users
         sampled_users = qualified_users
         print(f"Using all qualified users, total {len(sampled_users)}")
     df = df[df['user_id'].isin(sampled_users)]
@@ -77,53 +77,52 @@ def process_data(
     print(f"Sampled users' minimum sequence length: {sampled_seq_lengths.min()}")
     print(f"Sampled users' maximum sequence length: {sampled_seq_lengths.max()}")
 
-    # 加载题目到主题的映射，并处理题目和主题文本
+    # Load question-to-topic mapping and process exercise and topic text
     df["topic"] = df["exercise"].apply(lambda q: "NANA" if q not in dq2c else dq2c[q])
     df["exercise"] = df["exercise"].apply(replace_text)
     df["topic"] = df["topic"].apply(replace_text)
     df = df[df["topic"] != "NANA"]
-    
-    # 为exercise创建唯一的exercise_id（数值型）
+
+    # Create a unique exercise_id (numeric) for each exercise
     exercise_mapping = {ex: idx+1 for idx, ex in enumerate(df["exercise"].unique())}
     df["exercise_id"] = df["exercise"].map(exercise_mapping)
-    
-    # 数据统计
+
+    # Data statistics
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
-    print(f"预处理后数据: 交互数: {ins}, 用户数: {us}, 问题数: {qs}, 概念数: {cs}")
-    
-    # 数据清洗和预处理
+    print(f"Post-preprocessing data: interactions: {ins}, users: {us}, questions: {qs}, concepts: {cs}")
+
+    # Data cleaning and preprocessing
     df["index"] = range(df.shape[0])
-    print(f"预处理记录形状: {df.shape}")
+    print(f"Preprocessed record shape: {df.shape}")
     
     df = df[["index", "user_id", "exercise", "exercise_id", "time_done", "time_taken_attempts", "correct", "count_attempts", "topic"]]
     df = df.dropna(subset=["user_id", "exercise_id", "time_done", "correct"])
     df = df[df["correct"].isin([False, True])]
     
-    # 转换correct为数值型
+    # Convert correct to numeric type
     df["correct"] = df["correct"].map({True: 1, False: 0})
-    
-    # 处理时间字段
+
+    # Process time fields
     df["time_taken_attempts"] = (df["time_taken_attempts"].fillna(-100)).astype(str)
     df.loc[:, "time_taken_attempts"] = df["time_taken_attempts"].astype(str).apply(lambda x: int(x.split("&")[0])*1000)
     df.loc[:, "time_done"] = df["time_done"].astype(int)
-    
-    # 确保time_done是毫秒级别的整数
+
+    # Ensure time_done is a millisecond-level integer
     df.loc[:, "time_done"] = df["time_done"].apply(lambda x: int(str(x)[:13]))
-    
-    # 为主题创建一个唯一ID
+
+    # Create a unique ID for each topic
     topic_mapping = {topic: idx+1 for idx, topic in enumerate(df["topic"].unique())}
     df["topic_id"] = df["topic"].map(topic_mapping)
 
-    # 数据统计
+    # Data statistics
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
 
-    
-    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    # Record the order of "original first appearance of users" for later sorting
     orig_order = df["user_id"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. 模式1：保留每个用户对每题的第一次答题
+    # 2. Mode 1: Keep only the first attempt per user per question
     # -------------------
     if mode == 1:
         df2 = df.sort_values(by=["user_id", "index"])
@@ -137,14 +136,14 @@ def process_data(
     else:
         raise ValueError(f"Unsupported processing mode: {mode}")
 
-    # 过滤掉序列长度<min_seq_len的学生
+    # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('user_id').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['user_id'].isin(valid_students)]
     print(f"Before filtering: {len(student_seq_lens)}, After filtering: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
-    
+
     # -------------------
-    # 3. 分层抽取测试集
+    # 3. Stratified test set sampling
     # -------------------
     processed_df["is_test"] = False
     user_test_problems = {}
@@ -181,7 +180,7 @@ def process_data(
 
         user_test_problems[str(user_id)] = set(test_set)
 
-    # 打印测试集分布
+    # Print test set distribution
     tc = processed_df["is_test"].sum()
     print(f" Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
@@ -189,7 +188,7 @@ def process_data(
         f"Test set accuracy: {processed_df[processed_df['is_test']]['correct'].mean():.4f}"
     )
 
-    # 保存测试集详情
+    # Save test set details
     # test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
     # os.makedirs(os.path.dirname(write_file), exist_ok=True)
     # with open(test_info_path, "w") as f:
@@ -200,7 +199,7 @@ def process_data(
     #     json.dump(out, f, indent=2)
 
     # -------------------
-    # 4. 时间间隔切分 & 合并（可选）
+    # 4. Time-interval split & merge (optional)
     # -------------------
     if time_gap_weeks > 0:
         before_cnt = processed_df["user_id"].nunique()
@@ -216,11 +215,11 @@ def process_data(
             f"Test samples still {processed_df['is_test'].sum()}"
         )
 
-    # 确保测试标记没丢
-    assert processed_df["is_test"].sum() > 0, "Error: Test set标记丢失！"
+    # Ensure test marks are not lost
+    assert processed_df["is_test"].sum() > 0, "Error: Test set mark lost!"
 
     # -------------------
-    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # 5. Generate final UID list by original occurrence order + suffix
     # -------------------
     processed_df["user_id"] = processed_df["user_id"].astype(str)
     all_ids = processed_df["user_id"].unique().tolist()
@@ -232,19 +231,19 @@ def process_data(
         try:
             base_idx = orig_order.index(base)
         except ValueError:
-            # 如果在原始顺序中找不到（可能是切分后的新ID），放到最后
+            # If not found in the original order (may be a new ID after splitting), place at the end
             base_idx = len(orig_order)
         return (base_idx, suffix)
 
     processed_students = sorted(all_ids, key=sort_key)
 
     # -------------------
-    # 6. 组装输出 lines
+    # 6. Assemble output lines
     # -------------------
     user_inters = []
     for uid in processed_students:
         block = processed_df[processed_df["user_id"] == uid].copy()
-        # 按时间戳 + 原始 index 排序
+        # Sort by timestamp + original index
         block = block.sort_values(by=["time_done", "index"])
 
         seq_problems = block["exercise_id"].tolist()
@@ -269,7 +268,7 @@ def process_data(
         )
 
     # -------------------
-    # 7. 写文件
+    # 7. Write output file
     # -------------------
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     if os.path.exists(write_file):

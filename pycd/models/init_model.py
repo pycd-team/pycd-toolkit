@@ -3,18 +3,18 @@ import torch
 
 def create_model(args, concept_count, exercise_count, user_count):
     """
-    根据模型名称创建相应的模型实例和参数
+    Create the corresponding model instance and parameters based on the model name.
 
-    参数:
-        args: 命令行参数
-        concept_count: 知识点数量
-        exercise_count: 习题数量
-        user_count: 用户数量
+    Parameters:
+        args: command-line arguments
+        concept_count: number of knowledge concepts
+        exercise_count: number of exercises
+        user_count: number of users
 
-    返回:
-        model: 模型实例
-        model_params: 用于记录的模型参数
-        optimizer: 优化器实例
+    Returns:
+        model: model instance
+        model_params: model parameters used for logging
+        optimizer: optimizer instance
     """
     model_name = args.model_name
 
@@ -265,13 +265,13 @@ def create_model(args, concept_count, exercise_count, user_count):
             'epochs': args.epochs,
             'fold': args.fold
         }
-        optimizer=[torch.optim.Adam(
-        model.parameters(),
-        lr=args.lr,
-        weight_decay = args.weight_decay
-
-    ),
-    torch.optim.Adam(model.FusionLayer1.alphas(), lr=args.alr)]
+        optimizer = [
+            torch.optim.Adam(
+                model.parameters(), lr=args.lr,
+                weight_decay=args.weight_decay,
+            ),
+            torch.optim.Adam(model.FusionLayer1.alphas(), lr=args.alr),
+        ]
 
     elif model_name == 'orcdf':
         from pycd.models.orcdf import ORCDF
@@ -308,6 +308,6 @@ def create_model(args, concept_count, exercise_count, user_count):
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     
     else:
-        raise ValueError(f"不支持的模型: {model_name}")
+        raise ValueError(f"Unsupported model: {model_name}")
 
     return model, model_params, optimizer

@@ -3,13 +3,13 @@ import torch
 from wandb_train_test import main
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='Train ORCDF（kancd） model')
+    parser = argparse.ArgumentParser(description='Train ORCDF (kancd) model')
     parser.add_argument('--model_name', type=str, default='orcdf',
                         help='ORCDF: An Oversmoothing-Resistant Cognitive Diagnosis Framework for Student Learning in Online Education Systems')
-    # 数据集相关参数
+    # Dataset parameters
     parser.add_argument('--dataset', type=str, default='junyi')
 
-    # 模型超参数
+    # Model hyperparameters
     parser.add_argument('--latent_dim', type=int, default=32)
     parser.add_argument('--hidden_dims1', type=int, default=512)
     parser.add_argument('--hidden_dims2', type=int, default=256)
@@ -23,7 +23,7 @@ if __name__ == "__main__":
     parser.add_argument('--dtype', default=torch.float64, help='dtype of tensor')
 
 
-    # 通用训练参数
+    # General training parameters
     parser.add_argument('--lr', type=float, default=4e-3)
     parser.add_argument('--batch_size', type=int, default=1024)
     parser.add_argument('--epochs', type=int, default=12)

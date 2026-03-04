@@ -13,7 +13,7 @@ from .utils import (
     improved_smart_sequence_merge,
 )
 
-# 修改为assist2009的关键字段
+# Key fields for assist2009
 KEYS = ["user_id", "skill_id", "problem_id"]
 
 
@@ -41,9 +41,9 @@ def process_data(
     stares = []
 
     # -------------------
-    # 1. 读取、初步统计、清洗
+    # 1. Read, initial statistics, cleaning
     # -------------------
-    # 使用latin-1编码读取assist2009
+    # Read assist2009 using latin-1 encoding
     df = pd.read_csv(read_file, encoding="latin-1",  dtype=str)
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(
@@ -53,10 +53,10 @@ def process_data(
     )
 
     
-    # 删除关键字段中有缺失值的行
+    # Drop rows with missing values in key fields
     df["index"] = range(len(df))
     df = df.dropna(subset=["user_id", "problem_id", "correct", "skill_id", "order_id"])
-    # df = df[df["correct"].isin([0, 1])]  # 确保correct字段只有0和1
+    # df = df[df["correct"].isin([0, 1])]  # Ensure correct field only has 0 and 1
     
     df["correct"] = df["correct"].astype(float)
 
@@ -67,11 +67,11 @@ def process_data(
         f"avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}"
     )
 
-    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    # Record the order of first appearance of original users, for later sorting
     orig_order = df["user_id"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. 模式1：保留每个用户对每题的第一次答题
+    # 2. Mode 1: Keep each user's first attempt per question
     # -------------------
     if mode == 1:
         df2 = df.sort_values(by=["user_id", "index"])
@@ -85,14 +85,14 @@ def process_data(
     else:
         raise ValueError(f"Unsupported processing mode: {mode}")
 
-    # 过滤掉序列长度<min_seq_len的学生
+    # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('user_id').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['user_id'].isin(valid_students)]
     print(f"Length filtering {min_seq_len}: Before filtering: {len(student_seq_lens)}, After filtering: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
     
     # -------------------
-    # 3. 分层抽取测试集
+    # 3. Stratified sampling for test set
     # -------------------
     processed_df["is_test"] = False
     user_test_problems = {}
@@ -129,7 +129,7 @@ def process_data(
 
         user_test_problems[str(user_id)] = set(test_set)
 
-    # 打印测试集分布
+    # Print test set distribution
     tc = processed_df["is_test"].sum()
     print(f"Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
@@ -137,7 +137,7 @@ def process_data(
         f"Test set accuracy: {processed_df[processed_df['is_test']]['correct'].mean():.4f}"
     )
 
-    # 保存测试集详情
+    # Save test set details
     # test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
     # os.makedirs(os.path.dirname(write_file), exist_ok=True)
     # with open(test_info_path, "w") as f:
@@ -148,16 +148,16 @@ def process_data(
     #     json.dump(out, f, indent=2)
 
     # -------------------
-    # 4. 时间间隔切分 & 合并（可选）
+    # 4. Time gap splitting & merging (optional)
     # -------------------
     if time_gap_weeks > 0:
         raise ValueError(f"No time information")
 
-    # 确保测试标记没丢
+    # Ensure test marks are not lost
     assert processed_df["is_test"].sum() > 0, "Error: Test set marking lost!"
 
     # -------------------
-    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # 5. Generate final UID list by original appearance order + suffix
     # -------------------
     processed_df["user_id"] = processed_df["user_id"].astype(str)
     all_ids = processed_df["user_id"].unique().tolist()
@@ -169,19 +169,19 @@ def process_data(
         try:
             base_idx = orig_order.index(base)
         except ValueError:
-            # 如果在原始顺序中找不到（可能是切分后的新ID），放到最后
+            # If not found in original order (possibly a new ID after splitting), place at end
             base_idx = len(orig_order)
         return (base_idx, suffix)
 
     processed_students = sorted(all_ids, key=sort_key)
 
     # -------------------
-    # 6. 组装输出 lines
+    # 6. Assemble output lines
     # -------------------
     user_inters = []
     for uid in processed_students:
         block = processed_df[processed_df["user_id"] == uid].copy()
-        # 原始 index 排序
+        # Sort by original index
         block = block.sort_values(by=["index"])
 
         seq_problems = block["problem_id"].tolist()
@@ -205,7 +205,7 @@ def process_data(
         )
 
     # -------------------
-    # 7. 写文件
+    # 7. Write file
     # -------------------
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     if os.path.exists(write_file):

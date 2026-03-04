@@ -31,23 +31,23 @@ def load_nips_data(primary_data_path, meta_data_dir, task_name):
     df_primary = pd.read_csv(primary_data_path)
     print(f"Primary data length: {len(df_primary)}")
     
-    # 添加时间戳
+    # Add timestamp
     df_answer = pd.read_csv(answer_metadata_path)
     df_answer['answer_timestamp'] = df_answer['DateAnswered'].apply(change2timestamp)
-    # 确保时间戳是毫秒级别的
+    # Ensure timestamp is in milliseconds
     if not ((df_answer['answer_timestamp'] > 1000000000000).any()):
         df_answer['answer_timestamp'] = (df_answer['answer_timestamp'] * 1000).astype(int)
     
     df_question = pd.read_csv(question_metadata_path)
     df_subject = pd.read_csv(subject_metadata_path)
     
-    # 只保留level 3
+    # Keep level 3 only
     keep_subject_ids = set(df_subject[df_subject['Level'] == 3]['SubjectId'])
     df_question['SubjectId_level3'] = df_question['SubjectId'].apply(lambda x: set(eval(x)) & keep_subject_ids)
     
-    # 合并数据
-    df_merge = df_primary.merge(df_answer[['AnswerId', 'answer_timestamp']], how='left')  # 合并答题时间
-    df_merge = df_merge.merge(df_question[["QuestionId", "SubjectId_level3"]], how='left')  # 合并问题主题
+    # Merge data
+    df_merge = df_primary.merge(df_answer[['AnswerId', 'answer_timestamp']], how='left')  # Merge answer timestamps
+    df_merge = df_merge.merge(df_question[["QuestionId", "SubjectId_level3"]], how='left')  # Merge question subjects
     df_merge['SubjectId_level3_str'] = df_merge['SubjectId_level3'].apply(lambda x: "_".join([str(i) for i in x]) if isinstance(x, set) else "")
     
     print(f"Merged data length: {len(df_merge)}")
@@ -88,30 +88,30 @@ def process_data(
     stares = []
 
     # -------------------
-    # 1. 读取、初步统计、清洗
+    # 1. Load, preliminary statistics, and cleaning
     # -------------------
-    # 加载数据
+    # Load data
     df = load_nips_data(read_file, meta_data_dir, task_name)
-    
-    # 数据统计
+
+    # Data statistics
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
-    
-    # 数据清洗和预处理
+
+    # Data cleaning and preprocessing
     df['tmp_index'] = range(len(df))
     df = df.dropna(subset=["UserId", "answer_timestamp", "SubjectId_level3_str", "IsCorrect", "QuestionId"])
     
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
 
-    # 转换IsCorrect为数值类型
+    # Convert IsCorrect to numeric type
     df['IsCorrect'] = df['IsCorrect'].astype(int)
-    
-    # 记录「原始用户第一次出现」的顺序，用于之后排序
+
+    # Record the order of "first appearance of original users" for sorting later
     orig_order = df["UserId"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. 模式1：保留每个用户对每题的第一次答题
+    # 2. Mode 1: Keep each user's first attempt at each question
     # -------------------
     if mode == 1:
         df2 = df.sort_values(by=["UserId", "tmp_index"])
@@ -125,14 +125,14 @@ def process_data(
     else:
         raise ValueError(f"Unsupported processing mode: {mode}")
 
-    # 过滤掉序列长度<min_seq_len的学生
+    # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('UserId').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['UserId'].isin(valid_students)]
     print(f"Before filtering: {len(student_seq_lens)}, After filtering: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
-    
+
     # -------------------
-    # 3. 分层抽取测试集
+    # 3. Stratified sampling of test set
     # -------------------
     processed_df["is_test"] = False
     user_test_problems = {}
@@ -169,7 +169,7 @@ def process_data(
 
         user_test_problems[str(user_id)] = set(test_set)
 
-    # 打印测试集分布
+    # Print test set distribution
     tc = processed_df["is_test"].sum()
     print(f"Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
@@ -177,7 +177,7 @@ def process_data(
         f"Test set accuracy: {processed_df[processed_df['is_test']]['IsCorrect'].mean():.4f}"
     )
 
-    # 保存测试集详情
+    # Save test set details
     # test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
     # os.makedirs(os.path.dirname(write_file), exist_ok=True)
     # with open(test_info_path, "w") as f:
@@ -188,7 +188,7 @@ def process_data(
     #     json.dump(out, f, indent=2)
 
     # -------------------
-    # 4. 时间间隔切分 & 合并（可选）
+    # 4. Time-gap splitting & merging (optional)
     # -------------------
     if time_gap_weeks > 0:
         before_cnt = processed_df["UserId"].nunique()
@@ -204,11 +204,11 @@ def process_data(
             f"Test samples still {processed_df['is_test'].sum()}"
         )
 
-    # 确保测试标记没丢
+    # Ensure test marks are not lost
     assert processed_df["is_test"].sum() > 0, "Error: Test set mark lost!"
 
     # -------------------
-    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # 5. Generate final UID list by "original appearance order + suffix"
     # -------------------
     processed_df["UserId"] = processed_df["UserId"].astype(str)
     all_ids = processed_df["UserId"].unique().tolist()
@@ -220,19 +220,19 @@ def process_data(
         try:
             base_idx = orig_order.index(base)
         except ValueError:
-            # 如果在原始顺序中找不到（可能是切分后的新ID），放到最后
+            # If not found in the original order (possibly a new ID after splitting), place at the end
             base_idx = len(orig_order)
         return (base_idx, suffix)
 
     processed_students = sorted(all_ids, key=sort_key)
 
     # -------------------
-    # 6. 组装输出 lines
+    # 6. Assemble output lines
     # -------------------
     user_inters = []
     for uid in processed_students:
         block = processed_df[processed_df["UserId"] == uid].copy()
-        # 按时间戳 + 原始 index 排序
+        # Sort by timestamp + original index
         block = block.sort_values(by=["answer_timestamp", "tmp_index"])
         seq_len = len(block)
         seq_problems = block["QuestionId"].tolist()
@@ -257,7 +257,7 @@ def process_data(
         )
 
     # -------------------
-    # 7. 写文件
+    # 7. Write file
     # -------------------
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     if os.path.exists(write_file):

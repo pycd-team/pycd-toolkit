@@ -8,16 +8,16 @@ import copy
 
 def read_data(fname, min_seq_len=3, response_set=[0, 1]):
     """
-    读取原始数据，删除长度小于min_seq_len的用户序列
-    
+    Read raw data, removing user sequences shorter than min_seq_len.
+
     Args:
-        fname: 数据文件路径
-        min_seq_len: 最小序列长度
-        response_set: 有效的回答值集合
-        
+        fname: path to data file
+        min_seq_len: minimum sequence length
+        response_set: set of valid response values
+
     Returns:
-        DataFrame: 处理后的数据框
-        set: 有效字段集合
+        DataFrame: filtered data frame
+        set: set of effective field keys
     """
     effective_keys = set()
     dres = dict()
@@ -36,7 +36,7 @@ def read_data(fname, min_seq_len=3, response_set=[0, 1]):
                     stuid, seq_len = tmps[0].replace('(', ''), int(tmps[2])
                 else:
                     stuid, seq_len = tmps[0], int(tmps[1])
-                if seq_len < min_seq_len:  # 删除长度小于min_seq_len的序列
+                if seq_len < min_seq_len:  # remove sequences shorter than min_seq_len
                     i += 6
                     dcur = dict()
                     delstu += 1
@@ -64,7 +64,7 @@ def read_data(fname, min_seq_len=3, response_set=[0, 1]):
                     for r in line.split(","):
                         try:
                             r = int(r)
-                            if r not in response_set:  # 检查是否在有效回答集合中
+                            if r not in response_set:  # check if response is valid
                                 print(f"error response in line: {i}")
                                 flag = False
                                 break
@@ -101,7 +101,7 @@ def read_data(fname, min_seq_len=3, response_set=[0, 1]):
                 dcur = dict()
             i += 1
     df = pd.DataFrame(dres)
-    print(f"删除序列长度不足的学生数: {delstu}, 删除的交互数: {delnum}, 无效回答数: {badr}, 有效交互数: {goodnum}")
+    print(f"Removed {delstu} students with short sequences, {delnum} interactions removed, {badr} invalid responses, {goodnum} valid interactions")
     return df, effective_keys
 
 

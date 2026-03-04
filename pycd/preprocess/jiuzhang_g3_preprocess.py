@@ -38,26 +38,26 @@ def process_data(
     stares = []
 
     # -------------------
-    # 1. 读取、初步统计、清洗
+    # 1. Read, initial statistics, and cleaning
     # -------------------
-    # 读取数据
+    # Read data
     df = pd.read_csv(read_file, encoding='utf-8', low_memory=False)
     
-    # 处理用户ID中的下划线
-    df.loc[:, 'user_id'] = df['user_id'].apply(replace_text)  # 将下划线替换为'####'
+    # Handle underscores in user IDs
+    df.loc[:, 'user_id'] = df['user_id'].apply(replace_text)  # replace underscores with '####'
     
-    # 原始数据统计
+    # Original data statistics
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
     print(f"original interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
-    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    # Record the order of first appearance of original users, for later sorting
     orig_order = df["user_id"].astype(str).unique().tolist()
-    
-    # 数据清洗
+
+    # Data cleaning
     df['tmp_index'] = range(len(df))
     _df = df.copy()
-    
-    # 处理知识点列表
+
+    # Process knowledge point list
     _df.loc[:, 'kc_en'] = _df['kc_en'].apply(process_knowledge_list)
     unique_kc = _df['kc_en'].unique().tolist()
     print(len(unique_kc), "unique knowledge points found")
@@ -66,26 +66,26 @@ def process_data(
     _df = _df.dropna(subset=['user_id', 'question_id', 'kc_en', 'is_correct', 'created_at'])
     
     _df.loc[:, 'question_id'] = _df['question_id'].astype(str).apply(replace_text)
-    # 验证数据格式
-    assert all(_df['is_correct'].isin([0, 1])), "答案格式不正确"
+    # Validate data format
+    assert all(_df['is_correct'].isin([0, 1])), "Incorrect answer format"
     
-    # 转换时间戳
+    # Convert timestamps
     _df.loc[:, 'created_at'] = _df.loc[:, 'created_at'].apply(lambda t: change2timestamp(t, False))
-    _df['is_correct'] = _df['is_correct'].astype(float)  # 确保可以计算平均值
+    _df['is_correct'] = _df['is_correct'].astype(float)  # ensure mean can be computed
     
-    # 清洗后的数据统计
+    # Post-cleaning data statistics
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(_df, KEYS, stares)
     print(f"after drop interaction num: {ins}, user num: {us}, question num: {qs}, concept num: {cs}, avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}")
     
-    # 将处理后的数据赋回给df，确保后续处理使用正确的数据
+    # Assign processed data back to df, ensuring subsequent processing uses correct data
     df = _df.copy()
     
     
-    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    # Record order of first appearance of each user (for later sorting)
     orig_order = df["user_id"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. 模式1：保留每个用户对每题的第一次答题
+    # 2. Mode 1: keep each user's first response to each question
     # -------------------
     if mode == 1:
         df2 = df.sort_values(by=["user_id", "tmp_index"])
@@ -99,14 +99,14 @@ def process_data(
     else:
         raise ValueError(f"Unsupported processing mode: {mode}")
 
-    # 过滤掉序列长度<min_seq_len的学生
+    # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('user_id').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['user_id'].isin(valid_students)]
     print(f"Before filtering: {len(student_seq_lens)}, After filtering: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
     
     # -------------------
-    # 3. 分层抽取测试集
+    # 3. Stratified test set sampling
     # -------------------
     processed_df["is_test"] = False
     user_test_problems = {}
@@ -143,7 +143,7 @@ def process_data(
 
         user_test_problems[str(user_id)] = set(test_set)
 
-    # 打印测试集分布
+    # Print test set distribution
     tc = processed_df["is_test"].sum()
     print(f" Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
@@ -151,7 +151,7 @@ def process_data(
         f"Test set accuracy: {processed_df[processed_df['is_test']]['is_correct'].mean():.4f}"
     )
 
-    # 保存测试集详情
+    # Save test set details
     # test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
     # os.makedirs(os.path.dirname(write_file), exist_ok=True)
     # with open(test_info_path, "w") as f:
@@ -162,7 +162,7 @@ def process_data(
     #     json.dump(out, f, indent=2)
 
     # -------------------
-    # 4. 时间间隔切分 & 合并（可选）
+    # 4. Time-interval split & merge (optional)
     # -------------------
     if time_gap_weeks > 0:
         before_cnt = processed_df["user_id"].nunique()
@@ -178,11 +178,11 @@ def process_data(
             f"Test samples still {processed_df['is_test'].sum()}"
         )
 
-    # 确保测试标记没丢
+    # Ensure test marks are not lost
     assert processed_df["is_test"].sum() > 0, "Error: Test set mark lost!"
 
     # -------------------
-    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # 5. Generate final UID list by original occurrence order + suffix
     # -------------------
     processed_df["user_id"] = processed_df["user_id"].astype(str)
     all_ids = processed_df["user_id"].unique().tolist()
@@ -194,19 +194,19 @@ def process_data(
         try:
             base_idx = orig_order.index(base)
         except ValueError:
-            # 如果在原始顺序中找不到（可能是切分后的新ID），放到最后
+            # If not found in original order (may be a new split ID), append at end
             base_idx = len(orig_order)
         return (base_idx, suffix)
 
     processed_students = sorted(all_ids, key=sort_key)
 
     # -------------------
-    # 6. 组装输出 lines
+    # 6. Assemble output lines
     # -------------------
     user_inters = []
     for uid in processed_students:
         block = processed_df[processed_df["user_id"] == uid].copy()
-        # 按时间戳 + 原始 index 排序
+        # Sort by timestamp + original index
         block = block.sort_values(by=["created_at", "tmp_index"])
         seq_len = len(block)
         seq_problems = block["question_id"].tolist()
@@ -231,7 +231,7 @@ def process_data(
         )
 
     # -------------------
-    # 7. 写文件
+    # 7. Write output file
     # -------------------
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     if os.path.exists(write_file):
@@ -250,9 +250,9 @@ def read_data_from_csv(
     seed: int = 42,
     
 ):
-    """主入口：根据 split_mode 调用 process_data"""
+    """Main entry: call process_data based on split_mode."""
     if split_mode not in [1, 2, 3]:
-        raise ValueError(f"不支持的处理模式: {split_mode}")
+        raise ValueError(f"Unsupported processing mode: {split_mode}")
     process_data(
         read_file,
         write_file,

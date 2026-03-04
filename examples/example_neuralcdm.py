@@ -3,12 +3,12 @@ from wandb_train_test import main
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser(description='训练NeuralCDM模型')
+    parser = argparse.ArgumentParser(description='Train NeuralCDM model')
     parser.add_argument('--model_name', type=str, default='neuralcdm')
-    # 数据集相关参数
+    # Dataset parameters
     parser.add_argument('--dataset', type=str, default='assist2009')
-    
-    # 模型超参数
+
+    # Model hyperparameters
     parser.add_argument('--hidden_dims1', type=int, default=512)
     parser.add_argument('--hidden_dims2', type=int, default=256)
     parser.add_argument('--dropout1', type=float, default=0.5)
@@ -19,10 +19,10 @@ if __name__ == "__main__":
     parser.add_argument('--seed', type=int, default=3407)
     parser.add_argument('--fold', type=int, default=0)
 
-    parser.add_argument('--use_wandb', type=int, default=1, help='是否使用wandb')
-    # parser.add_argument('--add_uuid', type=int, default=1, help='是否添加uuid')
-    # 保存路径
-    parser.add_argument('--save_dir', type=str, default=None, help='保存目录，如果为None则使用 examples/model_save/neuralcdm')
+    parser.add_argument('--use_wandb', type=int, default=1, help='whether to use wandb')
+    # parser.add_argument('--add_uuid', type=int, default=1, help='whether to add uuid')
+    # Save path
+    parser.add_argument('--save_dir', type=str, default=None, help='save directory; defaults to examples/model_save/neuralcdm')
 
     args = parser.parse_args()
     

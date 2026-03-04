@@ -21,7 +21,7 @@ from collections import OrderedDict
 from joblib import Parallel, delayed
 
 '''
-DOA HI CI 待对比迁移
+DOA HI CI pending comparison migration
 '''
 #from DOA import DOA
 #from homogeneity import cosine_similarity, euclidean_similarity
@@ -31,23 +31,23 @@ class AutoEncoder(nn.Module):
     def __init__(self, input_dim, hidden_dims, latent_dim, n_clusters, device="cuda"):
         super(AutoEncoder, self).__init__()
         self.input_dim = input_dim
-        self.output_dim = self.input_dim  #自编码器：输入维度 = 输出维度
-        self.hidden_dims = hidden_dims.copy()  # 创建副本避免修改原始列表
-        self.hidden_dims.append(latent_dim)  #隐藏层（可能多个层） #【a,b,c】
-        self.dims_list = (self.hidden_dims + self.hidden_dims[:-1][::-1])  # mirrored structure 【a,b,c】--> 【a,b,c,b,a】
-        self.n_layers = len(self.dims_list)  #网络总层数
+        self.output_dim = self.input_dim  #autoencoder: input dim = output dim
+        self.hidden_dims = hidden_dims.copy()  # create a copy to avoid modifying the original list
+        self.hidden_dims.append(latent_dim)  #hidden layers (possibly multiple layers) #[a,b,c]
+        self.dims_list = (self.hidden_dims + self.hidden_dims[:-1][::-1])  # mirrored structure [a,b,c]--> [a,b,c,b,a]
+        self.n_layers = len(self.dims_list)  #total number of network layers
         self.latent_dim = latent_dim
         self.n_clusters = n_clusters
         self.device = device
 
         # Validation check
-        assert self.n_layers % 2 > 0 #确保网络层数为奇数层
-        assert self.dims_list[self.n_layers // 2] == self.latent_dim #//整除，检查中间那一层
+        assert self.n_layers % 2 > 0 #ensure the number of network layers is odd
+        assert self.dims_list[self.n_layers // 2] == self.latent_dim #// integer division, check the middle layer
 
         # Encoder Network
-        layers = OrderedDict()  #有序字典layers，顺序存储每一层
+        layers = OrderedDict()  #ordered dict layers, storing each layer in order
         for idx, hidden_dim in enumerate(self.hidden_dims):
-            if idx == 0:  #第一层，输入层
+            if idx == 0:  #first layer, input layer
                 layers.update(
                     {
                         'linear0': nn.Linear(self.input_dim, hidden_dim, dtype=torch.float64),
@@ -58,7 +58,7 @@ class AutoEncoder(nn.Module):
                 layers.update(
                     {
                         'linear{}'.format(idx): nn.Linear(
-                            self.hidden_dims[idx-1], hidden_dim, dtype=torch.float64),  #前一层-->当前层
+                            self.hidden_dims[idx-1], hidden_dim, dtype=torch.float64),  #previous layer --> current layer
                         'activation{}'.format(idx): nn.ReLU(),
                         'bn{}'.format(idx): nn.BatchNorm1d(
                             self.hidden_dims[idx], dtype=torch.float64)
@@ -68,9 +68,9 @@ class AutoEncoder(nn.Module):
 
         # Decoder Network
         layers = OrderedDict()
-        tmp_hidden_dims = self.hidden_dims[::-1]  #翻转操作，【a,b,c】--> 【c,b,a】
+        tmp_hidden_dims = self.hidden_dims[::-1]  #reverse operation, [a,b,c]--> [c,b,a]
         for idx, hidden_dim in enumerate(tmp_hidden_dims):
-            if idx == len(tmp_hidden_dims) - 1:  #最后一层，输出层
+            if idx == len(tmp_hidden_dims) - 1:  #last layer, output layer
                 layers.update(
                     {
                         'linear{}'.format(idx): nn.Linear(
@@ -89,7 +89,7 @@ class AutoEncoder(nn.Module):
                 )
         self.decoder = nn.Sequential(layers)
         
-        # 将模型移至指定设备
+        # move model to specified device
         self.to(self.device)
 
     def __repr__(self):
@@ -108,68 +108,68 @@ class AutoEncoder(nn.Module):
     def forward(self, X, latent=False):
         output = self.encoder(X)
         if latent:
-            return output  #取中间值
-        return self.decoder(output)  #取最终值
+            return output  #return intermediate value
+        return self.decoder(output)  #return final value
 
 
 def _parallel_compute_distance(X, cluster):
     n_samples = X.shape[0]
-    dis_mat = np.zeros((n_samples, 1))   #存放每个样本到该类cluster的距离
+    dis_mat = np.zeros((n_samples, 1))   #stores the distance from each sample to the cluster
     for i in range(n_samples):
-        dis_mat[i] += np.sqrt(np.sum((X[i] - cluster) ** 2, axis=0))  #计算欧几里得距离
+        dis_mat[i] += np.sqrt(np.sum((X[i] - cluster) ** 2, axis=0))  #compute Euclidean distance
     return dis_mat
 
 
 class BatchKMeans(object):
-    #初始化参数
+    #initialize parameters
     def __init__(self, latent_dim, n_clusters, n_jobs):
-        self.n_features = latent_dim  #聚类中心的维度（与AutoEncoder得到的latent_dim维度相同）
-        self.n_clusters = n_clusters  #聚类中心数
-        self.clusters = np.zeros((self.n_clusters, self.n_features))   #【n_clusters ✖️ n_features】
-        self.count = 100 * np.ones((self.n_clusters))  # serve as learning rate #每个聚类中心被分配过几次，初始值为100
-        self.n_jobs = n_jobs   #并行线程数量
-    #计算样本到所有聚类中心的欧几里得距离
+        self.n_features = latent_dim  #dimensionality of cluster centers (same as latent_dim from AutoEncoder)
+        self.n_clusters = n_clusters  #number of cluster centers
+        self.clusters = np.zeros((self.n_clusters, self.n_features))   #[n_clusters x n_features]
+        self.count = 100 * np.ones((self.n_clusters))  # serve as learning rate #how many times each cluster center has been assigned, initial value is 100
+        self.n_jobs = n_jobs   #number of parallel threads
+    #compute Euclidean distance from each sample to all cluster centers
     def _compute_dist(self, X):
         dis_mat = Parallel(n_jobs=self.n_jobs)(
-            delayed(_parallel_compute_distance)(X, self.clusters[i]) #每个样本到第i个聚类中心的距离
+            delayed(_parallel_compute_distance)(X, self.clusters[i]) #distance from each sample to the i-th cluster center
             for i in range(self.n_clusters))
-        dis_mat = np.hstack(dis_mat) #横向堆叠-->【n_samples, n_clusters】每一行表示一个样本对所有聚类中心的距离。
+        dis_mat = np.hstack(dis_mat) #horizontal stack --> [n_samples, n_clusters] each row represents a sample's distance to all cluster centers.
 
         return dis_mat
-    #初始化聚类中心
+    #initialize cluster centers
     def init_cluster(self, X):
         """ Generate initial clusters using sklearn.Kmeans """
         model = KMeans(n_clusters=self.n_clusters, n_init=20)
         model.fit(X)
         self.clusters = model.cluster_centers_  # copy clusters
-        #self.initial_labels = model.labels_  # 保存样本初始归属簇
-    #更新聚类中心
+        #self.initial_labels = model.labels_  # save initial cluster assignment for each sample
+    #update cluster centers
     def update_cluster(self, X, cluster_idx):
-        """ Update clusters in Kmeans on a batch of data """  #增量式（在线）更新
-        n_samples = X.shape[0]  #该batch被分配给cluster_idx类的所有样本
+        """ Update clusters in Kmeans on a batch of data """  #incremental (online) update
+        n_samples = X.shape[0]  #all samples in this batch assigned to cluster_idx
         for i in range(n_samples):
-            self.count[cluster_idx] += 1  #初始时是100
-            eta = 1.0 / self.count[cluster_idx]   #计算该聚类中心当前的学习率，被分配次数越多，学习率越小
+            self.count[cluster_idx] += 1  #initially 100
+            eta = 1.0 / self.count[cluster_idx]   #compute current learning rate for this cluster center; the more times assigned, the smaller the learning rate
             updated_cluster = ((1 - eta) * self.clusters[cluster_idx] +
-                               eta * X[i])   #根据单个样本更新聚类中心
+                               eta * X[i])   #update cluster center based on individual sample
             self.clusters[cluster_idx] = updated_cluster
-   #返回每个样本最近的聚类中心
+   #return the nearest cluster center for each sample
     def update_assign(self, X):
         """ Assign samples in `X` to clusters """
         dis_mat = self._compute_dist(X)
-        return np.argmin(dis_mat, axis=1) #按行找最小值
-    #返回每个样本最近的belong个聚类中心
+        return np.argmin(dis_mat, axis=1) #find minimum value per row
+    #return the nearest `belong` cluster centers for each sample
     def assign_group(self, X, belong):
         dis_mat = self._compute_dist(X)
-        return np.argsort(dis_mat, axis=1)[:, :belong] #按行找前belong个最小值，允许一个学生属于多个类
+        return np.argsort(dis_mat, axis=1)[:, :belong] #find top `belong` minimum values per row, allowing a student to belong to multiple clusters
 
 
 class DeepClusteringNet(nn.Module):
     def __init__(self, input_dim, hidden_dims, latent_dim, n_clusters, beta=1, lamda=1,
                  pretrained=True, lr=0.0001, device="cuda", n_jobs=-1):
         super(DeepClusteringNet, self).__init__()
-        self.beta = beta  # coefficient of the clustering term #聚类损失的权重
-        self.lamda = lamda  # coefficient of the reconstruction term  #AutoEncoder重构损失的权重
+        self.beta = beta  # coefficient of the clustering term #weight of the clustering loss
+        self.lamda = lamda  # coefficient of the reconstruction term  #weight of the AutoEncoder reconstruction loss
         self.device = device
         self.pretrained = pretrained
         self.n_clusters = n_clusters
@@ -194,11 +194,11 @@ class DeepClusteringNet(nn.Module):
                                           lr=lr,
                                           weight_decay=5e-4)
         
-        # 将模型移至指定设备
+        # move model to specified device
         self.to(self.device)
 
     def _loss(self, X, cluster_id):
-        batch_size = X.size()[0]   #当前batch的样本数
+        batch_size = X.size()[0]   #number of samples in the current batch
         rec_X = self.autoencoder(X)   #
         latent_X = self.autoencoder(X, latent=True)  #True
 
@@ -206,13 +206,13 @@ class DeepClusteringNet(nn.Module):
         rec_loss = self.lamda * self.criterion(X, rec_X)
 
         # Regularization term on clustering
-        dist_loss = torch.tensor(0., device=self.device, dtype=torch.float64)   #初始时，聚类损失为0
+        dist_loss = torch.tensor(0., device=self.device, dtype=torch.float64)   #initially, clustering loss is 0
         clusters = torch.tensor(self.kmeans.clusters, dtype=torch.float64, device=self.device)
         for i in range(batch_size):
             diff_vec = latent_X[i] - clusters[cluster_id[i]]
             sample_dist_loss = torch.matmul(diff_vec.view(1, -1),
-                                            diff_vec.view(-1, 1)) #计算样本到聚类中心的欧几里得距离
-            dist_loss += 0.5 * self.beta * torch.squeeze(sample_dist_loss) #累加所以样本损失 1/2* beta *||x_i - c_k||^2
+                                            diff_vec.view(-1, 1)) #compute Euclidean distance from sample to cluster center
+            dist_loss += 0.5 * self.beta * torch.squeeze(sample_dist_loss) #accumulate loss for all samples: 1/2 * beta * ||x_i - c_k||^2
 
         return (rec_loss + dist_loss,
                 rec_loss.detach().cpu().numpy(),
@@ -225,7 +225,7 @@ class DeepClusteringNet(nn.Module):
             msg = '`epoch` should be an integer but got value = {}'
             raise ValueError(msg.format(epoch))
 
-        rec_loss_list = [] #记录每一轮的重构损失
+        rec_loss_list = [] #record the reconstruction loss for each epoch
 
         self.train()
         for e in tqdm(range(epoch), "gain feature"):
@@ -237,20 +237,20 @@ class DeepClusteringNet(nn.Module):
 
                 rec_loss_list.append(loss.detach().cpu().numpy())
 
-                self.optimizer.zero_grad() #梯度清0
-                loss.backward()  #反向传播
-                self.optimizer.step()  #更新参数
+                self.optimizer.zero_grad() #zero the gradients
+                loss.backward()  #backpropagation
+                self.optimizer.step()  #update parameters
         self.eval()
 
         # Initialize clusters in self.kmeans after pre-training
-        batch_X = [] #【num_students✖️latent_dim】
+        batch_X = [] #[num_students x latent_dim]
         for data in train_loader:
             batch_size = data.size()[0]
             data = data.to(self.device).view(batch_size, -1)
             latent_X = self.autoencoder(data, latent=True)
             batch_X.append(latent_X.detach().cpu().numpy())
         batch_X = np.vstack(batch_X)
-        self.kmeans.init_cluster(batch_X)  #初始化聚类中心
+        self.kmeans.init_cluster(batch_X)  #initialize cluster centers
 
         return rec_loss_list
 
@@ -258,34 +258,34 @@ class DeepClusteringNet(nn.Module):
         for e in tqdm(range(epoch), "clustering"):
             self.train()
             for data in train_loader:
-                batch_size = data.size()[0]  #该batch样本数量
-                data = data.view(batch_size, -1).to(self.device)   #--> 【batch_size✖️input_dim】
+                batch_size = data.size()[0]  #number of samples in this batch
+                data = data.view(batch_size, -1).to(self.device)   #--> [batch_size x input_dim]
 
                 # Get the latent features
-                with torch.no_grad():  #不需要反向传播
+                with torch.no_grad():  #no backpropagation needed
                     latent_X = self.autoencoder(data, latent=True)
-                    latent_X = latent_X.cpu().numpy()  #转成numpy给Kmeans处理
+                    latent_X = latent_X.cpu().numpy()  #convert to numpy for KMeans processing
 
-                # [Step-1] Update the assignment results  #得到每个样本的聚类类别
+                # [Step-1] Update the assignment results  #get the cluster assignment for each sample
                 cluster_id = self.kmeans.update_assign(latent_X)
 
                 # [Step-2] Update clusters in bath Kmeans
                 elem_count = np.bincount(cluster_id,
-                                         minlength=self.n_clusters)  #统计每个聚类中心包含了多少个样本
+                                         minlength=self.n_clusters)  #count how many samples each cluster center contains
                 for k in range(self.n_clusters):
                     # avoid empty slicing
                     if elem_count[k] == 0:
                         continue
-                    self.kmeans.update_cluster(latent_X[cluster_id == k], k)   #更新聚类中心
+                    self.kmeans.update_cluster(latent_X[cluster_id == k], k)   #update cluster centers
 
                 # [Step-3] Update the network parameters
-                loss, rec_loss, dist_loss = self._loss(data, cluster_id)   #计算损失
-                self.optimizer.zero_grad()  #梯度清0
-                loss.backward()  #反向传播
-                self.optimizer.step()  #参数更新
+                loss, rec_loss, dist_loss = self._loss(data, cluster_id)   #compute loss
+                self.optimizer.zero_grad()  #zero the gradients
+                loss.backward()  #backpropagation
+                self.optimizer.step()  #update parameters
 
     def gain_clusters(self, train_loader, belong):
-        clusters = []  #累计所有batch中样本的聚类分配结果
+        clusters = []  #accumulate cluster assignment results for all samples across all batches
         for data in train_loader:
             batch_size = data.size()[0]
             data = data.view(batch_size, -1).to(self.device)
@@ -304,17 +304,17 @@ class Hypergraph:
     def __init__(self, H: np.ndarray):
         self.H = H
         # avoid zero
-        self.Dv = np.count_nonzero(H, axis=1) + 1  #节点度向量：每个节点参与了多少超边
-        self.De = np.count_nonzero(H, axis=0) + 1  #超边度向量：每条超边连接多少个节点
+        self.Dv = np.count_nonzero(H, axis=1) + 1  #node degree vector: how many hyperedges each node participates in
+        self.De = np.count_nonzero(H, axis=0) + 1  #hyperedge degree vector: how many nodes each hyperedge connects
 
     def to_tensor_nadj(self):
-        coo = sp.coo_matrix(self.H @ np.diag(1 / self.De) @ self.H.T @ np.diag(1 / self.Dv)) #超图邻接矩阵归一化：A = H * D_e^{-1} * H^T *D_v^{-1}
+        coo = sp.coo_matrix(self.H @ np.diag(1 / self.De) @ self.H.T @ np.diag(1 / self.Dv)) #normalized hypergraph adjacency matrix: A = H * D_e^{-1} * H^T * D_v^{-1}
         indices = torch.from_numpy(np.asarray([coo.row, coo.col]))
-        values = torch.from_numpy(coo.data).double()  # 确保使用float64类型
+        values = torch.from_numpy(coo.data).double()  # ensure float64 type is used
         return torch.sparse_coo_tensor(indices, values, torch.Size(coo.shape), dtype=torch.float64).coalesce()
 
 
-#约束神经网络层的权重非负-->正权重不变，负权重置0
+#constrain neural network layer weights to be non-negative --> positive weights unchanged, negative weights set to 0
 class NoneNegClipper(object):
     def __init__(self):
         super(NoneNegClipper, self).__init__()
@@ -373,7 +373,7 @@ class HSCD_Net(nn.Module):
             if 'weight' in name:
                 nn.init.xavier_normal_(param)
         
-        # 将模型移至指定设备
+        # move model to specified device
         self.to(self.device)
 
     def convolution(self, embedding, adj):
@@ -455,14 +455,14 @@ class HyperCDM(BaseCDModel):
         self.student_num = student_num
         self.exercise_num = exercise_num
         self.knowledge_num = knowledge_num
-        self.feature_dim = feature_dim   #全连接层映射后的维度
-        self.emb_dim = emb_dim   #s、e、k的初始嵌入维度
-        self.layers = layers   #图卷积层数
+        self.feature_dim = feature_dim   #dimensionality after fully connected layer mapping
+        self.emb_dim = emb_dim   #initial embedding dimensionality for s, e, k
+        self.layers = layers   #number of graph convolution layers
         self.device = device
 
-        self.net = None  # 模型结构稍后在 hyper_build 构建
-        
-        # 将模型移至指定设备
+        self.net = None  # model structure to be built later in hyper_build
+
+        # move model to specified device
         self.to(self.device)
 
     def forward(self, student_id, exercise_id, q_vector):
@@ -472,9 +472,9 @@ class HyperCDM(BaseCDModel):
 
     def loss(self, preds, labels):
         """
-        BCE loss，确保 pred 和 label 类型一致。
+        BCE loss, ensure pred and label types are consistent.
         """
-        labels = labels.to(dtype=preds.dtype)  # 自动转换成 preds 的 dtype
+        labels = labels.to(dtype=preds.dtype)  # automatically convert to preds dtype
         return nn.functional.binary_cross_entropy(preds, labels)
     
     def get_all_knowledge_emb(self):
@@ -482,10 +482,11 @@ class HyperCDM(BaseCDModel):
 
     def hyper_build(self, response_logs, q_matrix, r_matrix):
         """
-        构建三类超图：学生图、题目图、知识点图，并初始化网络结构 self.net
+        Build three types of hypergraphs: student graph, exercise graph, knowledge concept graph,
+        and initialize the network structure self.net
         """
         print("Construct student hypergraph")
-        # 确保使用float64类型
+        # ensure float64 type is used
         X = torch.tensor(r_matrix, dtype=torch.float64)
         n_clusters = int(self.student_num * 0.02)
 
@@ -518,7 +519,7 @@ class HyperCDM(BaseCDModel):
         H_know = H_know[:, np.count_nonzero(H_know, axis=0) >= 2]
         self.knowledge_hyper = Hypergraph(H_know)
 
-        # 初始化最终网络结构
+        # initialize the final network structure
         self.net = HSCD_Net(
             student_num=self.student_num,
             exercise_num=self.exercise_num,
@@ -593,8 +594,8 @@ class HyperCDM(BaseCDModel):
 
 def extract_response_logs(dataset):
     """
-    从 CDMDataset 提取 HyperCDM 构图所需的响应矩阵。
-    返回一个字典列表，每个 dict 是一个答题记录。
+    Extract the response matrix required by HyperCDM for graph construction from CDMDataset.
+    Returns a list of dicts, where each dict is a single response record.
     """
     logs = []
     for u_idx, q_idx, q_vector, label in dataset:
@@ -608,8 +609,8 @@ def extract_response_logs(dataset):
 
 def build_r_matrix(dataset, num_users, num_exercises):
     """
-    从 CDMDataset 构造响应矩阵 R (user × item)，答对为 1，答错为 0。
-    没做题的留空（值为 -1）
+    Construct the response matrix R (user x item) from CDMDataset: correct answer is 1, incorrect is 0.
+    Unanswered questions are left empty (value is -1).
     """
     R = -1 * np.ones((num_users, num_exercises), dtype=np.int8)
     for u_idx, q_idx, _, label in dataset:

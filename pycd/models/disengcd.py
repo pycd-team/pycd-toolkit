@@ -6,7 +6,7 @@ import random
 import scipy as sp
 from torch import Tensor
 from typing import List, Dict, Tuple,Union
-# NAS搜索meta multigraph部分
+# NAS search meta multigraph component
 class Op(nn.Module):
     '''
     operation for one link in the DAG search space
@@ -302,7 +302,7 @@ class DisenGCD(nn.Module):
         self.k_index = torch.LongTensor(list(range( self.knowledge_dim))).to(self.device)  
 
 
-        #学生的嵌入
+        # Student embedding
         gpu_id = 0 if args.device == 'cpu' else int(args.device.split(':')[-1]) if ':' in str(args.device) else 0
         self.FusionLayer1 = Model_paths(gpu_id,args.knowledge_n,args.n_hid,3,len(self.map),args.knowledge_n, [4],
                                   args.ratio,[3,4],args.k,args.lam_seq,args.lam_res)                         
@@ -350,7 +350,7 @@ class DisenGCD(nn.Module):
                                                                      kn_emb.shape[1])
 
 
-        # C认知诊
+        # Cognitive diagnosis
         alpha = batch_exer_vector + kn_vector
         betta = batch_stu_vector + kn_vector
         o = torch.sigmoid(self.predDisenGCD_full3(alpha * betta))
@@ -362,7 +362,7 @@ class DisenGCD(nn.Module):
         return output
     def loss(self, pred: torch.Tensor, label: torch.Tensor) -> torch.Tensor:
         """
-        计算损失。
+        Compute loss.
         """
         return nn.NLLLoss()(pred, label.long())
     def get_all_knowledge_emb(self):
@@ -398,8 +398,8 @@ class DisenGCD(nn.Module):
                                                                      kn_emb.shape[1])
 
 
-        # C认知诊
-        
+        # Cognitive diagnosis
+
         return batch_stu_vector + kn_vector
 
 
@@ -499,7 +499,7 @@ class PosLinear(nn.Linear):
         return F.linear(input, weight, self.bias)
 
 def normalize_sym(adj):
-    """用于对称归一化邻接矩阵"""
+    """Symmetrically normalize the adjacency matrix."""
     rowsum = np.array(adj.sum(1))
     d_inv_sqrt = np.power(rowsum, -0.5).flatten()
     d_inv_sqrt[np.isinf(d_inv_sqrt)] = 0.
@@ -507,7 +507,7 @@ def normalize_sym(adj):
     return adj.dot(d_mat_inv_sqrt).transpose().dot(d_mat_inv_sqrt).tocoo()
 
 def normalize_row(mx):
-    """用于行归一化稀疏矩阵，它接收一个Scipy稀疏矩阵sparse_mx作为输入，并将其转换为PyTorch稀疏张量表示。"""
+    """Row-normalize a sparse matrix. Takes a Scipy sparse matrix as input and converts it to a PyTorch sparse tensor."""
     rowsum = np.array(mx.sum(1))
     r_inv = np.power(rowsum, -1).flatten()
     r_inv[np.isinf(r_inv)] = 0.
@@ -516,7 +516,7 @@ def normalize_row(mx):
     return sp.sparse.coo_matrix(mx).tocoo()
 
 def sparse_mx_to_torch_sparse_tensor(sparse_mx):
-    """用于将Scipy稀疏矩阵转换为PyTorch稀疏张量"""
+    """Used to convert a Scipy sparse matrix to a PyTorch sparse tensor."""
     indices = torch.from_numpy(
         np.vstack((sparse_mx.row, sparse_mx.col)).astype(np.int64))
     values = torch.from_numpy(sparse_mx.data)
@@ -525,34 +525,34 @@ def sparse_mx_to_torch_sparse_tensor(sparse_mx):
 
 def crop_tensors_to_smallest_square(tensor1: np.ndarray, tensor2: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """
-    将两个 NumPy 张量裁剪到它们共同的最小平方形状 (n x n)。
-    裁剪从张量的左上角开始。
+    Crops two NumPy tensors to their common smallest square shape (n x n).
+    Cropping starts from the top-left corner of the tensors.
 
-    参数:
-    tensor1 (np.ndarray): 第一个 NumPy 张量。
-    tensor2 (np.ndarray): 第二个 NumPy 张量。
+    Parameters:
+    tensor1 (np.ndarray): The first NumPy tensor.
+    tensor2 (np.ndarray): The second NumPy tensor.
 
-    返回:
-    tuple[np.ndarray, np.ndarray]: 一个包含两个裁剪后张量的元组。
-                                    两个张量的形状都将是 (n, n, ...)，
-                                    其中 '...' 代表任何原始的额外维度。
+    Returns:
+    tuple[np.ndarray, np.ndarray]: A tuple containing the two cropped tensors.
+                                    Both tensors will have shape (n, n, ...),
+                                    where '...' represents any original extra dimensions.
 
-    异常:
-    ValueError: 如果任一张量的维度少于2。
+    Raises:
+    ValueError: If either tensor has fewer than 2 dimensions.
     """
     if tensor1.ndim < 2 or tensor2.ndim < 2:
-        raise ValueError("两个张量都必须至少有2个维度 (例如：高度和宽度)。")
+        raise ValueError("Both tensors must have at least 2 dimensions (e.g., height and width).")
 
-    # 获取每个张量的前两个维度 (通常是高度和宽度)
+    # Get the first two dimensions of each tensor (typically height and width)
     h1, w1 = tensor1.shape[0], tensor1.shape[1]
     h2, w2 = tensor2.shape[0], tensor2.shape[1]
 
-    # 确定最小的边长 n
-    # n 必须小于或等于所有四个维度值 (h1, w1, h2, w2)
+    # Determine the smallest side length n
+    # n must be less than or equal to all four dimension values (h1, w1, h2, w2)
     n = min(h1, w1, h2, w2)
 
-    # 从左上角开始裁剪两个张量到 n x n
-    # NumPy 的切片[:n, :n] 会自动处理剩余的维度
+    # Crop both tensors to n x n starting from the top-left corner
+    # NumPy slicing [:n, :n] automatically handles any remaining dimensions
     cropped_tensor1 = tensor1[:n, :n]
     cropped_tensor2 = tensor2[:n, :n]
 
@@ -564,53 +564,53 @@ def expand_sparse_to_target_dims_torch(
     target_shape: Tuple[int, int]
 ) -> torch.Tensor:
     """
-    将一个 n1*n2 的 PyTorch COO 稀疏张量扩展到 m1*m2 大小。
-    新增的行和列在稀疏表示中是隐式的（即没有对应的非零元素）。
-    原始非零元素的位置和值保持不变。
+    Expands an n1*n2 PyTorch COO sparse tensor to size m1*m2.
+    The newly added rows and columns are implicit in the sparse representation (i.e., no corresponding non-zero elements).
+    The positions and values of the original non-zero elements remain unchanged.
 
-    参数:
-    tensor_sparse (torch.Tensor): 输入的 n1*n2 PyTorch COO 稀疏张量。
-                                  必须是 torch.sparse_coo_tensor 类型。
-    target_shape (Tuple[int, int]): 目标形状 (m1, m2)。
-                                    m1 必须 >= n1 (原始高度), m2 必须 >= n2 (原始宽度)。
+    Parameters:
+    tensor_sparse (torch.Tensor): The input n1*n2 PyTorch COO sparse tensor.
+                                  Must be of type torch.sparse_coo_tensor.
+    target_shape (Tuple[int, int]): The target shape (m1, m2).
+                                    m1 must be >= n1 (original height), m2 must be >= n2 (original width).
 
-    返回:
-    torch.Tensor: 扩展后的 m1*m2 COO 稀疏张量，与输入张量在同一设备上，
-                  且具有相同的值数据类型。
+    Returns:
+    torch.Tensor: The expanded m1*m2 COO sparse tensor, on the same device as the input tensor,
+                  and with the same value data type.
 
-    异常:
-    TypeError: 如果 tensor_sparse 不是 PyTorch 张量、不是稀疏张量、
-               不是 COO 格式，或者 target_shape 不是包含两个整数的元组。
-    ValueError: 如果输入张量不是二维的，
-                或者 target_shape 的任一维度为负数，
-                或者 target_shape 的维度小于原始稀疏张量的对应维度。
-    RuntimeError: 如果 tensor_sparse 未聚合且无法访问其索引（尽管函数会尝试聚合）。
+    Raises:
+    TypeError: If tensor_sparse is not a PyTorch tensor, is not a sparse tensor,
+               is not in COO format, or if target_shape is not a tuple containing two integers.
+    ValueError: If the input tensor is not two-dimensional,
+                or if any dimension of target_shape is negative,
+                or if any dimension of target_shape is smaller than the corresponding dimension of the original sparse tensor.
+    RuntimeError: If tensor_sparse is not coalesced and its indices cannot be accessed (although the function will attempt to coalesce).
     """
     # --- Input Validation ---
     if not isinstance(tensor_sparse, torch.Tensor):
-        raise TypeError("输入 tensor_sparse 必须是 PyTorch 张量。")
+        raise TypeError("Input tensor_sparse must be a PyTorch tensor.")
     if not tensor_sparse.is_sparse:
-        raise TypeError("输入张量 tensor_sparse 必须是稀疏的。此函数针对 COO 格式。")
+        raise TypeError("Input tensor tensor_sparse must be sparse. This function targets COO format.")
     if tensor_sparse.layout != torch.sparse_coo:
-        raise TypeError(f"输入稀疏张量 tensor_sparse 必须是 COO 格式 (torch.sparse_coo), 得到 {tensor_sparse.layout}。")
+        raise TypeError(f"Input sparse tensor tensor_sparse must be in COO format (torch.sparse_coo), got {tensor_sparse.layout}.")
     
     if not (isinstance(target_shape, tuple) and len(target_shape) == 2 and
             isinstance(target_shape[0], int) and isinstance(target_shape[1], int)):
-        raise TypeError("target_shape 必须是一个包含两个整数的元组 (m1, m2)。")
+        raise TypeError("target_shape must be a tuple containing two integers (m1, m2).")
 
     if tensor_sparse.ndim != 2:
-        raise ValueError(f"输入稀疏张量 tensor_sparse 必须是二维的，但得到了 {tensor_sparse.ndim} 维。")
+        raise ValueError(f"Input sparse tensor tensor_sparse must be two-dimensional, but got {tensor_sparse.ndim} dimensions.")
 
     n1_orig, n2_orig = tensor_sparse.shape
     m1_target, m2_target = target_shape
 
     if m1_target < 0 or m2_target < 0:
-        raise ValueError(f"目标形状的维度不能是负数，得到 {target_shape}。")
+        raise ValueError(f"Dimensions of the target shape cannot be negative, got {target_shape}.")
     
     if m1_target < n1_orig:
-        raise ValueError(f"目标高度 m1 ({m1_target}) 不能小于原始稀疏张量的高度 n1 ({n1_orig})。")
+        raise ValueError(f"Target height m1 ({m1_target}) cannot be less than the height n1 ({n1_orig}) of the original sparse tensor.")
     if m2_target < n2_orig:
-        raise ValueError(f"目标宽度 m2 ({m2_target}) 不能小于原始稀疏张量的宽度 n2 ({n2_orig})。")
+        raise ValueError(f"Target width m2 ({m2_target}) cannot be less than the width n2 ({n2_orig}) of the original sparse tensor.")
 
     # --- Handle Identical Shape ---
     if n1_orig == m1_target and n2_orig == m2_target:
@@ -651,21 +651,21 @@ def expand_sparse_to_dense_tensor_dims_torch(
     target_dense_tensor: torch.Tensor
 ) -> torch.Tensor:
     """
-    将一个 PyTorch COO 稀疏张量扩展到与另一个（通常是稠密的）张量相同的维度。
-    这是一个辅助函数，它调用 expand_sparse_to_target_dims_torch。
+    Expands a PyTorch COO sparse tensor to the same dimensions as another (typically dense) tensor.
+    This is a helper function that calls expand_sparse_to_target_dims_torch.
 
-    参数:
-    tensor_sparse (torch.Tensor): 输入的 n1*n2 PyTorch COO 稀疏张量。
-    target_dense_tensor (torch.Tensor): 目标张量 (通常是稠密的)，
-                                        其形状 (m1, m2) 将被用作扩展目标。
+    Parameters:
+    tensor_sparse (torch.Tensor): The input n1*n2 PyTorch COO sparse tensor.
+    target_dense_tensor (torch.Tensor): The target tensor (typically dense),
+                                        whose shape (m1, m2) will be used as the expansion target.
 
-    返回:
-    torch.Tensor: 扩展后的 m1*m2 COO 稀疏张量。
+    Returns:
+    torch.Tensor: The expanded m1*m2 COO sparse tensor.
     """
     if not isinstance(target_dense_tensor, torch.Tensor):
-        raise TypeError("target_dense_tensor 必须是 PyTorch 张量。")
+        raise TypeError("target_dense_tensor must be a PyTorch tensor.")
     if target_dense_tensor.ndim != 2:
-        raise ValueError(f"target_dense_tensor 必须是二维的，但得到了 {target_dense_tensor.ndim} 维。")
+        raise ValueError(f"target_dense_tensor must be two-dimensional, but got {target_dense_tensor.ndim} dimensions.")
     
     m1_target, m2_target = target_dense_tensor.shape
     return expand_sparse_to_target_dims_torch(tensor_sparse, (m1_target, m2_target))

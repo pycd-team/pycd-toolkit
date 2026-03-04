@@ -39,7 +39,7 @@ def process_data(
     set_seed(seed)
     stares = []
     df = pd.read_csv(read_file, low_memory=False)
-    # 合并知识点信息
+    # Merge concept information
     cs = []
     for i, row in df.iterrows():
         qid = str(row["que_id"])
@@ -48,7 +48,7 @@ def process_data(
     df["concept_id"] = cs
 
     # -------------------
-    # 1. 读取、初步统计、清洗
+    # 1. Load, preliminary statistics, and cleaning
     # -------------------
     # df = pd.read_csv(read_file, encoding="utf-8", low_memory=False)
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(df, KEYS, stares)
@@ -71,11 +71,11 @@ def process_data(
         f"avg(ins) per s: {avgins}, avg(c) per q: {avgcq}, na: {na}"
     )
 
-    # 记录「原始用户第一次出现」的顺序，用于之后排序
+    # Record the order of "first appearance of original users" for sorting later
     orig_order = df["stu_id"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. 模式1：保留每个用户对每题的第一次答题
+    # 2. Mode 1: Keep each user's first attempt at each question
     # -------------------
     if mode == 1:
         df2 = df.sort_values(by=["stu_id", "index"])
@@ -89,13 +89,13 @@ def process_data(
     else:
         raise ValueError(f"Unsupported processing mode: {mode}")
 
-    # 过滤掉序列长度<min_seq_len的学生
+    # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('stu_id').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['stu_id'].isin(valid_students)]
     print(f"Before filtering: {len(student_seq_lens)}, After filtering: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
     # -------------------
-    # 3. 分层抽取测试集
+    # 3. Stratified sampling of test set
     # -------------------
     processed_df["is_test"] = False
     user_test_problems = {}
@@ -132,7 +132,7 @@ def process_data(
 
         user_test_problems[str(user_id)] = set(test_set)
 
-    # 打印测试集分布
+    # Print test set distribution
     tc = processed_df["is_test"].sum()
     print(f"Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
@@ -140,7 +140,7 @@ def process_data(
         f"Test set accuracy: {processed_df[processed_df['is_test']]['label'].mean():.4f}"
     )
 
-    # 保存测试集详情
+    # Save test set details
     # test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
     # os.makedirs(os.path.dirname(write_file), exist_ok=True)
     # with open(test_info_path, "w") as f:
@@ -151,7 +151,7 @@ def process_data(
     #     json.dump(out, f, indent=2)
 
     # -------------------
-    # 4. 时间间隔切分 & 合并（可选）
+    # 4. Time-gap splitting & merging (optional)
     # -------------------
     if time_gap_weeks > 0:
         before_cnt = processed_df["stu_id"].nunique()
@@ -167,11 +167,11 @@ def process_data(
             f"Test samples still {processed_df['is_test'].sum()}"
         )
 
-    # 确保测试标记没丢
-    assert processed_df["is_test"].sum() > 0, "错误：测试集标记丢失！"
+    # Ensure test marks are not lost
+    assert processed_df["is_test"].sum() > 0, "Error: test set marks lost!"
 
     # -------------------
-    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # 5. Generate final UID list by original occurrence order + suffix
     # -------------------
     processed_df["stu_id"] = processed_df["stu_id"].astype(str)
     all_ids = processed_df["stu_id"].unique().tolist()
@@ -185,12 +185,12 @@ def process_data(
     processed_students = sorted(all_ids, key=sort_key)
 
     # -------------------
-    # 6. 组装输出 lines
+    # 6. Assemble output lines
     # -------------------
     user_inters = []
     for uid in processed_students:
         block = processed_df[processed_df["stu_id"] == uid].copy()
-        # 按时间戳 + 原始 index 排序
+        # Sort by timestamp + original index
         block = block.sort_values(by=["timestamp", "index"])
 
         seq_problems = block["que_id"].tolist()
@@ -214,7 +214,7 @@ def process_data(
         )
 
     # -------------------
-    # 7. 写文件
+    # 7. Write output file
     # -------------------
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     if os.path.exists(write_file):

@@ -3,10 +3,10 @@ from wandb_train_test import main
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser(description='训练SCD模型')
+    parser = argparse.ArgumentParser(description='Train SCD model')
     parser.add_argument('--model_name', type=str, default='scd')
     parser.add_argument('--dataset', type=str, default='assist2009')
-    # 模型超参数
+    # Model hyperparameters
     parser.add_argument('--lr', type=float, default=2e-2)
     parser.add_argument('--batch_size', type=int, default=1024)
     parser.add_argument('--parameter_epochs', type=int, default=50, help='Parameter Epoch')
@@ -19,9 +19,9 @@ if __name__ == "__main__":
     parser.add_argument('--cxpb', type=float, default=0.5, help='Crossover probability')
     parser.add_argument('--mutpb', type=float, default=0.1, help='Probability of variation')
 
-    parser.add_argument('--use_wandb', type=int, default=1, help='是否使用wandb')
-    # 保存路径
-    parser.add_argument('--save_dir', type=str, default=None, help='保存目录，如果为None则使用 examples/model_save/neuralcdm')
+    parser.add_argument('--use_wandb', type=int, default=1, help='whether to use wandb')
+    # Save path
+    parser.add_argument('--save_dir', type=str, default=None, help='save directory; defaults to examples/model_save/neuralcdm')
     args = parser.parse_args()
     
     params=vars(args)

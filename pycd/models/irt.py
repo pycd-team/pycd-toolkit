@@ -179,8 +179,8 @@ class IRT(BaseCDModel):
 
     def get_all_knowledge_emb(self):
         """
-        IRT模型不支持知识点级别的能力建模，返回None
-        这样DOA计算函数可以优雅地处理这种情况
+        IRT model does not support knowledge-specific ability modeling; returns None.
+        This allows the DOA calculation function to handle this case gracefully.
         """
         import warnings
         warnings.warn(

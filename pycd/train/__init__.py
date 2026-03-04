@@ -1,3 +1,3 @@
-from .trainer import Trainer
+from .trainer import Trainer, Trainer4DisenGCD
 
-__all__ = ["Trainer"]
+__all__ = ["Trainer", "Trainer4DisenGCD"]

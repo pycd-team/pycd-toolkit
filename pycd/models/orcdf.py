@@ -336,12 +336,12 @@ class KANCD_IF(nn.Module):
         return self.mlp(input_x).view(-1)
 
         # batch, dim = student_ts.size()
-        # # Embedding 乘法准备
+        # # Prepare embedding multiplications
         # stu_emb = student_ts.view(batch, 1, dim).repeat(1, self.knowledge_num, 1)
         # exer_emb = diff_ts.view(batch, 1, dim).repeat(1, self.knowledge_num, 1)
         # knowledge_emb = knowledge_ts.repeat(batch, 1).view(batch, self.knowledge_num, -1)
         #
-        # # 展平送入 Linear
+        # # Flatten and feed into Linear
         # stat_input = (stu_emb * knowledge_emb).view(-1, dim)
         # kdiff_input = (exer_emb * knowledge_emb).view(-1, dim)
         # stat_scores = self.stat_full(stat_input).view(batch, self.knowledge_num)
@@ -430,7 +430,7 @@ class ORCDF(nn.Module):
             self.inter_func.monotonicity()
     
     def on_epoch_start(self):
-        """在每个epoch开始时调用，更新flip graph"""
+        """Called at the start of each epoch to update the flip graph."""
         if hasattr(self.extractor, 'get_flip_graph') and hasattr(self.extractor, 'graph_dict'):
             self.extractor.get_flip_graph()
 
@@ -447,7 +447,7 @@ class ORCDF(nn.Module):
 
 def extract_response_array(dataset):
     """
-        从 CDMDataset 提取为 numpy array，shape=(N, 3)，每行是 [user_id, item_id, correct]
+        Extract from CDMDataset into a numpy array of shape (N, 3), where each row is [user_id, item_id, correct].
     """
     records = []
     for u, q, _, r in dataset:

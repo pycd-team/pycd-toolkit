@@ -81,7 +81,7 @@ def read_data(fname, min_seq_len=15, response_set=None, keep_all_sequences=True)
                             # Only check if a response_set is specified
                             if response_set is not None and r_value not in response_set:
                                 print(f"Warning: The answer value {r_value} in line {i} is not in the specified valid value set")
-                                # Note: Processing continues, just发出警告
+                                # Note: Processing continues, just emit a warning
                             
                             rs.append(r_value)
                         except ValueError:
@@ -108,7 +108,7 @@ def read_data(fname, min_seq_len=15, response_set=None, keep_all_sequences=True)
                     effective_keys.add("usetimes")
                     usets = line.split(",")
                 dcur["usetimes"] = usets
-            elif i % 7 == 6:  # is_test标记 - 新增的测试集标记行
+            elif i % 7 == 6:  # is_test flag - newly added test set label line
                 effective_keys.add("is_test")
                 is_test = []
                 if line.find("NA") == -1:
@@ -119,7 +119,7 @@ def read_data(fname, min_seq_len=15, response_set=None, keep_all_sequences=True)
                 for key in effective_keys:
                     dres.setdefault(key, [])
                     if key != "uid":
-                        # 确保数值正确转换为字符串
+                        # Ensure numeric values are correctly converted to strings
                         if key == "responses":
                             dres[key].append(",".join([str(float(k)) for k in dcur[key]]))
                         else:
@@ -131,7 +131,7 @@ def read_data(fname, min_seq_len=15, response_set=None, keep_all_sequences=True)
     
     df = pd.DataFrame(dres)
     
-    # 输出统计信息
+    # Output statistics
     if keep_all_sequences and short_seqs:
         print(f"Kept {len(short_seqs)} short sequences with length less than {min_seq_len}, the shortest length is {min([s['length'] for s in short_seqs])}")
     else:
@@ -162,23 +162,23 @@ def build_item_matrix(df, save_path):
             if q not in q_kc_dict:
                 q_kc_dict[q] = []  # Use list instead of set to maintain order
             
-            # 处理多概念情况
+            # Handle multi-concept case
             if "_" in c:
                 concepts_list = c.split("_")
                 for concept in concepts_list:
-                    # 只添加不重复的概念
+                    # Only add non-duplicate concepts
                     if concept not in q_kc_dict[q]:
                         q_kc_dict[q].append(concept)
             else:
                 if c not in q_kc_dict[q]:
                     q_kc_dict[q].append(c)
     
-    # 写入txt文件
+    # Write to txt file
     # with open(save_path, "w", encoding="utf8") as f:
     #     for q, kcs in q_kc_dict.items():
     #         f.write(f"{q}:{','.join(kcs)}\n")
     
-    # print(f"问题-知识点对应关系已保存到 {save_path}, 包含 {len(q_kc_dict)} 个问题")
+    # print(f"Question-concept mapping saved to {save_path}, containing {len(q_kc_dict)} questions")
     return q_kc_dict
 
 def id_mapping(df):
@@ -188,7 +188,7 @@ def id_mapping(df):
     id_keys = ["questions", "concepts", "uid"]
     dkeyid2idx = dict()
     
-    # 处理所有ID类型
+    # Process all ID types
     for key in id_keys:
         if key not in df.columns:
             continue
@@ -200,16 +200,16 @@ def id_mapping(df):
             all_concept_ids = set()
             for _, row in df.iterrows():
                 for c in row[key].split(","):
-                    # 先添加原始概念ID（不再需要）
+                    # originally added raw concept ID (no longer needed)
                     # all_concept_ids.add(c)
-                    # 拆分复合概念ID
+                    # split compound concept ID
                     if "_" in c:
                         for sub_c in c.split("_"):
                             all_concept_ids.add(sub_c)
                     else:
                         all_concept_ids.add(c)
             
-            # 为所有概念ID创建映射
+            # Create mapping for all concept IDs
             for c in sorted(all_concept_ids):
                 if c not in dkeyid2idx[key]:
                     dkeyid2idx[key][c] = len(dkeyid2idx[key])
@@ -385,7 +385,7 @@ def create_q_matrix_file(df, id_maps, save_path):
             if q not in q_kc_dict:
                 q_kc_dict[q] = set()
             
-            # 处理多概念情况
+            # Handle multi-concept case
             if "_" in c:
                 sub_concepts = c.split("_")
                 for sub_c in sub_concepts:

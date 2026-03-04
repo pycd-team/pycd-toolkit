@@ -16,14 +16,14 @@ def load_ednet_data(read_file, dataset_name=None):
     Returns:
         DataFrame: Loaded and processed data frame
     """
-    # 处理路径
+    # Process path
     if dataset_name is not None:
         write_dir = read_file.replace("/ednet/", f"/{dataset_name}")
         print(f"Data directory: {write_dir}")
     else:
         write_dir = read_file
     
-    # 随机抽样用户
+    # Randomly sample users
     random.seed(2)
     samp = [i for i in range(840473)]
     random.shuffle(samp)
@@ -31,7 +31,7 @@ def load_ednet_data(read_file, dataset_name=None):
     file_list = list()
     start_i = 0
     
-    # 读取用户数据文件
+    # Read user data files
     print("Loading user data...")
     for unum in samp:
         str_unum = str(unum)
@@ -53,25 +53,25 @@ def load_ednet_data(read_file, dataset_name=None):
     print(f"Processed records: {len(all_sa)}")
     all_sa["index"] = range(all_sa.shape[0])
     
-    # 读取问题内容文件
+    # Read question content file
     ca = pd.read_csv(os.path.join(read_file, 'contents', 'questions.csv'))
     
-    # 保存样本数据
+    # Save sample data
     os.makedirs(write_dir, exist_ok=True)
     all_sa.to_csv(os.path.join(write_dir, 'ednet_sample.csv'), index=False)
     
-    # 处理标签
+    # Process tags
     ca['tags'] = ca['tags'].apply(lambda x: x.replace(";", "_"))
     ca = ca[ca['tags'] != '-1']
     
-    # 合并数据
+    # Merge data
     co = all_sa.merge(ca, sort=False, how='left')
     co = co.dropna(subset=["user_id", "question_id", "elapsed_time", "timestamp", "tags", "user_answer"])
     co['correct'] = (co['correct_answer'] == co['user_answer']).apply(int)
     
-    # 确保时间戳是毫秒级别
+    # Ensure timestamps are in milliseconds
     co.loc[:, 'timestamp'] = (co['timestamp']).astype(int)
-    # 确保 elapsed_time 是毫秒
+    # Ensure elapsed_time is in milliseconds
     co.loc[:, 'elapsed_time'] = co['elapsed_time'].astype(int)
     
     return co, write_dir
@@ -96,38 +96,38 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
     
     KEYS = ["user_id", "tags", "question_id"]
     
-    # 处理路径
+    # Process path
     if dataset_name is not None:
         write_file = write_file.replace("/ednet/", f"/{dataset_name}/")
         print(f"Write file: {write_file}")
     
-    # 加载数据
+    # Load data
     process_file = os.path.join(read_file.replace("/ednet/", f"/{dataset_name}" if dataset_name else "/ednet/"), 'ednet_sample_process.csv')
     if os.path.exists(process_file):
-        # 如果存在预处理数据，直接读取
+        # If preprocessed data exists, read it directly
         co = pd.read_csv(process_file)
         write_dir = os.path.dirname(process_file)
         print(f"Loaded data from preprocessed file: {process_file}")
     else:
-        # 否则加载并预处理数据
+        # Otherwise load and preprocess data
         co, write_dir = load_ednet_data(read_file, dataset_name)
-        # 保存处理后的数据
+        # Save processed data
         co.to_csv(os.path.join(write_dir, 'ednet_sample_process.csv'), index=False)
     
-    # 数据统计
+    # Data statistics
     ins, us, qs, cs, avgins, avgcq, na = sta_infos(co, KEYS, stares)
     print(f" Original data: Interactions: {ins}, Users: {us}, Questions: {qs}, Concepts: {cs}")
     
-    # 为标签创建唯一的标签ID
+    # Create unique tag IDs for each tag
     tag_mapping = {tag: idx+1 for idx, tag in enumerate(co["tags"].unique())}
     co["tags_id"] = co["tags"].map(tag_mapping)
     co['index'] = range(len(co))
     df = co.copy()
-     # 记录「原始用户第一次出现」的顺序，用于之后排序
+     # Record the order of first appearance of original users, for later sorting
     orig_order = df["user_id"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. 模式1：保留每个用户对每题的第一次答题
+    # 2. Mode 1: Keep each user's first attempt per question
     # -------------------
     if mode == 1:
         df2 = df.sort_values(by=["user_id", "index"])
@@ -141,14 +141,14 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
     else:
         raise ValueError(f"Unsupported processing mode: {mode}")
 
-    # 过滤掉序列长度<min_seq_len的学生
+    # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('user_id').size()
     valid_students = student_seq_lens[student_seq_lens >= min_seq_len].index
     processed_df = processed_df[processed_df['user_id'].isin(valid_students)]
     print(f"Before filtering: {len(student_seq_lens)}, After filtering: {len(valid_students)}, Removed {len(student_seq_lens) - len(valid_students)} students")
     
     # -------------------
-    # 3. 分层抽取测试集
+    # 3. Stratified test set sampling
     # -------------------
     processed_df["is_test"] = False
     user_test_problems = {}
@@ -185,7 +185,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
 
         user_test_problems[str(user_id)] = set(test_set)
 
-    # 打印测试集分布
+    # Print test set distribution
     tc = processed_df["is_test"].sum()
     print(f" Marked {tc} test samples ({tc/len(processed_df):.2%})")
     print(
@@ -193,7 +193,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
         f"Test set accuracy: {processed_df[processed_df['is_test']]['correct'].mean():.4f}"
     )
 
-    # 保存测试集详情
+    # Save test set details
     # test_info_path = os.path.join(os.path.dirname(write_file), "test_problems.json")
     # os.makedirs(os.path.dirname(write_file), exist_ok=True)
     # with open(test_info_path, "w") as f:
@@ -204,7 +204,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
     #     json.dump(out, f, indent=2)
 
     # -------------------
-    # 4. 时间间隔切分 & 合并（可选）
+    # 4. Time-interval split & merge (optional)
     # -------------------
     if time_gap_weeks > 0:
         before_cnt = processed_df["user_id"].nunique()
@@ -220,11 +220,11 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
             f"Test samples still {processed_df['is_test'].sum()}"
         )
 
-    # 确保测试标记没丢
-    assert processed_df["is_test"].sum() > 0, "错误：测试集标记丢失！"
+    # Ensure test marks are not lost
+    assert processed_df["is_test"].sum() > 0, "Error: test set marks lost!"
 
     # -------------------
-    # 5. 按「原始出现顺序 + 后缀」生成最终 UID 列表
+    # 5. Generate final UID list by original occurrence order + suffix
     # -------------------
     processed_df["user_id"] = processed_df["user_id"].astype(str)
     all_ids = processed_df["user_id"].unique().tolist()
@@ -236,19 +236,19 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
         try:
             base_idx = orig_order.index(base)
         except ValueError:
-            # 如果在原始顺序中找不到（可能是切分后的新ID），放到最后
+            # If not found in original order (possibly a new ID after splitting), place at the end
             base_idx = len(orig_order)
         return (base_idx, suffix)
 
     processed_students = sorted(all_ids, key=sort_key)
 
     # -------------------
-    # 6. 组装输出 lines
+    # 6. Assemble output lines
     # -------------------
     user_inters = []
     for uid in processed_students:
         block = processed_df[processed_df["user_id"] == uid].copy()
-        # 按时间戳 + 原始 index 排序
+        # Sort by timestamp + original index
         block = block.sort_values(by=["timestamp", "index"])
         seq_len = len(block)
         seq_problems = block["question_id"].tolist()
@@ -273,7 +273,7 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, test_ratio=0.2
         )
 
     # -------------------
-    # 7. 写文件
+    # 7. Write output file
     # -------------------
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
     if os.path.exists(write_file):
@@ -297,5 +297,5 @@ def read_data_from_csv(read_file, write_file, split_mode=1, time_gap_weeks=0, te
     if split_mode not in [1, 2, 3]:
         raise ValueError(f"Unsupported processing mode: {split_mode}")
     
-    # 调用处理函数
+    # Call processing function
     process_data(read_file, write_file, mode=split_mode, time_gap_weeks=time_gap_weeks, test_ratio=test_ratio, min_seq_len=min_seq_len, seed=seed, dataset_name=dataset_name)
