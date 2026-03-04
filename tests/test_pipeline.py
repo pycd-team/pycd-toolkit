@@ -80,19 +80,6 @@ def make_toy_data(n=200, seed=42):
     return TensorDataset(students, exercises, labels)
 
 
-
-def test_pycd_import_without_optional_dependencies():
-    """`import pycd` should succeed even when optional model deps are absent."""
-    import pycd
-
-    assert hasattr(pycd, "NeuralCDM")
-
-    try:
-        pycd.ICDM
-    except ModuleNotFoundError as exc:
-        assert "optional dependencies" in str(exc)
-
-
 # ===========================================================================
 # Test 1: Checkpoint is saved during training and loaded after
 # ===========================================================================

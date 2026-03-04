@@ -105,7 +105,8 @@ def main(params):
     params["eval_logs"]=test_csv
 
     df_train_valid = pd.read_csv(train_valid_csv)
-    user_count = int(df_train_valid['user_id'].max()) + 1
+    df_test = pd.read_csv(test_csv)
+    user_count = max(int(df_train_valid['user_id'].max()), int(df_test['user_id'].max())) + 1
 
     init_logger()
     print(f"Training config: model={params['model_name']}, dataset={params['dataset']}, device={params['device']}, fold={fold}")
