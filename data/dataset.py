@@ -217,7 +217,7 @@ class CDMDataset(Dataset):
         df['q_idx'] = df['question_id'].astype(int)
         # Map user IDs (if mapping is provided)
         if user2idx is not None:
-            df['u_idx'] = df['user_id'].astype(int)
+            df['u_idx'] = df['user_id'].map(user2idx).astype(int)
         else:
             df['u_idx'] = df['user_id'].astype(int)
         df = df.dropna(subset=['q_idx', 'u_idx', 'correct'])
