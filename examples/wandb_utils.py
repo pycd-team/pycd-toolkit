@@ -285,6 +285,13 @@ class WandbTrainer:
 
             current_lr = self.trainer.optimizer.param_groups[0]['lr']
 
+            # Step scheduler with validation metric (not training loss)
+            if self.trainer.scheduler is not None:
+                try:
+                    self.trainer.scheduler.step(val_metric)
+                except TypeError:
+                    self.trainer.scheduler.step()
+
             # Log to wandb without affecting training
             if self.wandb:
                 self.log_metrics({
@@ -295,6 +302,9 @@ class WandbTrainer:
             if improved:
                 best_metric = val_metric
                 best_epoch = epoch
+                # Save best model checkpoint
+                if self.trainer.ckpt_path:
+                    torch.save(self.trainer.model.state_dict(), self.trainer.ckpt_path)
 
             print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric:.16f}")
             if improved and self.trainer.ckpt_path:
@@ -305,6 +315,10 @@ class WandbTrainer:
                 if self.trainer.early_stop.step(val_metric):
                     print(f"  → Early stopping at epoch {epoch}")
                     break
+
+        # Load best checkpoint after training
+        if self.trainer.ckpt_path and os.path.exists(self.trainer.ckpt_path):
+            self.trainer.model.load_state_dict(torch.load(self.trainer.ckpt_path))
 
         return best_metric, best_epoch
 
