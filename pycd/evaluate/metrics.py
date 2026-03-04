@@ -109,7 +109,7 @@ def _build_response_matrix(eval_logs, n_students, n_exercises):
     """Build (n_students, n_exercises) response matrix from logs.
 
     Returns matrix where -1 = not attempted, 0 = wrong, 1 = correct.
-    user_id and question_id in logs are assumed to be 1-indexed.
+    user_id and question_id in logs are assumed to be 0-indexed.
     """
     if isinstance(eval_logs, str):
         try:
@@ -135,8 +135,8 @@ def _build_response_matrix(eval_logs, n_students, n_exercises):
     r_vals = pd.to_numeric(logs['correct'], errors='coerce').values
 
     valid = ~(np.isnan(s_ids) | np.isnan(e_ids) | np.isnan(r_vals))
-    s_ids = (s_ids[valid] - 1).astype(int)
-    e_ids = (e_ids[valid] - 1).astype(int)
+    s_ids = s_ids[valid].astype(int)
+    e_ids = e_ids[valid].astype(int)
     r_vals = r_vals[valid].astype(np.int8)
 
     in_bounds = (s_ids >= 0) & (s_ids < n_students) & (e_ids >= 0) & (e_ids < n_exercises)
