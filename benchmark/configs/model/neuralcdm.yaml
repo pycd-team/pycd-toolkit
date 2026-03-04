@@ -1,7 +1,0 @@
-hidden_dims1: 512
-hidden_dims2: 256
-dropout1: 0.5
-dropout2: 0.5
-lr: 0.002
-batch_size: 256
-epochs: 30
