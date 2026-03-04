@@ -75,11 +75,6 @@ class Trainer:
                 self.model.apply_clipper()
                 
             losses.append(loss.item())
-        if self.scheduler:
-            try:
-                self.scheduler.step(sum(losses) / len(losses))
-            except TypeError:
-                self.scheduler.step()
         return sum(losses) / len(losses)
 
     def eval_epoch(self, dataloader, metrics_fn, extra_inputs=None,extra_params=None):
@@ -123,6 +118,13 @@ class Trainer:
             train_loss = self.train_epoch(train_loader, extra_inputs)
             val_metric = self.eval_epoch(val_loader, metrics_fn, extra_inputs, extra_params)
             print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric}")
+
+            # Step scheduler with validation metric
+            if self.scheduler is not None:
+                try:
+                    self.scheduler.step(val_metric)
+                except TypeError:
+                    self.scheduler.step()
 
             # Save best model
             if best_metric is None or val_metric > best_metric:
@@ -194,14 +196,7 @@ class Trainer4DisenGCD(Trainer):
                     output_1 = self.model(*batch[:-1], *extra_inputs)
                 else:
                     output_1 = self.model(*batch[:-1])
-                output_0 = torch.ones(output_1.size()).to(self.device) - output_1
-                output = torch.cat((output_0, output_1), 1)
-                
-                # loss_a1 = self.model.loss(torch.log(output + 1e-10),batch[-1])
-                # loss_a1.backward()
-                # self.optimizer2.step()
-                output = output_1.view(-1)
-                preds.extend(output.cpu().tolist())
+                preds.extend(output_1.view(-1).cpu().tolist())
                 trues.extend(batch[-1].cpu().tolist())
         return metrics_fn(self.model,trues, preds,extra_params)
 

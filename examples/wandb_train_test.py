@@ -221,10 +221,8 @@ def main(params):
             else:
                 print(f"Warning: file {data_txt_path} not found, skipping graph construction")
 
-            with open(os.path.join(data_dir,'graph/edges.pkl'), "rb") as f: 
-                edges = pickle.load(f) 
-                f.close()
-            edges2=edges
+            with open(os.path.join(data_dir,'graph/edges.pkl'), "rb") as f:
+                edges = pickle.load(f)
             adjs_pt = []
             for mx in edges:
                 mx_tensor=mx.astype(np.float32).toarray()
@@ -379,6 +377,7 @@ def main(params):
         'test_auc': test_auc,
         'test_acc': test_acc,
         'test_rmse': test_rmse,
+        'test_doa': test_doa,
         'best_valid_auc': best_valid_auc,
         'best_epoch': best_epoch,
         'model_params': model_params
@@ -399,9 +398,9 @@ def main(params):
             'test_auc': test_auc,
             'test_acc': test_acc,
             'test_rmse': test_rmse,
+            'test_doa': test_doa,
             'ckpt_path': ckpt_path
         })
-        # log_model(wandb, ckpt_path, aliases=["best"])
 
     cleanup_experiment_dir(exp_dir)
 
