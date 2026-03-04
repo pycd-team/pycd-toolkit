@@ -1,12 +1,12 @@
 # PYCD/pycd/evaluate/metrics.py
 import numpy as np
-from sklearn.metrics import accuracy_score, roc_auc_score, mean_squared_error
 import torch
 import joblib
-from tqdm import tqdm
 import pandas as pd
+from sklearn.metrics import accuracy_score, roc_auc_score, mean_squared_error
 
-def accuracy(model,trues, preds,extra_params, threshold=0.5):
+
+def accuracy(model, trues, preds, extra_params, threshold=0.5):
     """
     Classification accuracy.
 
@@ -36,7 +36,7 @@ def auc(model, trues, preds, extra_params):
     return roc_auc_score(trues, preds)
 
 
-def rmse(model,trues, preds,extra_params):
+def rmse(model, trues, preds, extra_params):
     """
     Root Mean Squared Error.
 
@@ -50,205 +50,136 @@ def rmse(model,trues, preds,extra_params):
     return mean_squared_error(trues, preds, squared=False)
 
 
-def doa(model,trues, preds,extra_params,mode="sample_approx"):
-    eval_logs_source = extra_params["eval_logs"]
-    # --- Log Loading and Preprocessing (same as before) ---
-    if isinstance(eval_logs_source, str):
-        try:
-            # Wrap pandas read_csv if it's expected to be slow, though usually fast
-            # For very large files, consider chunked reading if applicable
-            logs = pd.read_csv(eval_logs_source)
-            
-            
-        except FileNotFoundError:
-            print(f"Error: Log file not found at {eval_logs_source}")
-            return float('nan')
-    elif isinstance(eval_logs_source, pd.DataFrame):
-        logs = eval_logs_source.copy()
-       
-        
-    else:
-        raise ValueError("eval_logs must be a path to a CSV file or a pandas DataFrame.")
+# ---------------------------------------------------------------------------
+# DOA (Degree of Agreement)
+# ---------------------------------------------------------------------------
 
-    required_cols = ['user_id', 'question_id', 'correct']
-    for col in required_cols:
-        if col not in logs.columns:
-            print(f"Error: Log data missing required column '{col}'.")
-            return float('nan')
-        logs[col] = pd.to_numeric(logs[col], errors='coerce')
+def _count_concordant(values_a, values_b):
+    """Count pairs (i, j) where values_a[i] > values_b[j].
 
-    logs.dropna(subset=required_cols, inplace=True)
+    Uses binary search: O(|A| log |B| + |B| log |B|)
+    instead of the naive O(|A| * |B|) pairwise comparison.
+    """
+    if len(values_a) == 0 or len(values_b) == 0:
+        return 0
+    sorted_b = np.sort(values_b)
+    # searchsorted(side='left') returns, for each a, the number of b < a
+    return int(np.searchsorted(sorted_b, values_a, side='left').sum())
 
-    mas_level=model.get_all_knowledge_emb()
-    # Check whether DOA calculation is supported - must be done before using mas_level
-    if mas_level is None:
-        print(f"Warning: {model.__class__.__name__} does not support DOA calculation")
-        return 0.0
-    
-    if torch.is_tensor(mas_level):
-        mas_level = mas_level.detach().cpu().numpy()
-    q_matrix=extra_params["q_matrix"]
-    n_students =mas_level.shape[0]
-    n_exercises = q_matrix.shape[0]
-    r_matrix = np.full((n_students, n_exercises), -1, dtype=int)
-    if(mode=="sample_approx"):
-        method_func=calculate_doa_refined_k
-    elif(mode=="approx"):
-        method_func=calculate_doa_approx_k
-    elif(mode=="original"):
-        method_func=calculate_doa_original_k
 
-    
-    if not logs.empty:
-        s_ids = (logs['user_id'].values - 1)
-        e_ids = (logs['question_id'].values - 1)
-        r_values = logs['correct'].values.astype(np.float32)
+def _doa_for_concept(mas_level, q_matrix, r_matrix, k):
+    """Compute DOA for a single knowledge concept k.
 
-        valid_s_mask = (s_ids >= 0) & (s_ids < n_students)
-        valid_e_mask = (e_ids >= 0) & (e_ids < n_exercises)
-        valid_mask = valid_s_mask & valid_e_mask
-        
-        s_ids_valid_int = s_ids[valid_mask].astype(int)
-        e_ids_valid_int = e_ids[valid_mask].astype(int)
+    For each question j related to concept k, partitions students into
+    correct (C) and wrong (W) groups, then counts concordant pairs
+    using binary search instead of building N×N matrices.
+    """
+    mastery_k = mas_level[:, k]
+    question_ids = np.where(q_matrix[:, k] != 0)[0]
 
-        if s_ids_valid_int.size > 0:
-            r_matrix[s_ids_valid_int, e_ids_valid_int] = r_values[valid_mask]
-    know_n = q_matrix.shape[1]
-    # Use joblib to compute DOA for each k in parallel
-    doa_k_list = joblib.Parallel(n_jobs=-1)(
-        joblib.delayed(method_func)(mas_level, q_matrix, r_matrix, k) 
-        for k in tqdm(range(know_n), desc=f"Calculating DOA")
-    )
-    return np.mean([val for val in doa_k_list if not np.isnan(val)])
-
-# 1. Original DOA calculation
-def calculate_doa_original_k(mas_level, q_matrix, r_matrix, k):
-    n_students, _ = mas_level.shape
-
-    # Find all student pairs where the model predicts a > b
-    delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
-    student_pairs = np.argwhere(delta_matrix)
-
-    question_hask = np.where(q_matrix[:, k] != 0)[0]
-
-    if len(student_pairs) == 0 or len(question_hask) == 0:
-        return 0.0
-
-    ratios = []
-    for a, b in student_pairs:
-        # Compute empirical superiority probability for each student pair
-        num_ab = 0
-        den_ab = 0
-        for j in question_hask:
-            # Check if both students answered this question
-            if r_matrix[a, j] != -1 and r_matrix[b, j] != -1:
-                # Check if their scores differ
-                if r_matrix[a, j] != r_matrix[b, j]:
-                    den_ab += 1
-                    if r_matrix[a, j] > r_matrix[b, j]:
-                        num_ab += 1
-        
-        if den_ab > 0:
-            ratios.append(num_ab / den_ab)
-            
-    return np.mean(ratios) if ratios else 0.0
-
-# 2. Fast approximate DOA calculation
-def calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k):
-    n_students = mas_level.shape[0]
+    if len(question_ids) == 0:
+        return np.nan
 
     numerator = 0
     denominator = 0
 
-    # I(F_ak > F_bk)
-    delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
+    for j in question_ids:
+        responded = r_matrix[:, j] != -1
+        correct = responded & (r_matrix[:, j] == 1)
+        wrong = responded & (r_matrix[:, j] == 0)
 
-    # Find questions related to concept k
-    question_hask = np.where(q_matrix[:, k] != 0)[0]
+        m_correct = mastery_k[correct]
+        m_wrong = mastery_k[wrong]
 
-    for j in question_hask:
-        # J(j, a, b): both students answered question j
-        attempted_mask = r_matrix[:, j] != -1
-        mask_2d = np.logical_and(attempted_mask.reshape(-1, 1), attempted_mask.reshape(1, -1))
-        
-        # I(r_aj > r_bj)
-        r_j = r_matrix[:, j]
-        delta_r_matrix = r_j.reshape(-1, 1) > r_j.reshape(1, -1)
-        
-        # I(r_aj != r_bj)
-        I_matrix = r_j.reshape(-1, 1) != r_j.reshape(1, -1)
+        if len(m_correct) == 0 or len(m_wrong) == 0:
+            continue
 
-        # Accumulate numerator and denominator
-        # I(F>F) & J(j,a,b) & I(r>r)
-        numerator_j = np.logical_and(delta_matrix, np.logical_and(mask_2d, delta_r_matrix))
-        # I(F>F) & J(j,a,b) & I(r!=r)
-        denominator_j = np.logical_and(delta_matrix, np.logical_and(mask_2d, I_matrix))
-        
-        numerator += np.sum(numerator_j)
-        denominator += np.sum(denominator_j)
+        # Pairs where higher-mastery student answered correctly
+        n_cw = _count_concordant(m_correct, m_wrong)
+        # Pairs where higher-mastery student answered incorrectly
+        n_wc = _count_concordant(m_wrong, m_correct)
 
-    return (numerator / denominator) if denominator != 0 else 0.0
+        numerator += n_cw
+        denominator += n_cw + n_wc
 
-# 3. Sampling-corrected DOA calculation
-def calculate_doa_refined_k(mas_level, q_matrix, r_matrix, k, sample_size=1000):
-    # Step 1: compute fast approximation
-    doa_approx = calculate_doa_approx_k(mas_level, q_matrix, r_matrix, k)
+    return (numerator / denominator) if denominator > 0 else np.nan
 
-    # Step 2: sample to estimate the correction term
-    # Find all student pairs where the model predicts a > b
-    if hasattr(mas_level, 'cpu'):  # if torch tensor
-        mas_level_np = mas_level.cpu().numpy()
+
+def _build_response_matrix(eval_logs, n_students, n_exercises):
+    """Build (n_students, n_exercises) response matrix from logs.
+
+    Returns matrix where -1 = not attempted, 0 = wrong, 1 = correct.
+    user_id and question_id in logs are assumed to be 1-indexed.
+    """
+    if isinstance(eval_logs, str):
+        try:
+            logs = pd.read_csv(eval_logs)
+        except FileNotFoundError:
+            print(f"Error: file not found: {eval_logs}")
+            return None
+    elif isinstance(eval_logs, pd.DataFrame):
+        logs = eval_logs
     else:
-        mas_level_np = mas_level
-   
-    delta_matrix = mas_level[:, k].reshape(-1, 1) > mas_level[:, k].reshape(1, -1)
-    all_pairs = np.argwhere(delta_matrix)
-    
-    if len(all_pairs) < sample_size:
-        sample_pairs = all_pairs
-    else:
-        sample_indices = np.random.choice(len(all_pairs), size=sample_size, replace=False)
-        sample_pairs = all_pairs[sample_indices]
-        
-    question_hask = np.where(q_matrix[:, k] != 0)[0]
-    
-    if len(sample_pairs) == 0 or len(question_hask) == 0:
-        return doa_approx  # cannot correct, return approximation
+        raise ValueError("eval_logs must be a CSV path or DataFrame")
 
-    # Compute p_ab and D_ab for each sampled pair
-    p_samples = []
-    D_samples = []
-    for a, b in sample_pairs:
-        num_ab = 0
-        den_ab = 0
-        for j in question_hask:
-            if r_matrix[a, j] != -1 and r_matrix[b, j] != -1:
-                if r_matrix[a, j] != r_matrix[b, j]:
-                    den_ab += 1
-                    if r_matrix[a, j] > r_matrix[b, j]:
-                        num_ab += 1
-        if den_ab > 0:
-            p_samples.append(num_ab / den_ab)
-            D_samples.append(den_ab)
+    required_cols = ['user_id', 'question_id', 'correct']
+    for col in required_cols:
+        if col not in logs.columns:
+            print(f"Error: missing column '{col}'")
+            return None
 
-    if not p_samples:
-        return doa_approx  # cannot correct
+    r_matrix = np.full((n_students, n_exercises), -1, dtype=np.int8)
 
-    p_samples = np.array(p_samples)
-    D_samples = np.array(D_samples)
+    s_ids = pd.to_numeric(logs['user_id'], errors='coerce').values
+    e_ids = pd.to_numeric(logs['question_id'], errors='coerce').values
+    r_vals = pd.to_numeric(logs['correct'], errors='coerce').values
 
-    # Step 3: compute estimated correction term
-    E_p = np.mean(p_samples)
-    E_D = np.mean(D_samples)
-    
-    if E_D == 0:
-        return doa_approx
+    valid = ~(np.isnan(s_ids) | np.isnan(e_ids) | np.isnan(r_vals))
+    s_ids = (s_ids[valid] - 1).astype(int)
+    e_ids = (e_ids[valid] - 1).astype(int)
+    r_vals = r_vals[valid].astype(np.int8)
 
-    # cov(p, D) = E[p*D] - E[p]*E[D]
-    cov_p_D = np.mean(p_samples * D_samples) - E_p * E_D
-    correction_term = cov_p_D / E_D
-    
-    # Step 4: compute final refined approximation
-    doa_refined = doa_approx - correction_term
-    
-    return doa_refined
+    in_bounds = (s_ids >= 0) & (s_ids < n_students) & (e_ids >= 0) & (e_ids < n_exercises)
+    r_matrix[s_ids[in_bounds], e_ids[in_bounds]] = r_vals[in_bounds]
+
+    return r_matrix
+
+
+def doa(model, q_matrix, eval_logs, n_jobs=-1):
+    """Degree of Agreement (DOA).
+
+    Measures alignment between model-predicted mastery levels and
+    observed response patterns. Uses O(n log n) pair counting via
+    binary search, replacing the naive O(n^2) pairwise matrix approach.
+
+    Args:
+        model: trained CDM model with get_all_knowledge_emb() method.
+        q_matrix: Q-matrix, shape (n_exercises, n_concepts), numpy array.
+        eval_logs: path to CSV or DataFrame with [user_id, question_id, correct].
+        n_jobs: parallel jobs for joblib (-1 = all cores).
+
+    Returns:
+        float: DOA score in [0, 1], higher is better.
+    """
+    mas_level = model.get_all_knowledge_emb()
+    if mas_level is None:
+        print(f"Warning: {model.__class__.__name__} does not support DOA")
+        return 0.0
+    if torch.is_tensor(mas_level):
+        mas_level = mas_level.detach().cpu().numpy()
+
+    n_students = mas_level.shape[0]
+    n_exercises = q_matrix.shape[0]
+
+    r_matrix = _build_response_matrix(eval_logs, n_students, n_exercises)
+    if r_matrix is None:
+        return float('nan')
+
+    know_n = q_matrix.shape[1]
+    doa_k_list = joblib.Parallel(n_jobs=n_jobs)(
+        joblib.delayed(_doa_for_concept)(mas_level, q_matrix, r_matrix, k)
+        for k in range(know_n)
+    )
+
+    valid_scores = [v for v in doa_k_list if not np.isnan(v)]
+    return np.mean(valid_scores) if valid_scores else 0.0

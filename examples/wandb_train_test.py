@@ -366,7 +366,7 @@ def main(params):
     test_auc = trainer.eval_epoch(test_loader, lambda m,t, p,pa: auc(m,t, p,pa))
     test_acc = trainer.eval_epoch(test_loader, lambda m,t, p,pa: accuracy(m,t, p,pa))
     test_rmse = trainer.eval_epoch(test_loader, lambda m,t, p,pa: rmse(m,t, p,pa))
-    test_doa = trainer.eval_epoch(test_loader, lambda m,t, p,pa: doa(m,t, p,pa),extra_params=params)
+    test_doa = doa(model, q_matrix, test_csv)
 
     print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
 
