@@ -374,14 +374,14 @@ def test_doa_with_model():
         concepts = rng.choice(n_concepts, size=rng.randint(1, 3), replace=False)
         q_matrix[e, concepts] = 1
 
-    # Create CSV data (1-indexed as expected by the pipeline)
+    # Create CSV data (0-indexed as produced by the preprocessing pipeline)
     import pandas as pd
     rows = []
     for s in range(n_students):
         for e in rng.choice(n_exercises, size=5, replace=False):
             rows.append({
-                'user_id': s + 1,       # 1-indexed
-                'question_id': e + 1,   # 1-indexed
+                'user_id': s,           # 0-indexed
+                'question_id': e,       # 0-indexed
                 'correct': rng.randint(0, 2),
             })
     df = pd.DataFrame(rows)
