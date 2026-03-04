@@ -659,7 +659,7 @@ class SymbolicCDM:
             test_acc, test_auc, test_f1, test_rmse, _= self.interaction.evaluation(self.test_set, self.saved_function)
             # doa = None
             # doa = degree_of_agreement(self.q_matrix, arguments[0], self.test_set)
-            return test_acc, test_auc, test_rmse, ckpt_path, best_metric, best_epoch
+            return test_auc, test_acc, test_f1, ckpt_path, best_metric, best_epoch
         else:
             return None
 
