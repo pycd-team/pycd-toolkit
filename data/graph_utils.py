@@ -166,13 +166,14 @@ def process_edge(dataset_name: str, data_dir: str = "data"):
             i, j = line.strip().split('\t')
             edge.append((i, j))
 
+    edge_set = set(edge)
     visit = set()
     directed_edges = []
     undirected_edges = []
 
     for e in edge:
         if e not in visit:
-            if (e[1], e[0]) in edge:
+            if (e[1], e[0]) in edge_set:
                 undirected_edges.append(e)
                 visit.add(e)
                 visit.add((e[1], e[0]))
