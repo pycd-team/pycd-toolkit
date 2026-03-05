@@ -142,7 +142,7 @@ class Trainer:
 
         # Load best checkpoint after training
         if self.ckpt_path is not None:
-            self.model.load_state_dict(torch.load(self.ckpt_path))
+            self.model.load_state_dict(torch.load(self.ckpt_path, weights_only=True))
 
         return best_metric, best_epoch
 

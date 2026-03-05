@@ -318,7 +318,7 @@ class WandbTrainer:
 
         # Load best checkpoint after training
         if self.trainer.ckpt_path and os.path.exists(self.trainer.ckpt_path):
-            self.trainer.model.load_state_dict(torch.load(self.trainer.ckpt_path))
+            self.trainer.model.load_state_dict(torch.load(self.trainer.ckpt_path, weights_only=True))
 
         return best_metric, best_epoch
 

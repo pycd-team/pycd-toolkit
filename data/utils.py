@@ -57,8 +57,7 @@ def batch_convert_to_rcd_json(data_dir):
     max_kid = df['concept_ids'].max()
 
     q_matrix = np.zeros((max_qid + 1, max_kid + 1), dtype=np.float32)
-    for _, row in df.iterrows():
-        q_matrix[int(row['question_id']), int(row['concept_ids'])] = 1.0
+    q_matrix[df['question_id'].values.astype(int), df['concept_ids'].values.astype(int)] = 1.0
 
     convert_csv_to_json(train_valid_csv, q_matrix, train_json)
     convert_csv_to_json(test_csv, q_matrix, test_json)

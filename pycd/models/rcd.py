@@ -138,9 +138,9 @@ class RCD(nn.Module):
         self.knowledge_emb = nn.Embedding(self.knowledge_dim, self.knowledge_dim)
         self.exercise_emb = nn.Embedding(self.exer_n, self.knowledge_dim)
 
-        self.k_index = torch.LongTensor(list(range(self.stu_dim))).to(self.device)
-        self.stu_index = torch.LongTensor(list(range(self.emb_num))).to(self.device)
-        self.exer_index = torch.LongTensor(list(range(self.exer_n))).to(self.device)
+        self.k_index = torch.arange(self.stu_dim, dtype=torch.long, device=self.device)
+        self.stu_index = torch.arange(self.emb_num, dtype=torch.long, device=self.device)
+        self.exer_index = torch.arange(self.exer_n, dtype=torch.long, device=self.device)
 
         self.FusionLayer1 = Fusion(args, local_map)
         self.FusionLayer2 = Fusion(args, local_map)
@@ -162,12 +162,12 @@ class RCD(nn.Module):
         kn_emb2, exer_emb2, all_stu_emb2 = self.FusionLayer2(kn_emb1, exer_emb1, all_stu_emb1)
 
         batch_stu_emb = all_stu_emb2[stu_id]
-        batch_stu_vector = batch_stu_emb.repeat(1, batch_stu_emb.shape[1]).reshape(batch_stu_emb.shape[0], batch_stu_emb.shape[1], batch_stu_emb.shape[1])
+        batch_stu_vector = batch_stu_emb.unsqueeze(1).expand(-1, batch_stu_emb.shape[1], -1)
 
         batch_exer_emb = exer_emb2[exer_id]
-        batch_exer_vector = batch_exer_emb.repeat(1, batch_exer_emb.shape[1]).reshape(batch_exer_emb.shape[0], batch_exer_emb.shape[1], batch_exer_emb.shape[1])
+        batch_exer_vector = batch_exer_emb.unsqueeze(1).expand(-1, batch_exer_emb.shape[1], -1)
 
-        kn_vector = kn_emb2.repeat(batch_stu_emb.shape[0], 1).reshape(batch_stu_emb.shape[0], kn_emb2.shape[0], kn_emb2.shape[1])
+        kn_vector = kn_emb2.unsqueeze(0).expand(batch_stu_emb.shape[0], -1, -1)
 
         preference = torch.sigmoid(self.prednet_full1(torch.cat((batch_stu_vector, kn_vector), dim=2)))
         diff = torch.sigmoid(self.prednet_full2(torch.cat((batch_exer_vector, kn_vector), dim=2)))
@@ -188,12 +188,12 @@ class RCD(nn.Module):
         kn_emb2, exer_emb2, all_stu_emb2 = self.FusionLayer2(kn_emb1, exer_emb1, all_stu_emb1)
 
         batch_stu_emb = all_stu_emb2
-        batch_stu_vector = batch_stu_emb.repeat(1, batch_stu_emb.shape[1]).reshape(batch_stu_emb.shape[0], batch_stu_emb.shape[1], batch_stu_emb.shape[1])
+        batch_stu_vector = batch_stu_emb.unsqueeze(1).expand(-1, batch_stu_emb.shape[1], -1)
 
         batch_exer_emb = exer_emb2
-        batch_exer_vector = batch_exer_emb.repeat(1, batch_exer_emb.shape[1]).reshape(batch_exer_emb.shape[0], batch_exer_emb.shape[1], batch_exer_emb.shape[1])
+        batch_exer_vector = batch_exer_emb.unsqueeze(1).expand(-1, batch_exer_emb.shape[1], -1)
 
-        kn_vector = kn_emb2.repeat(batch_stu_emb.shape[0], 1).reshape(batch_stu_emb.shape[0], kn_emb2.shape[0], kn_emb2.shape[1])
+        kn_vector = kn_emb2.unsqueeze(0).expand(batch_stu_emb.shape[0], -1, -1)
 
         return torch.sigmoid(self.prednet_full1(torch.cat((batch_stu_vector, kn_vector), dim=2)))
 

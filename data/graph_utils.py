@@ -113,37 +113,30 @@ def construct_kc_kc_graph(dataset_name: str, data_dir: str = "data"):
                             knowledgeCorrect[ki][kj] += 1.0
                             edge_dic_deno[ki] = edge_dic_deno.get(ki, 0) + 1
 
-    knowledgeDirected = np.zeros([knowledge_n, knowledge_n])
-    for i in range(knowledge_n):
-        for j in range(knowledge_n):
-            if i != j and knowledgeCorrect[i][j] > 0:
-                knowledgeDirected[i][j] = knowledgeCorrect[i][j] / edge_dic_deno[i]
+    # Build denominator array for vectorized division
+    deno = np.zeros(knowledge_n)
+    for k, v in edge_dic_deno.items():
+        deno[k] = v
 
-    o = np.zeros([knowledge_n, knowledge_n])
-    values = []
-    for i in range(knowledge_n):
-        for j in range(knowledge_n):
-            if knowledgeCorrect[i][j] > 0 and i != j:
-                values.append(knowledgeDirected[i][j])
-    if not values:
+    # Vectorized: compute directed weights, normalized values, and edges in one pass
+    mask = (knowledgeCorrect > 0) & (~np.eye(knowledge_n, dtype=bool))
+    knowledgeDirected = np.zeros([knowledge_n, knowledge_n])
+    row_idx = np.where(mask)
+    knowledgeDirected[mask] = knowledgeCorrect[mask] / deno[row_idx[0]]
+
+    values = knowledgeDirected[mask]
+    if values.size == 0:
         print("No valid KC-KC edges found.")
         return
 
-    min_c = min(values)
-    max_c = max(values)
-    for i in range(knowledge_n):
-        for j in range(knowledge_n):
-            if knowledgeCorrect[i][j] > 0 and i != j:
-                o[i][j] = (knowledgeDirected[i][j] - min_c) / (max_c - min_c)
+    min_c, max_c = values.min(), values.max()
+    o = np.zeros([knowledge_n, knowledge_n])
+    o[mask] = (knowledgeDirected[mask] - min_c) / (max_c - min_c)
 
     avg = np.mean(o[o > 0])
     threshold = avg ** 4
 
-    edge_list = []
-    for i in range(knowledge_n):
-        for j in range(knowledge_n):
-            if o[i][j] >= threshold:
-                edge_list.append((i, j))
+    edge_list = list(zip(*np.where(o >= threshold)))
 
     with open(output_file, 'w') as f:
         for i, j in edge_list:
@@ -166,13 +159,14 @@ def process_edge(dataset_name: str, data_dir: str = "data"):
             i, j = line.strip().split('\t')
             edge.append((i, j))
 
+    edge_set = set(edge)
     visit = set()
     directed_edges = []
     undirected_edges = []
 
     for e in edge:
         if e not in visit:
-            if (e[1], e[0]) in edge:
+            if (e[1], e[0]) in edge_set:
                 undirected_edges.append(e)
                 visit.add(e)
                 visit.add((e[1], e[0]))
@@ -330,20 +324,21 @@ def construct_graph(dataset_name: str, graph_type: str, num_nodes: int, data_dir
     print(f"[build_graph] Graph '{graph_type}' with {g.num_nodes()} nodes and {g.num_edges()} edges loaded.")
     return g
 
-def get_node_count_for_graph(graph_type: str, dataset_name: str, data_dir: str = "data") -> int:
+def get_node_count_for_graph(graph_type: str, dataset_name: str, data_dir: str = "data", _id_map=None) -> int:
     """
     Return the required number of nodes based on graph type:
     - 'direct' / 'undirect' => knowledge_n
     - 'k_from_e' / 'e_from_k' => knowledge_n + exer_n
     - 'u_from_e' / 'e_from_u' => student_n + exer_n
     """
-    mapping_path = os.path.join(data_dir, dataset_name, "id_mapping.json")
-    with open(mapping_path, 'r') as f:
-        id_map = json.load(f)
+    if _id_map is None:
+        mapping_path = os.path.join(data_dir, dataset_name, "id_mapping.json")
+        with open(mapping_path, 'r') as f:
+            _id_map = json.load(f)
 
-    knowledge_n = len(id_map.get("concepts", {}))
-    exer_n = len(id_map.get("questions", {}))
-    student_n = len(id_map.get("uid", {}))
+    knowledge_n = len(_id_map.get("concepts", {}))
+    exer_n = len(_id_map.get("questions", {}))
+    student_n = len(_id_map.get("uid", {}))
 
     if graph_type in ['direct', 'undirect']:
         return knowledge_n
@@ -355,66 +350,39 @@ def get_node_count_for_graph(graph_type: str, dataset_name: str, data_dir: str =
         raise ValueError(f"Unknown graph_type '{graph_type}'")
 
 def construct_local_map(dataset_name: str,data_dir: str = "data"):
+    mapping_path = os.path.join(data_dir, dataset_name, "id_mapping.json")
+    with open(mapping_path, 'r') as f:
+        id_map = json.load(f)
+
     return {
-        'directed_g': construct_graph(dataset_name, 'direct', get_node_count_for_graph('direct', dataset_name,data_dir), data_dir),
-        'undirected_g': construct_graph(dataset_name, 'undirect', get_node_count_for_graph('undirect', dataset_name,data_dir), data_dir),
-        'k_from_e': construct_graph(dataset_name, 'k_from_e', get_node_count_for_graph('k_from_e', dataset_name,data_dir), data_dir),
-        'e_from_k': construct_graph(dataset_name, 'e_from_k', get_node_count_for_graph('e_from_k', dataset_name,data_dir), data_dir),
-        'u_from_e': construct_graph(dataset_name, 'u_from_e', get_node_count_for_graph('u_from_e', dataset_name,data_dir), data_dir),
-        'e_from_u': construct_graph(dataset_name, 'e_from_u', get_node_count_for_graph('e_from_u', dataset_name,data_dir), data_dir),
+        'directed_g': construct_graph(dataset_name, 'direct', get_node_count_for_graph('direct', dataset_name, data_dir, id_map), data_dir),
+        'undirected_g': construct_graph(dataset_name, 'undirect', get_node_count_for_graph('undirect', dataset_name, data_dir, id_map), data_dir),
+        'k_from_e': construct_graph(dataset_name, 'k_from_e', get_node_count_for_graph('k_from_e', dataset_name, data_dir, id_map), data_dir),
+        'e_from_k': construct_graph(dataset_name, 'e_from_k', get_node_count_for_graph('e_from_k', dataset_name, data_dir, id_map), data_dir),
+        'u_from_e': construct_graph(dataset_name, 'u_from_e', get_node_count_for_graph('u_from_e', dataset_name, data_dir, id_map), data_dir),
+        'e_from_u': construct_graph(dataset_name, 'e_from_u', get_node_count_for_graph('e_from_u', dataset_name, data_dir, id_map), data_dir),
     }
 
+
+def _load_edge_file(path):
+    """Load a tab-separated edge file and return (rows, cols) as int64 arrays."""
+    edges = np.loadtxt(path, dtype=np.int64, delimiter='\t')
+    return edges[:, 0], edges[:, 1]
 
 def disengcd_get_file(dataset_name: str, data_dir: str = "data"):
     dataset_path = os.path.join(data_dir, dataset_name)
     output_dir = os.path.join(dataset_path, "graph")
-    #data_len = 22032
-  
-    rows1 = []
-    cols1 = []
-    with open(os.path.join(output_dir,'Graph_K_from_Q.txt'), 'r') as f1:
-      for line in f1.readlines():
-          row, col = line.strip().split('\t')  
-          rows1.append(int(row))
-          cols1.append(int(col))
 
-    rows1 = np.array(rows1, dtype=np.int64)
-    cols1 = np.array(cols1, dtype=np.int64)
+    rows1, cols1 = _load_edge_file(os.path.join(output_dir, 'Graph_K_from_Q.txt'))
     data1 = np.ones(len(rows1))
-    matrix1 = sp.sparse.coo_matrix((data1,(rows1,cols1)))    
-    matrix2 = sp.sparse.coo_matrix((data1,(cols1,rows1)))    
+    matrix1 = sp.sparse.coo_matrix((data1, (rows1, cols1)))
+    matrix2 = sp.sparse.coo_matrix((data1, (cols1, rows1)))
 
-
-    rows2 = []
-    cols2 = []
-    with open(os.path.join(output_dir,'Graph_Q_from_Stu.txt'), 'r') as file2:
-        for line in file2.readlines():
-            line = line.replace('\n', '').split('\t')
-            rows2.append(int(line[0]))
-            cols2.append(int(line[1]))
+    rows2, cols2 = _load_edge_file(os.path.join(output_dir, 'Graph_Q_from_Stu.txt'))
     data2 = np.ones(len(rows2))
-    matrix3 = sp.sparse.coo_matrix((data2,(rows2,cols2)))  
-    matrix4 = sp.sparse.coo_matrix((data2,(cols2,rows2)))   
+    matrix3 = sp.sparse.coo_matrix((data2, (rows2, cols2)))
+    matrix4 = sp.sparse.coo_matrix((data2, (cols2, rows2)))
 
-    rows3 = []
-    cols3 = []
-    with open(os.path.join(output_dir,'KC-KC_Directed.txt'), 'r') as file2:
-        for line in file2.readlines():
-            line = line.replace('\n', '').split('\t')
-            rows3.append(int(line[0]))
-            cols3.append(int(line[1]))
-    data3 = np.ones(len(rows3))
-    matrix5 = sp.sparse.coo_matrix((data3, (rows3, cols3)))
-    rows4 = []
-    cols4 = []
-    with open(os.path.join(output_dir,'KC-KC_Undirected.txt'), 'r') as file2:
-        for line in file2.readlines():
-            line = line.replace('\n', '').split('\t')
-            rows4.append(int(line[0]))
-            cols4.append(int(line[1]))
-    data4 = np.ones(len(rows4))
-    matrix6 = sp.sparse.coo_matrix((data4, (rows4, cols4)))
-
-    sparse_matrices = [matrix1,matrix2,matrix3,matrix4]
-    with open(os.path.join(data_dir,dataset_name,"graph","edges.pkl"), 'wb') as file:
+    sparse_matrices = [matrix1, matrix2, matrix3, matrix4]
+    with open(os.path.join(data_dir, dataset_name, "graph", "edges.pkl"), 'wb') as file:
         pickle.dump(sparse_matrices, file)

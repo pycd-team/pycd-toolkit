@@ -272,13 +272,15 @@ def process_data(read_file, write_file, mode=1, time_gap_weeks=0, seed=42, alpha
         
         assert seq_len == len(seq_problems) == len(seq_skills) == len(seq_ans) == len(seq_submit_time)
         
+        seq_is_test = [0] * seq_len
         user_inters.append(
-            [[str(user_id), str(seq_len)], 
-             format_list2str(seq_problems), 
-             format_list2str(seq_skills), 
-             format_list2str(seq_ans), 
-             format_list2str(seq_submit_time), 
-             format_list2str(seq_response_cost)])
+            [[str(user_id), str(seq_len)],
+             format_list2str(seq_problems),
+             format_list2str(seq_skills),
+             format_list2str(seq_ans),
+             format_list2str(seq_submit_time),
+             format_list2str(seq_response_cost),
+             format_list2str(seq_is_test)])
     
     # Ensure the directory exists
     os.makedirs(os.path.dirname(write_file), exist_ok=True)
