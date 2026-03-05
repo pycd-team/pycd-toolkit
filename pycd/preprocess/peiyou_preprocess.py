@@ -180,7 +180,11 @@ def process_data(
         parts = uid.split("_")
         base = parts[0]
         suffix = int(parts[1]) if len(parts) == 2 and parts[1].isdigit() else 0
-        return (orig_order.index(base), suffix)
+        try:
+            base_idx = orig_order.index(base)
+        except ValueError:
+            base_idx = len(orig_order)
+        return (base_idx, suffix)
 
     processed_students = sorted(all_ids, key=sort_key)
 
