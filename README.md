@@ -65,8 +65,8 @@ python example_neuralcdm.py --dataset assist2009
    - 创建配置文件 `configs/wandb.json`
    ```json
    {
-      "uid": "用户名"
-     "api_key": "wandb API密钥"
+      "uid": "用户名",
+      "api_key": "wandb API密钥"
    }
    ```
 
@@ -216,11 +216,11 @@ PYCD/
 │       ├── assist2009_preprocess.py        # ASSISTments 2009预处理
 │       ├── assist2012_preprocess.py        # ASSISTments 2012预处理
 │       ├── assist2017_preprocess.py        # ASSISTments 2017预处理
-│       ├── data_proprocess.py              # 通用数据预处理
+│       ├── data_preprocess.py              # 通用数据预处理
 │       ├── ednet_preprocess.py             # EdNet预处理
 │       ├── frcsub_preprocess.py            # FrcSub预处理
-│       ├── jiuzhang_g4_g5_g7_preprocess.py # 九章算术预处理
-│       ├── jiuzhang_preprocess.py          # 九章算术预处理
+│       ├── jiuzhang_g3_preprocess.py       # 九章算术G3预处理
+│       ├── jiuzhang_g4_g5_g7_preprocess.py # 九章算术G4/G5/G7预处理
 │       ├── junyi_preprocess.py             # Junyi预处理
 │       ├── math1_preprocess.py             # Math1预处理
 │       ├── math2_preprocess.py             # Math2预处理
@@ -233,7 +233,11 @@ PYCD/
 ├── configs/                                # 全局配置
 │   ├── __init__.py
 │   └── data_config.json                    # 数据配置
+├── tests/                                  # 测试模块
+│   ├── test_pipeline.py                   # 训练流程测试
+│   └── test_data_optional_imports.py      # 可选依赖测试
 ├── setup.py                                # 安装配置
+├── pytest.ini                              # pytest配置
 ├── requirements.txt                        # 依赖包列表
 ├── README.md                               # 项目说明
 └── .gitignore                              # Git忽略文件
