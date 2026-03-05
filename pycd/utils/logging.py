@@ -48,8 +48,8 @@ def get_experiment_dir(base_dir, model_name, dataset_name, params=None, seed=Non
         values = []
         fold_value = None
 
-        # Sort params alphabetically (excluding fold)
-        sorted_params = sorted([k for k in params.keys() if k not in skip_params])
+        # Sort params alphabetically (excluding fold and skip_params)
+        sorted_params = sorted([k for k in params.keys() if k not in skip_params and k != 'fold'])
 
         for param_name in sorted_params:
             v = params[param_name]
