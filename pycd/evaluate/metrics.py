@@ -96,7 +96,6 @@ def _doa_for_concept(mas_level, q_matrix, r_matrix, k, *, question_ids=None, que
     default path.
     """
     mastery_k = mas_level[:, k]
-
     if question_ids is None:
         question_ids = np.where(q_matrix[:, k] != 0)[0]
 
@@ -111,6 +110,7 @@ def _doa_for_concept(mas_level, q_matrix, r_matrix, k, *, question_ids=None, que
             responded = r_matrix[:, j] != -1
             correct = responded & (r_matrix[:, j] == 1)
             wrong = responded & (r_matrix[:, j] == 0)
+
             m_correct = mastery_k[correct]
             m_wrong = mastery_k[wrong]
         else:
@@ -209,7 +209,6 @@ def doa(model, q_matrix, eval_logs, n_jobs=-1):
         return float('nan')
 
     know_n = q_matrix.shape[1]
-
     concept_question_ids = [np.flatnonzero(q_matrix[:, k] != 0) for k in range(know_n)]
     question_groups = _prepare_question_groups(r_matrix)
 
