@@ -67,15 +67,37 @@ def _count_concordant(values_a, values_b):
     return int(np.searchsorted(sorted_b, values_a, side='left').sum())
 
 
-def _doa_for_concept(mas_level, q_matrix, r_matrix, k):
+def _prepare_question_groups(r_matrix):
+    """Precompute per-question student groups for exact DOA counting.
+
+    Returns:
+        list[tuple[np.ndarray, np.ndarray]]:
+            For each question j, (correct_student_indices, wrong_student_indices).
+    """
+    question_groups = []
+    n_exercises = r_matrix.shape[1]
+    for j in range(n_exercises):
+        col = r_matrix[:, j]
+        correct_ids = np.flatnonzero(col == 1)
+        wrong_ids = np.flatnonzero(col == 0)
+        question_groups.append((correct_ids, wrong_ids))
+    return question_groups
+
+
+def _doa_for_concept(mas_level, q_matrix, r_matrix, k, *, question_ids=None, question_groups=None):
     """Compute DOA for a single knowledge concept k.
 
     For each question j related to concept k, partitions students into
     correct (C) and wrong (W) groups, then counts concordant pairs
     using binary search instead of building N×N matrices.
+
+    The optional precomputed inputs (`question_ids`, `question_groups`) are
+    performance optimizations and are mathematically equivalent to the
+    default path.
     """
     mastery_k = mas_level[:, k]
-    question_ids = np.where(q_matrix[:, k] != 0)[0]
+    if question_ids is None:
+        question_ids = np.where(q_matrix[:, k] != 0)[0]
 
     if len(question_ids) == 0:
         return np.nan
@@ -84,12 +106,19 @@ def _doa_for_concept(mas_level, q_matrix, r_matrix, k):
     denominator = 0
 
     for j in question_ids:
-        responded = r_matrix[:, j] != -1
-        correct = responded & (r_matrix[:, j] == 1)
-        wrong = responded & (r_matrix[:, j] == 0)
+        if question_groups is None:
+            responded = r_matrix[:, j] != -1
+            correct = responded & (r_matrix[:, j] == 1)
+            wrong = responded & (r_matrix[:, j] == 0)
 
-        m_correct = mastery_k[correct]
-        m_wrong = mastery_k[wrong]
+            m_correct = mastery_k[correct]
+            m_wrong = mastery_k[wrong]
+        else:
+            correct_ids, wrong_ids = question_groups[j]
+            if len(correct_ids) == 0 or len(wrong_ids) == 0:
+                continue
+            m_correct = mastery_k[correct_ids]
+            m_wrong = mastery_k[wrong_ids]
 
         if len(m_correct) == 0 or len(m_wrong) == 0:
             continue
@@ -156,10 +185,14 @@ def doa(model, q_matrix, eval_logs, n_jobs=-1):
         model: trained CDM model with get_all_knowledge_emb() method.
         q_matrix: Q-matrix, shape (n_exercises, n_concepts), numpy array.
         eval_logs: path to CSV or DataFrame with [user_id, question_id, correct].
+            Conventions expected by this implementation:
+            - user_id and question_id are 0-indexed
+            - correct is binary (0/1)
         n_jobs: parallel jobs for joblib (-1 = all cores).
 
     Returns:
         float: DOA score in [0, 1], higher is better.
+            If all concept-level scores are invalid (NaN), returns 0.0.
     """
     mas_level = model.get_all_knowledge_emb()
     if mas_level is None:
@@ -176,8 +209,15 @@ def doa(model, q_matrix, eval_logs, n_jobs=-1):
         return float('nan')
 
     know_n = q_matrix.shape[1]
-    doa_k_list = joblib.Parallel(n_jobs=n_jobs)(
-        joblib.delayed(_doa_for_concept)(mas_level, q_matrix, r_matrix, k)
+    concept_question_ids = [np.flatnonzero(q_matrix[:, k] != 0) for k in range(know_n)]
+    question_groups = _prepare_question_groups(r_matrix)
+
+    doa_k_list = joblib.Parallel(n_jobs=n_jobs, prefer="threads")(
+        joblib.delayed(_doa_for_concept)(
+            mas_level, q_matrix, r_matrix, k,
+            question_ids=concept_question_ids[k],
+            question_groups=question_groups,
+        )
         for k in range(know_n)
     )
 

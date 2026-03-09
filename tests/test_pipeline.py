@@ -399,6 +399,27 @@ def test_doa_with_model():
     print(f"PASS: test_doa_with_model (DOA={result:.4f})")
 
 
+def test_doa_all_invalid_pairs_returns_zero():
+    """If every concept-level DOA is NaN, aggregate doa() should return 0.0."""
+    class StaticModel:
+        def get_all_knowledge_emb(self):
+            return np.zeros((4, 2), dtype=np.float32)
+
+    model = StaticModel()
+    q_matrix = np.ones((3, 2), dtype=int)
+    import pandas as pd
+
+    df = pd.DataFrame({
+        'user_id': [0, 1, 2, 3],
+        'question_id': [0, 1, 2, 0],
+        'correct': [1, 1, 1, 1],
+    })
+
+    result = doa(model, q_matrix, df, n_jobs=1)
+    assert result == 0.0, f"Expected 0.0 when all concept DOA are invalid, got {result}"
+    print("PASS: test_doa_all_invalid_pairs_returns_zero")
+
+
 def test_doa_unsupported_model():
     """Models returning None from get_all_knowledge_emb() should return 0.0."""
     _base_mod = _import_module_from_file(
