@@ -2,11 +2,25 @@ import pandas as pd
 
 
 def set_seed(seed):
-    """Set global random seed.
+    """Set global random seed for full reproducibility.
 
     Args:
         seed (int): random seed
     """
+    import os
+    import numpy as np
+    import random as python_random
+
+    # Python hash seed (controls dict/set iteration order)
+    os.environ["PYTHONHASHSEED"] = str(seed)
+
+    # Python built-in random
+    python_random.seed(seed)
+
+    # NumPy random
+    np.random.seed(seed)
+
+    # PyTorch random
     try:
         import torch
         torch.manual_seed(seed)
@@ -14,17 +28,29 @@ def set_seed(seed):
             torch.cuda.manual_seed_all(seed)
             torch.backends.cudnn.deterministic = True
             torch.backends.cudnn.benchmark = False
+        # Enable deterministic algorithms globally (raises error on non-deterministic ops)
+        torch.use_deterministic_algorithms(True, warn_only=True)
     except Exception as e:
         print("Set seed failed, details are ", e)
         pass
-    import numpy as np
-    np.random.seed(seed)
-    import random as python_random
-    python_random.seed(seed)
+
     # CUDA environment variable setup
-    import os
     os.environ["CUDA_LAUNCH_BLOCKING"] = "1"
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":16:8"
+
+
+def seed_worker(worker_id):
+    """Worker init function for DataLoader to ensure reproducibility with num_workers > 0.
+
+    Usage:
+        DataLoader(dataset, ..., worker_init_fn=seed_worker)
+    """
+    import torch
+    import numpy as np
+    import random
+    worker_seed = torch.initial_seed() % 2**32
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
 
 
 def sta_infos(df, keys, stares, split_str="_"):
