@@ -187,18 +187,12 @@ class RCD(nn.Module):
         kn_emb1, exer_emb1, all_stu_emb1 = self.FusionLayer1(kn_emb, exer_emb, all_stu_emb)
         kn_emb2, exer_emb2, all_stu_emb2 = self.FusionLayer2(kn_emb1, exer_emb1, all_stu_emb1)
 
-        batch_stu_emb = all_stu_emb2
-        batch_stu_vector = batch_stu_emb.unsqueeze(1).expand(-1, batch_stu_emb.shape[1], -1)
-
-        batch_exer_emb = exer_emb2
-        batch_exer_vector = batch_exer_emb.unsqueeze(1).expand(-1, batch_exer_emb.shape[1], -1)
-
-        kn_vector = kn_emb2.unsqueeze(0).expand(batch_stu_emb.shape[0], -1, -1)
-
-        # preference: (n_students, knowledge_n, knowledge_n)
-        # Use prednet_full3 (learned Linear(K,1)) to project last dim -> scalar per concept
-        preference = torch.sigmoid(self.prednet_full1(torch.cat((batch_stu_vector, kn_vector), dim=2)))
-        return torch.sigmoid(self.prednet_full3(preference)).squeeze(-1).detach().cpu().numpy()
+        # Use graph-enhanced student embeddings directly as mastery (same as NeuralCDM).
+        # all_stu_emb2 is already in K-dim knowledge space: (n_students, knowledge_n).
+        # Avoids creating huge (n_students, K, K) intermediates and the sigmoid
+        # saturation issue when prednet_full3 (trained on preference-diff) is
+        # applied to preference alone.
+        return torch.sigmoid(all_stu_emb2).detach().cpu().numpy()
 
     def apply_clipper(self):
         clipper = NoneNegClipper()
