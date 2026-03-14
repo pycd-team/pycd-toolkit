@@ -209,6 +209,12 @@ def doa(model, q_matrix, eval_logs, n_jobs=-1):
         return float('nan')
 
     know_n = q_matrix.shape[1]
+    mas_dim = mas_level.shape[1]
+    if mas_dim < know_n:
+        print(f"Warning: mastery dimensions ({mas_dim}) < Q-matrix concepts ({know_n}), "
+              f"DOA will only cover the first {mas_dim} concepts")
+        know_n = mas_dim
+
     concept_question_ids = [np.flatnonzero(q_matrix[:, k] != 0) for k in range(know_n)]
     question_groups = _prepare_question_groups(r_matrix)
 
