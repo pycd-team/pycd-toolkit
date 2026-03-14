@@ -429,6 +429,13 @@ class ORCDF(nn.Module):
         if hasattr(self.inter_func, 'monotonicity'):
             self.inter_func.monotonicity()
     
+    def get_all_knowledge_emb(self):
+        self.eval()
+        with torch.no_grad():
+            mastery = self.extractor["mastery"]
+            knowledge = self.extractor["knowledge"]
+            return self.inter_func.transform(mastery, knowledge).detach().cpu().numpy()
+
     def on_epoch_start(self):
         """Called at the start of each epoch to update the flip graph."""
         if hasattr(self.extractor, 'get_flip_graph') and hasattr(self.extractor, 'graph_dict'):
