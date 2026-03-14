@@ -366,41 +366,21 @@ class DisenGCD(nn.Module):
         """
         return nn.NLLLoss()(pred, label.long())
     def get_all_knowledge_emb(self):
-          
         all_stu_emb = self.stu_emb(self.index).to(self.device)
         exer_emb = self.exer_emb(self.exer_index).to(self.device)
         kn_emb = self.kn_emb(self.k_index).to(self.device)
 
-  
-        all_emb = torch.cat((all_stu_emb,exer_emb,kn_emb),0)
+        all_emb = torch.cat((all_stu_emb, exer_emb, kn_emb), 0)
         all_stu_emb1 = self.FusionLayer1(all_emb, self.node_type, self.map)
-        all_stu_emb2 = all_stu_emb1[self.knowledge_dim+self.exer_n:self.stu_n + self.exer_n+self.stu_n, :]
-        #all_stu_emb2 = all_stu_emb1[1747:3714, :]
+        # Use same slice as forward(): knowledge_dim+exer_n as start
+        all_stu_emb2 = all_stu_emb1[self.knowledge_dim+self.exer_n:self.knowledge_dim+self.exer_n+self.stu_n, :]
 
-        exer_emb1,kn_emb1 = self.FusionLayer3(exer_emb,kn_emb)
-        exer_emb2,kn_emb2 = self.FusionLayer4(exer_emb,kn_emb1)
-
-
-
-        batch_exer_emb = exer_emb2  # 32 123
-        batch_exer_vector = batch_exer_emb.repeat(1, batch_exer_emb.shape[1]).reshape(batch_exer_emb.shape[0],
-                                                                                      batch_exer_emb.shape[1],
-                                                                                      batch_exer_emb.shape[1])
-
-        # get batch student data
-        batch_stu_emb = all_stu_emb2  # 32 123
-        batch_stu_vector = batch_stu_emb.repeat(1, batch_stu_emb.shape[1]).reshape(batch_stu_emb.shape[0],
-                                                                                   batch_stu_emb.shape[1],
-                                                                                   batch_stu_emb.shape[1])
-
-        # get batch knowledge concept data
-        kn_vector = kn_emb2.repeat(batch_stu_emb.shape[0], 1).reshape(batch_stu_emb.shape[0], kn_emb.shape[0],
-                                                                     kn_emb.shape[1])
-
-
-        # Cognitive diagnosis
-
-        return batch_stu_vector + kn_vector
+        # Use graph-enhanced student embeddings directly as mastery.
+        # all_stu_emb2 is in K-dim knowledge space: (n_students, knowledge_n).
+        # Avoids creating huge (n_students, K, K) intermediates and the sigmoid
+        # saturation issue when predDisenGCD_full3 (trained on alpha*betta) is
+        # applied to betta alone.
+        return torch.sigmoid(all_stu_emb2).detach().cpu().numpy()
 
 
 

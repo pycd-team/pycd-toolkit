@@ -120,4 +120,4 @@ class KaNCD(BaseCDModel):
         elif self.mf_type == 'ncf2':
             stat_emb = torch.sigmoid(self.stat_full1(torch.cat((stu_emb_expanded, knowledge_emb_expanded), dim=-1)))
             stat_emb = torch.sigmoid(self.stat_full2(stat_emb)).view(batch, -1)
-        return stat_emb
+        return stat_emb.detach().cpu().numpy()
