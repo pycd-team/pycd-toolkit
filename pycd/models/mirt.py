@@ -140,12 +140,56 @@ class MIRT(BaseCDModel):
         
         return a, b
 
-    def get_all_knowledge_emb(self):
+    def get_all_knowledge_emb(self, q_matrix=None):
         """
-        Return student parameters across all ability dimensions.
+        Return student mastery for each knowledge concept.
+
+        For MIRT the latent ability θ lives in a latent space whose
+        dimensionality (latent_dim) may differ from the number of knowledge
+        concepts.  When a Q-matrix is provided, we project θ into concept
+        space by computing the predicted probability for every
+        (student, exercise) pair and averaging over exercises that test
+        each concept:
+
+            mastery_{i,k} = mean_{j ∈ Q_k} σ(a_j · θ_i − b_j)
+
+        Args:
+            q_matrix: numpy.ndarray, shape (n_exercises, n_concepts).
+                If None, falls back to returning raw θ (only valid when
+                latent_dim == n_concepts).
+
         Returns:
             numpy.ndarray: shape (n_students, n_concepts)
         """
-        all_student_ids = torch.arange(self.mirt_net.user_num).to(self.mirt_net.theta.weight.device)
-        theta = self.mirt_net.theta(all_student_ids)
-        return theta.detach().cpu().numpy()
+        device = self.mirt_net.theta.weight.device
+
+        with torch.no_grad():
+            all_student_ids = torch.arange(self.mirt_net.user_num, device=device)
+            theta = self.mirt_net.theta(all_student_ids)  # (n_students, latent_dim)
+
+            if q_matrix is None:
+                return theta.detach().cpu().numpy()
+
+            all_item_ids = torch.arange(self.mirt_net.item_num, device=device)
+            a = self.mirt_net.a(all_item_ids)  # (n_exercises, latent_dim)
+            if self.mirt_net.a_range is not None:
+                a = self.mirt_net.a_range * torch.sigmoid(a)
+            else:
+                a = F.softplus(a)
+            b = self.mirt_net.b(all_item_ids).squeeze(-1)  # (n_exercises,)
+
+            # prob_{i,j} = σ(a_j · θ_i − b_j)
+            # θ: (S, D), a: (E, D) → logits: (S, E)
+            logits = theta @ a.t() - b.unsqueeze(0)
+            probs = torch.sigmoid(logits)  # (n_students, n_exercises)
+
+        probs_np = probs.cpu().numpy()
+        import numpy as np
+        q = np.asarray(q_matrix)
+        n_concepts = q.shape[1]
+        mastery = np.zeros((probs_np.shape[0], n_concepts), dtype=np.float64)
+        for k in range(n_concepts):
+            related = np.flatnonzero(q[:, k] != 0)
+            if len(related) > 0:
+                mastery[:, k] = probs_np[:, related].mean(axis=1)
+        return mastery

@@ -194,7 +194,13 @@ def doa(model, q_matrix, eval_logs, n_jobs=-1):
         float: DOA score in [0, 1], higher is better.
             If all concept-level scores are invalid (NaN), returns 0.0.
     """
-    mas_level = model.get_all_knowledge_emb()
+    # Pass q_matrix to models (like MIRT) that need it for projection
+    import inspect
+    _sig = inspect.signature(model.get_all_knowledge_emb)
+    if 'q_matrix' in _sig.parameters:
+        mas_level = model.get_all_knowledge_emb(q_matrix=q_matrix)
+    else:
+        mas_level = model.get_all_knowledge_emb()
     if mas_level is None:
         print(f"Warning: {model.__class__.__name__} does not support DOA")
         return 0.0
