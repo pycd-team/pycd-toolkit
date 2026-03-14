@@ -400,7 +400,9 @@ class DisenGCD(nn.Module):
 
         # Cognitive diagnosis
 
-        return batch_stu_vector + kn_vector
+        # betta: (n_students, K, K) -> predDisenGCD_full3 -> (n_students, K, 1) -> squeeze -> (n_students, K)
+        betta = batch_stu_vector + kn_vector
+        return torch.sigmoid(self.predDisenGCD_full3(betta)).squeeze(-1).detach().cpu().numpy()
 
 
 

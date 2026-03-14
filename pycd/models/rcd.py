@@ -198,7 +198,7 @@ class RCD(nn.Module):
         # preference: (n_students, knowledge_n, knowledge_n)
         # Use prednet_full3 (learned Linear(K,1)) to project last dim -> scalar per concept
         preference = torch.sigmoid(self.prednet_full1(torch.cat((batch_stu_vector, kn_vector), dim=2)))
-        return torch.sigmoid(self.prednet_full3(preference)).squeeze(-1)
+        return torch.sigmoid(self.prednet_full3(preference)).squeeze(-1).detach().cpu().numpy()
 
     def apply_clipper(self):
         clipper = NoneNegClipper()
