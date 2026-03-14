@@ -147,11 +147,15 @@ class MIRT(BaseCDModel):
         For MIRT the latent ability θ lives in a latent space whose
         dimensionality (latent_dim) may differ from the number of knowledge
         concepts.  When a Q-matrix is provided, we project θ into concept
-        space by computing the predicted probability for every
-        (student, exercise) pair and averaging over exercises that test
-        each concept:
+        space using only the ability component (without difficulty b):
 
-            mastery_{i,k} = mean_{j ∈ Q_k} σ(a_j · θ_i − b_j)
+            mastery_{i,k} = mean_{j ∈ Q_k}(a_j · θ_i)
+
+        This avoids including item difficulty which would conflate question
+        hardness with student ability, and avoids the circularity of using
+        predicted probabilities directly as mastery for DOA evaluation.
+        DOA only cares about the ordering of mastery values, so the raw
+        ability scores (without sigmoid) are sufficient.
 
         Args:
             q_matrix: numpy.ndarray, shape (n_exercises, n_concepts).
@@ -176,20 +180,17 @@ class MIRT(BaseCDModel):
                 a = self.mirt_net.a_range * torch.sigmoid(a)
             else:
                 a = F.softplus(a)
-            b = self.mirt_net.b(all_item_ids).squeeze(-1)  # (n_exercises,)
 
-            # prob_{i,j} = σ(a_j · θ_i − b_j)
-            # θ: (S, D), a: (E, D) → logits: (S, E)
-            logits = theta @ a.t() - b.unsqueeze(0)
-            probs = torch.sigmoid(logits)  # (n_students, n_exercises)
+            # ability_{i,j} = a_j · θ_i  (no difficulty, no sigmoid)
+            # θ: (S, D), a: (E, D) → ability: (S, E)
+            ability = (theta @ a.t()).cpu().numpy()  # (n_students, n_exercises)
 
-        probs_np = probs.cpu().numpy()
         import numpy as np
         q = np.asarray(q_matrix)
         n_concepts = q.shape[1]
-        mastery = np.zeros((probs_np.shape[0], n_concepts), dtype=np.float64)
+        mastery = np.zeros((ability.shape[0], n_concepts), dtype=np.float64)
         for k in range(n_concepts):
             related = np.flatnonzero(q[:, k] != 0)
             if len(related) > 0:
-                mastery[:, k] = probs_np[:, related].mean(axis=1)
+                mastery[:, k] = ability[:, related].mean(axis=1)
         return mastery
