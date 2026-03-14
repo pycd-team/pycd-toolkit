@@ -432,9 +432,15 @@ class ORCDF(nn.Module):
     def get_all_knowledge_emb(self):
         self.eval()
         with torch.no_grad():
-            mastery = self.extractor["mastery"]
-            knowledge = self.extractor["knowledge"]
-            return self.inter_func.transform(mastery, knowledge).detach().cpu().numpy()
+            if 'dis' not in self.extractor.mode:
+                stu_forward, _, know_forward = self.extractor._common_forward(
+                    self.extractor.graph_dict['right'],
+                    self.extractor.graph_dict['wrong'])
+            else:
+                out = self.extractor.convolution(self.extractor.graph_dict['all'])
+                stu_forward = out[:self.student_num]
+                know_forward = out[self.student_num + self.exercise_num:]
+            return self.inter_func.transform(stu_forward, know_forward).detach().cpu().numpy()
 
     def on_epoch_start(self):
         """Called at the start of each epoch to update the flip graph."""
