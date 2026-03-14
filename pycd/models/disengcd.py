@@ -375,12 +375,14 @@ class DisenGCD(nn.Module):
         # Use same slice as forward(): knowledge_dim+exer_n as start
         all_stu_emb2 = all_stu_emb1[self.knowledge_dim+self.exer_n:self.knowledge_dim+self.exer_n+self.stu_n, :]
 
-        # Use graph-enhanced student embeddings directly as mastery.
-        # all_stu_emb2 is in K-dim knowledge space: (n_students, knowledge_n).
-        # Avoids creating huge (n_students, K, K) intermediates and the sigmoid
-        # saturation issue when predDisenGCD_full3 (trained on alpha*betta) is
-        # applied to betta alone.
-        return torch.sigmoid(all_stu_emb2).detach().cpu().numpy()
+        exer_emb1, kn_emb1 = self.FusionLayer3(exer_emb, kn_emb)
+        exer_emb2, kn_emb2 = self.FusionLayer4(exer_emb, kn_emb1)
+
+        # KSCD-style inner product: student and knowledge embeddings are in the
+        # same K-dim space after graph fusion, so their dot product measures
+        # per-concept mastery alignment.
+        # Shape: (n_students, K) @ (K, K) -> (n_students, K)
+        return torch.sigmoid(all_stu_emb2 @ kn_emb2.T).detach().cpu().numpy()
 
 
 

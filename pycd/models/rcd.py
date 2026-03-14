@@ -187,12 +187,11 @@ class RCD(nn.Module):
         kn_emb1, exer_emb1, all_stu_emb1 = self.FusionLayer1(kn_emb, exer_emb, all_stu_emb)
         kn_emb2, exer_emb2, all_stu_emb2 = self.FusionLayer2(kn_emb1, exer_emb1, all_stu_emb1)
 
-        # Use graph-enhanced student embeddings directly as mastery (same as NeuralCDM).
-        # all_stu_emb2 is already in K-dim knowledge space: (n_students, knowledge_n).
-        # Avoids creating huge (n_students, K, K) intermediates and the sigmoid
-        # saturation issue when prednet_full3 (trained on preference-diff) is
-        # applied to preference alone.
-        return torch.sigmoid(all_stu_emb2).detach().cpu().numpy()
+        # KSCD-style inner product: student and knowledge embeddings are in the
+        # same K-dim space after graph fusion, so their dot product measures
+        # per-concept mastery alignment.
+        # Shape: (n_students, K) @ (K, K) -> (n_students, K)
+        return torch.sigmoid(all_stu_emb2 @ kn_emb2.T).detach().cpu().numpy()
 
     def apply_clipper(self):
         clipper = NoneNegClipper()
