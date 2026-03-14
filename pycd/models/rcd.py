@@ -195,9 +195,10 @@ class RCD(nn.Module):
 
         kn_vector = kn_emb2.unsqueeze(0).expand(batch_stu_emb.shape[0], -1, -1)
 
-        # preference shape: (n_students, knowledge_n, knowledge_n) -> squeeze to (n_students, knowledge_n)
+        # preference: (n_students, knowledge_n, knowledge_n)
+        # Use prednet_full3 (learned Linear(K,1)) to project last dim -> scalar per concept
         preference = torch.sigmoid(self.prednet_full1(torch.cat((batch_stu_vector, kn_vector), dim=2)))
-        return preference.mean(dim=2)
+        return torch.sigmoid(self.prednet_full3(preference)).squeeze(-1)
 
     def apply_clipper(self):
         clipper = NoneNegClipper()
