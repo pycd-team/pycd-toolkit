@@ -37,7 +37,7 @@ def output_dir(analysis_name):
 # ── Data loaders ──────────────────────────────────────────────────────────────
 
 def load_test_predictions(dataset, model, fold, base=None):
-    """Load test_predictions.csv → DataFrame with user_id, question_id, correct, predict_proba."""
+    """Load test_predictions.csv → DataFrame with user_id, question_id, correct, predict_correct, predict_proba."""
     path = os.path.join(results_dir(dataset, model, fold, base), 'test_predictions.csv')
     if not os.path.exists(path):
         return None

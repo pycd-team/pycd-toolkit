@@ -5,15 +5,17 @@ Tests model sensitivity to Q-matrix noise by flipping entries at various
 rates and retraining. Distinguishes Q-matrix-dependent vs Q-matrix-robust
 models.
 
+Uses temporary directories with symlinks — never modifies original data files.
+
 Usage:
-    python qmatrix_robustness.py --dataset math2 --models mirt,neuralcdm,icdm --noise_rates 0.05,0.1,0.2,0.3
+    python qmatrix_robustness.py --dataset math2 --models mirt,neuralcdm --noise_rates 0.05,0.1,0.2,0.3
     python qmatrix_robustness.py --dataset math1 --models mirt,neuralcdm --noise_rates 0.1,0.2
 """
 import argparse
 import os
 import sys
 import json
-import copy
+import tempfile
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -32,14 +34,26 @@ from analysis_utils import (
     load_q_matrix, get_model_family, FAMILY_COLORS,
 )
 
+# Models with custom training loops not supported here
+SKIP_MODELS = {'icdm', 'scd', 'rcd', 'disengcd'}
+
+# Default hyperparameters per model
+MODEL_DEFAULTS = {
+    'irt': {'lr': 1e-3, 'batch_size': 128, 'epochs': 20},
+    'mirt': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20, 'latent_dim': 10},
+    'dina': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
+    'neuralcdm': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20,
+                  'hidden_dims1': 512, 'hidden_dims2': 256,
+                  'dropout1': 0.5, 'dropout2': 0.5},
+    'kancd': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
+    'kscd': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
+    'orcdf': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
+    'hypercdm': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
+}
+
 
 def inject_q_matrix_noise(q_matrix, noise_rate, seed=42):
-    """Flip a fraction of Q-matrix entries (0→1 or 1→0).
-
-    Args:
-        q_matrix: original Q-matrix (n_questions, n_concepts)
-        noise_rate: fraction of entries to flip
-        seed: random seed
+    """Flip a fraction of Q-matrix entries (0->1 or 1->0).
 
     Returns:
         noisy_q_matrix: modified copy
@@ -50,7 +64,6 @@ def inject_q_matrix_noise(q_matrix, noise_rate, seed=42):
     n_entries = q_matrix.size
     n_flip = int(n_entries * noise_rate)
 
-    # Random positions to flip
     flat_idx = rng.choice(n_entries, n_flip, replace=False)
     rows = flat_idx // q_matrix.shape[1]
     cols = flat_idx % q_matrix.shape[1]
@@ -59,76 +72,69 @@ def inject_q_matrix_noise(q_matrix, noise_rate, seed=42):
     return noisy, n_flip
 
 
-def save_noisy_q_matrix(noisy_q, dataset, noise_rate, output_base):
-    """Save noisy Q-matrix in the same format as the original."""
-    out_dir = os.path.join(output_base, f'noise_{noise_rate}')
-    os.makedirs(out_dir, exist_ok=True)
-
-    # Save as CSV in the standard format
+def save_noisy_q_matrix_csv(noisy_q, path):
+    """Save noisy Q-matrix in the standard CSV format."""
     rows = []
     for qid in range(noisy_q.shape[0]):
         concepts = np.flatnonzero(noisy_q[qid] != 0).tolist()
         rows.append({'question_id': qid, 'concept_ids': str(concepts)})
-    df = pd.DataFrame(rows)
-    path = os.path.join(out_dir, 'q_matrix.csv')
-    df.to_csv(path, index=False)
-    return path
+    pd.DataFrame(rows).to_csv(path, index=False)
 
 
-def run_training_with_noisy_q(dataset, model_name, noise_rate, noisy_q_path, fold=0, seed=42):
-    """Run training with a noisy Q-matrix and return test metrics.
+def create_temp_dataset_with_q(dataset, noisy_q, temp_base, tag):
+    """Create a temp dataset directory with noisy Q-matrix + symlinks to other files."""
+    src_dir = os.path.join(PROJ_ROOT, 'data', dataset)
+    dst_dir = os.path.join(temp_base, f'{dataset}_{tag}')
+    os.makedirs(dst_dir, exist_ok=True)
 
-    This imports the training pipeline and overrides the Q-matrix path.
-    """
-    # Build minimal params for training
+    # Symlink all files except q_matrix.csv
+    for fname in os.listdir(src_dir):
+        src = os.path.join(src_dir, fname)
+        dst = os.path.join(dst_dir, fname)
+        if fname == 'q_matrix.csv':
+            continue
+        if os.path.isdir(src):
+            if not os.path.exists(dst):
+                os.symlink(src, dst)
+        elif not os.path.exists(dst):
+            os.symlink(src, dst)
+
+    # Write noisy Q-matrix
+    save_noisy_q_matrix_csv(noisy_q, os.path.join(dst_dir, 'q_matrix.csv'))
+    return dst_dir
+
+
+def train_with_q(dataset, model_name, data_dir, fold=0, seed=42, temp_base=None):
+    """Train a model using data from data_dir. Returns test metrics dict or None."""
+    if model_name in SKIP_MODELS:
+        print(f"  Skipping {model_name} (custom training loop)")
+        return None
+
     from wandb_train_test import main as train_main
 
+    defaults = MODEL_DEFAULTS.get(model_name, {'lr': 1e-3, 'batch_size': 256, 'epochs': 20})
     params = {
         'model_name': model_name,
         'dataset': dataset,
+        'data_dir': data_dir,
+        'base_dir': os.path.dirname(data_dir),
         'fold': fold,
         'seed': seed,
-        'epochs': 20,  # Fewer epochs for robustness analysis
-        'batch_size': 256,
         'use_wandb': 0,
-        'device': 'cuda' if __import__('torch').cuda.is_available() else 'cpu',
-        'data_dir': None,
-        'save_dir': None,
+        'device': None,
     }
-
-    # Set default hyperparameters based on model
-    if model_name == 'mirt':
-        params.update({'lr': 1e-3, 'latent_dim': 32})
-    elif model_name == 'neuralcdm':
-        params.update({'lr': 1e-3, 'hidden_dims1': 512, 'hidden_dims2': 256, 'dropout': 0.1})
-    elif model_name == 'icdm':
-        params.update({'lr': 1e-3})
-    else:
-        params.update({'lr': 1e-3})
-
-    # Override Q-matrix: copy noisy Q-matrix to data dir temporarily
-    import shutil
-    data_dir = os.path.join(PROJ_ROOT, 'data', dataset)
-    original_q = os.path.join(data_dir, 'q_matrix.csv')
-    backup_q = os.path.join(data_dir, 'q_matrix_original.csv')
+    if temp_base:
+        params['save_dir'] = os.path.join(temp_base, 'model_save', model_name)
+    params.update(defaults)
 
     try:
-        # Backup original
-        if not os.path.exists(backup_q):
-            shutil.copy2(original_q, backup_q)
-        # Replace with noisy
-        shutil.copy2(noisy_q_path, original_q)
-        print(f"  Training {model_name} with noise_rate={noise_rate}...")
         results = train_main(params)
         return results
     except Exception as e:
         print(f"  Error training {model_name}: {e}")
+        import traceback
+        traceback.print_exc()
         return None
-    finally:
-        # Restore original
-        if os.path.exists(backup_q):
-            shutil.copy2(backup_q, original_q)
-            os.remove(backup_q)
 
 
 def plot_robustness_curves(results_by_model, noise_rates, dataset, metric='test_auc'):
@@ -204,40 +210,46 @@ def main():
     if args.skip_training and os.path.exists(results_file):
         with open(results_file) as f:
             results_by_model = json.load(f)
-        # Convert string keys back to float
         results_by_model = {
             m: {float(k): v for k, v in rates.items()}
             for m, rates in results_by_model.items()
         }
     else:
         results_by_model = {}
-        noisy_q_dir = os.path.join(out, 'noisy_q_matrices', args.dataset)
+        original_data_dir = os.path.join(PROJ_ROOT, 'data', args.dataset)
 
-        for model in models:
-            model_results = {}
-            for nr in all_rates:
-                if nr == 0.0:
-                    # Baseline: train with original Q-matrix
-                    print(f"\n  {model} baseline (no noise)...")
-                    noisy_q_path = None  # Will use original
-                    # Just run normally
-                    noisy_q, _ = inject_q_matrix_noise(q_matrix, 0.0, args.seed)
-                    path = save_noisy_q_matrix(noisy_q, args.dataset, 0.0, noisy_q_dir)
-                else:
-                    noisy_q, n_flipped = inject_q_matrix_noise(q_matrix, nr, args.seed)
-                    path = save_noisy_q_matrix(noisy_q, args.dataset, nr, noisy_q_dir)
-                    print(f"  Noise rate {nr}: flipped {n_flipped}/{q_matrix.size} entries")
+        with tempfile.TemporaryDirectory(prefix='pycd_qrobust_') as temp_base:
+            for model in models:
+                if model in SKIP_MODELS:
+                    print(f"\nSkipping {model} (custom training loop)")
+                    continue
 
-                result = run_training_with_noisy_q(
-                    args.dataset, model, nr, path, args.fold, args.seed)
+                model_results = {}
+                for nr in all_rates:
+                    if nr == 0.0:
+                        # Baseline: use original data directory directly
+                        print(f"\n  {model} baseline (no noise)...")
+                        result = train_with_q(
+                            args.dataset, model, original_data_dir,
+                            args.fold, args.seed, temp_base)
+                    else:
+                        noisy_q, n_flipped = inject_q_matrix_noise(
+                            q_matrix, nr, args.seed)
+                        print(f"\n  {model} noise_rate={nr}: "
+                              f"flipped {n_flipped}/{q_matrix.size} entries")
+                        noisy_dir = create_temp_dataset_with_q(
+                            args.dataset, noisy_q, temp_base, f'noise_{nr}')
+                        result = train_with_q(
+                            args.dataset, model, noisy_dir,
+                            args.fold, args.seed, temp_base)
 
-                if result:
-                    model_results[nr] = result.get('test_auc', np.nan)
-                    print(f"    AUC = {model_results[nr]:.4f}")
-                else:
-                    model_results[nr] = np.nan
+                    if result:
+                        model_results[nr] = result.get('test_auc', np.nan)
+                        print(f"    AUC = {model_results[nr]:.4f}")
+                    else:
+                        model_results[nr] = np.nan
 
-            results_by_model[model] = model_results
+                results_by_model[model] = model_results
 
         # Save results
         serializable = {

@@ -26,7 +26,7 @@ def compute_group_metrics(preds_df, group_col, groups):
     results = []
     for label, mask in groups:
         sub = preds_df[mask]
-        if len(sub) < 10 or sub['correct'].nunique() < 2:
+        if len(sub) < 10 or sub['correct'].nunique() < 2 or sub['predict_proba'].isna().any():
             results.append({'group': label, 'auc': np.nan, 'acc': np.nan, 'count': len(sub)})
             continue
         auc_val = roc_auc_score(sub['correct'], sub['predict_proba'])

@@ -78,7 +78,7 @@ def per_student_kendall_tau(mastery_matrix, student_concept_acc, student_ids):
             continue
 
         tau, _ = kendalltau(mastery[valid], actual[valid])
-        if not np.isnan(tau):
+        if np.isfinite(tau):
             taus.append(tau)
             valid_uids.append(uid)
 

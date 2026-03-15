@@ -25,7 +25,7 @@ from analysis_utils import (
 )
 
 # Models with custom training loops that are hard to subsample cleanly
-SKIP_MODELS = {'icdm', 'scd'}
+SKIP_MODELS = {'icdm', 'scd', 'rcd', 'disengcd'}
 
 DEFAULT_RATIOS = [0.2, 0.4, 0.6, 0.8, 1.0]
 
@@ -197,7 +197,12 @@ def plot_retention_heatmap(results_df, dataset, metric='test_auc'):
         print("No 100% ratio data, skipping retention heatmap")
         return
 
-    retention = pivot.div(pivot[1.0], axis=0)
+    baseline = pivot[1.0]
+    if (baseline == 0).any():
+        print(f"Warning: zero baseline AUC for {baseline[baseline == 0].index.tolist()}, skipping")
+        pivot = pivot[baseline != 0]
+        baseline = pivot[1.0]
+    retention = pivot.div(baseline, axis=0)
 
     fig, ax = plt.subplots(figsize=(8, max(3, len(retention) * 0.5)))
     im = ax.imshow(retention.values, aspect='auto', cmap='RdYlGn',
