@@ -109,9 +109,6 @@ def plot_correlation_heatmap(corr_matrix, models, dataset):
     setup_paper_style()
     fig, ax = plt.subplots(figsize=(max(6, len(models) * 0.8), max(5, len(models) * 0.7)))
 
-    mask = np.triu(np.ones_like(corr_matrix, dtype=bool), k=1)
-    display = np.where(mask, corr_matrix, np.nan)
-
     im = ax.imshow(corr_matrix, cmap='RdYlGn', vmin=0, vmax=1, aspect='equal')
     ax.set_xticks(range(len(models)))
     ax.set_xticklabels([m.upper() for m in models], rotation=45, ha='right')

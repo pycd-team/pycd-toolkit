@@ -32,11 +32,11 @@ from analysis_utils import (
 def build_response_vectors(test_df, n_students, n_questions):
     """Build binary response vectors for each student (NaN for unanswered)."""
     vectors = np.full((n_students, n_questions), np.nan)
-    for _, row in test_df.iterrows():
-        uid = int(row['user_id'])
-        qid = int(row['question_id'])
-        if uid < n_students and qid < n_questions:
-            vectors[uid, qid] = float(row['correct'])
+    uids = test_df['user_id'].values.astype(int)
+    qids = test_df['question_id'].values.astype(int)
+    correct = test_df['correct'].values.astype(float)
+    mask = (uids < n_students) & (qids < n_questions)
+    vectors[uids[mask], qids[mask]] = correct[mask]
     return vectors
 
 
