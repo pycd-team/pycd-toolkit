@@ -201,8 +201,8 @@ def add_common_args(parser):
                         help='Dataset name')
     parser.add_argument('--models', type=str, default=None,
                         help='Comma-separated model names (default: auto-detect)')
-    parser.add_argument('--folds', type=str, default='0,1,2,3,4',
-                        help='Comma-separated fold indices')
+    parser.add_argument('--folds', type=str, default='0',
+                        help='Comma-separated fold indices (default: 0, single fold suffices for insight analysis)')
     parser.add_argument('--results_dir', type=str, default=None,
                         help='Base results directory')
     return parser
