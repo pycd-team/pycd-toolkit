@@ -1,19 +1,39 @@
 #!/bin/bash
 # Run data-level analyses that require retraining (compute-intensive)
-# Usage: cd examples && bash run_retraining_analysis.sh
+#
+# Usage:
+#   cd examples
+#   bash run_retraining_analysis.sh              # auto-detect GPU
+#   bash run_retraining_analysis.sh --gpu 6      # use GPU 6
 #
 # This runs:
 #   1. Data Scaling — train at 20/40/60/80/100% data ratios
 #   2. Q-Matrix Robustness — train with noisy Q-matrices at 5/10/20/30% flip rates
 #
 # Recommended on small datasets (math1, math2) first due to high compute cost.
-# Each analysis trains N_models × N_ratios models from scratch.
 
 set -o pipefail
+
+# ── Parse arguments ───────────────────────────────────────────────────────────
+
+GPU=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --gpu) GPU="$2"; shift 2 ;;
+        *) echo "Unknown option: $1"; echo "Usage: $0 [--gpu 6]"; exit 1 ;;
+    esac
+done
+
+if [ -n "$GPU" ]; then
+    export CUDA_VISIBLE_DEVICES="$GPU"
+    echo "Using GPU: $GPU"
+else
+    echo "Using GPU: auto"
+fi
+
 cd "$(dirname "$0")/analysis"
 
 DATASETS="math1 math2"
-# Only use models with standard training loops (SKIP_MODELS excludes icdm,scd,rcd,disengcd)
 MODELS="mirt,neuralcdm"
 
 SUCCEEDED=0
