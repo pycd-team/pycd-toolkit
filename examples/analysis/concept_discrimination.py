@@ -20,7 +20,6 @@ import argparse
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from scipy.spatial.distance import cosine
 from scipy.stats import spearmanr
 from analysis_utils import (
     add_common_args, parse_common_args, setup_paper_style,
@@ -93,9 +92,8 @@ def compute_discrimination_score(mastery_matrix, response_vectors, pairs):
         m_a = mastery_matrix[uid_a]
         m_b = mastery_matrix[uid_b]
 
-        # Mastery distance (L2 normalized)
-        diff = m_a - m_b
-        m_dist = np.linalg.norm(diff)
+        # Mastery distance (L2)
+        m_dist = np.linalg.norm(m_a - m_b)
 
         # Response pattern distance (Hamming on answered questions)
         r_a = response_vectors[uid_a]
