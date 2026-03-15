@@ -39,8 +39,8 @@ SKIP_MODELS = {'icdm', 'scd', 'rcd', 'disengcd'}
 
 # Default hyperparameters per model
 MODEL_DEFAULTS = {
-    'irt': {'lr': 1e-3, 'batch_size': 128, 'epochs': 20},
-    'mirt': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20, 'latent_dim': 10},
+    'irt': {'lr': 1e-3, 'batch_size': 128, 'epochs': 20, 'value_range': 10, 'a_range': 2},
+    'mirt': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20, 'latent_dim': 10, 'a_range': 1},
     'dina': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
     'neuralcdm': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20,
                   'hidden_dims1': 512, 'hidden_dims2': 256,

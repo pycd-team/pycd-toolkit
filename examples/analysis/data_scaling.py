@@ -31,8 +31,8 @@ DEFAULT_RATIOS = [0.2, 0.4, 0.6, 0.8, 1.0]
 
 # Default hyperparameters per model (matching example scripts)
 MODEL_DEFAULTS = {
-    'irt': {'lr': 1e-3, 'batch_size': 128, 'epochs': 30},
-    'mirt': {'lr': 1e-3, 'batch_size': 256, 'epochs': 30, 'latent_dim': 10},
+    'irt': {'lr': 1e-3, 'batch_size': 128, 'epochs': 30, 'value_range': 10, 'a_range': 2},
+    'mirt': {'lr': 1e-3, 'batch_size': 256, 'epochs': 30, 'latent_dim': 10, 'a_range': 1},
     'dina': {'lr': 1e-3, 'batch_size': 256, 'epochs': 30},
     'neuralcdm': {'lr': 2e-3, 'batch_size': 256, 'epochs': 30,
                   'hidden_dims1': 512, 'hidden_dims2': 256,
