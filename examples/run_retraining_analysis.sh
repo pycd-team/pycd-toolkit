@@ -9,6 +9,7 @@
 # This runs:
 #   Q-Matrix Robustness — train with noisy Q-matrices at 5/10/20/30% flip rates
 #
+# Produces consolidated figures with one subplot per dataset.
 # Recommended on small datasets (math1, math2) first due to high compute cost.
 
 set -o pipefail
@@ -32,7 +33,7 @@ fi
 
 cd "$(dirname "$0")/analysis"
 
-DATASETS="math1 math2"
+DATASETS="math1,math2"
 MODELS="mirt,neuralcdm"
 
 SUCCEEDED=0
@@ -63,13 +64,11 @@ run_cmd() {
     return $status
 }
 
-# ── Q-Matrix Robustness (baseline + 4 noise rates × N models per dataset) ────
+# ── Q-Matrix Robustness (baseline + 4 noise rates × N models × datasets) ─────
 
-for ds in $DATASETS; do
-    run_cmd "Q-Matrix Robustness / $ds" \
-        python qmatrix_robustness.py --dataset "$ds" --models "$MODELS" \
-        --noise_rates 0.05,0.1,0.2,0.3
-done
+run_cmd "Q-Matrix Robustness (all datasets)" \
+    python qmatrix_robustness.py --datasets "$DATASETS" --models "$MODELS" \
+    --noise_rates 0.05,0.1,0.2,0.3
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 
