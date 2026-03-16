@@ -1,8 +1,12 @@
 #!/bin/bash
-# Run all analysis scripts on trained model results
+# Run post-hoc analysis scripts on trained model results
 # Usage: cd examples && bash run_all_analysis.sh
 #
 # Prerequisites: run run_all_training.sh first to generate artifacts in results/
+#
+# Analyses:
+#   1. Data Sparsity / Cold-Start — AUC by user/question interaction count
+#   2. Diagnostic Feedback Validity — Kendall τ between predicted mastery and actual correctness
 #
 # Output: examples/analysis/outputs/{analysis_name}/*.{pdf,png,csv}
 
@@ -51,32 +55,18 @@ get_models() {
     fi
 }
 
-# ── 1. Sparsity Analysis (事后, 无需重训练) ────────────────────────────────────
+# ── 1. Data Sparsity / Cold-Start Analysis (事后, 无需重训练) ─────────────────
 
 for ds in $DATASETS; do
     run_cmd "Sparsity / $ds" \
         python sparsity_analysis.py --dataset "$ds" --models "$(get_models $ds)"
 done
 
-# ── 3. Model Agreement (事后, 需要 mastery_matrix) ─────────────────────────────
-
-for ds in $DATASETS; do
-    run_cmd "Model Agreement / $ds" \
-        python model_agreement.py --dataset "$ds" --models "$(get_models $ds)"
-done
-
-# ── 5. Diagnostic Validity (事后, 需要 mastery_matrix) ─────────────────────────
+# ── 2. Diagnostic Feedback Validity (事后, 需要 mastery_matrix) ───────────────
 
 for ds in $DATASETS; do
     run_cmd "Diagnostic Validity / $ds" \
         python diagnostic_validity.py --dataset "$ds" --models "$(get_models $ds)"
-done
-
-# ── 6. Concept Discrimination (事后, 需要 mastery_matrix) ──────────────────────
-
-for ds in $DATASETS; do
-    run_cmd "Concept Discrimination / $ds" \
-        python concept_discrimination.py --dataset "$ds" --models "$(get_models $ds)"
 done
 
 # ── Summary ───────────────────────────────────────────────────────────────────
@@ -92,9 +82,7 @@ ls -d outputs/*/ 2>/dev/null | while read dir; do
     echo "  $dir — ${count} PDF(s)"
 done
 echo ""
-echo "NOTE: data_scaling and qmatrix_robustness require retraining."
-echo "Run them separately if needed:"
-echo "  python data_scaling.py --dataset math1 --models mirt,neuralcdm"
-echo "  python qmatrix_robustness.py --dataset math1 --models mirt,neuralcdm"
+echo "NOTE: Q-Matrix Robustness requires retraining."
+echo "Run separately: bash run_retraining_analysis.sh [--gpu N]"
 
 exit $FAILED
