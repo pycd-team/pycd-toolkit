@@ -197,27 +197,84 @@ def generate_latex_table(df, caption='', label=''):
 
 def add_common_args(parser):
     """Add common arguments to an analysis script."""
-    parser.add_argument('--dataset', type=str, default='assist2009',
-                        help='Dataset name')
+    parser.add_argument('--dataset', type=str, default=None,
+                        help='Single dataset name (legacy, prefer --datasets)')
+    parser.add_argument('--datasets', type=str, default=None,
+                        help='Comma-separated dataset names (e.g. math1,math2,assist2009)')
     parser.add_argument('--models', type=str, default=None,
-                        help='Comma-separated model names (default: auto-detect)')
+                        help='Comma-separated model names (default: auto-detect). '
+                             'For per-dataset model overrides, use semicolon-separated '
+                             'dataset:models syntax '
+                             '(e.g. "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm")')
     parser.add_argument('--folds', type=str, default='0',
-                        help='Comma-separated fold indices (default: 0, single fold suffices for insight analysis)')
+                        help='Comma-separated fold indices (default: 0)')
     parser.add_argument('--results_dir', type=str, default=None,
-                        help='Base results directory')
+                        help='Base results directory (default: examples/results/). '
+                             'Expected structure: {results_dir}/{dataset}/{model}/fold_{fold}/ '
+                             'containing test_predictions.csv, mastery_matrix.npy, etc.')
     return parser
 
 
 def parse_common_args(args):
-    """Parse common arguments into usable formats."""
+    """Parse common arguments into usable formats.
+
+    Returns:
+        datasets: list of dataset names
+        models_per_dataset: dict mapping dataset → list of model names
+        folds: list of fold indices
+    """
     folds = [int(f) for f in args.folds.split(',')]
-    if args.models:
-        models = args.models.split(',')
+
+    # Resolve dataset list
+    if args.datasets:
+        datasets = args.datasets.split(',')
+    elif args.dataset:
+        datasets = [args.dataset]
     else:
-        models = get_available_models(args.dataset, folds, args.results_dir)
-    if not models:
-        print(f"No model results found for dataset '{args.dataset}'. "
-              f"Run training first or check --results_dir.")
-        sys.exit(1)
-    print(f"Dataset: {args.dataset}, Models: {models}, Folds: {folds}")
-    return models, folds
+        datasets = ['assist2009']
+
+    # Parse model overrides: "math2:irt,neuralcdm,icdm" style
+    model_overrides = {}
+    default_models = None
+    if args.models:
+        for part in args.models.split(';'):
+            part = part.strip()
+            if ':' in part:
+                ds, ms = part.split(':', 1)
+                model_overrides[ds] = ms.split(',')
+            else:
+                default_models = part.split(',')
+
+    # Build per-dataset model lists
+    models_per_dataset = {}
+    for ds in datasets:
+        if ds in model_overrides:
+            models = model_overrides[ds]
+        elif default_models:
+            models = default_models
+        else:
+            models = get_available_models(ds, folds, args.results_dir)
+        if not models:
+            print(f"No model results found for dataset '{ds}'. "
+                  f"Run training first or check --results_dir.")
+            sys.exit(1)
+        models_per_dataset[ds] = models
+
+    for ds in datasets:
+        print(f"Dataset: {ds}, Models: {models_per_dataset[ds]}, Folds: {folds}")
+
+    return datasets, models_per_dataset, folds
+
+
+# ── Dataset display names ─────────────────────────────────────────────────────
+
+DATASET_DISPLAY = {
+    'math1': 'Math1',
+    'math2': 'Math2',
+    'assist2009': 'ASSISTments 2009',
+}
+
+
+def dataset_label(ds):
+    """Human-readable dataset name for plot titles."""
+    return DATASET_DISPLAY.get(ds, ds)

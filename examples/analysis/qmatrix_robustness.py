@@ -37,6 +37,7 @@ if EXAMPLES_DIR not in sys.path:
 from analysis_utils import (
     setup_paper_style, save_figure, output_dir,
     load_q_matrix, get_model_family, FAMILY_COLORS,
+    dataset_label,
 )
 
 # Models with custom training loops not supported here
@@ -58,12 +59,7 @@ MODEL_DEFAULTS = {
 
 
 def inject_q_matrix_noise(q_matrix, noise_rate, seed=42):
-    """Flip a fraction of Q-matrix entries (0->1 or 1->0).
-
-    Returns:
-        noisy_q_matrix: modified copy
-        n_flipped: number of entries flipped
-    """
+    """Flip a fraction of Q-matrix entries (0->1 or 1->0)."""
     rng = np.random.RandomState(seed)
     noisy = q_matrix.copy()
     n_entries = q_matrix.size
@@ -92,19 +88,14 @@ def create_temp_dataset_with_q(dataset, noisy_q, temp_base, tag):
     dst_dir = os.path.join(temp_base, f'{dataset}_{tag}')
     os.makedirs(dst_dir, exist_ok=True)
 
-    # Symlink all files except q_matrix.csv
     for fname in os.listdir(src_dir):
         src = os.path.join(src_dir, fname)
         dst = os.path.join(dst_dir, fname)
         if fname == 'q_matrix.csv':
             continue
-        if os.path.isdir(src):
-            if not os.path.exists(dst):
-                os.symlink(src, dst)
-        elif not os.path.exists(dst):
+        if not os.path.exists(dst):
             os.symlink(src, dst)
 
-    # Write noisy Q-matrix
     save_noisy_q_matrix_csv(noisy_q, os.path.join(dst_dir, 'q_matrix.csv'))
     return dst_dir
 
@@ -323,36 +314,32 @@ def main():
         }
     else:
         results_by_model = {}
-        original_data_dir = os.path.join(PROJ_ROOT, 'data', args.dataset)
+        original_data_dir = os.path.join(PROJ_ROOT, 'data', dataset)
 
         with tempfile.TemporaryDirectory(prefix='pycd_qrobust_') as temp_base:
             for model in models:
                 if model in SKIP_MODELS:
-                    print(f"\nSkipping {model} (custom training loop)")
+                    print(f"\n  Skipping {model} (custom training loop)")
                     continue
 
                 model_results = {}
                 for nr in all_rates:
                     if nr == 0.0:
-                        # Baseline: use original data directory directly
-                        print(f"\n  {model} baseline (no noise)...")
+                        print(f"\n    {model} baseline (no noise)...")
                         result = train_with_q(
-                            args.dataset, model, original_data_dir,
-                            args.fold, args.seed, temp_base)
+                            dataset, model, original_data_dir, fold, seed, temp_base)
                     else:
-                        noisy_q, n_flipped = inject_q_matrix_noise(
-                            q_matrix, nr, args.seed)
-                        print(f"\n  {model} noise_rate={nr}: "
+                        noisy_q, n_flipped = inject_q_matrix_noise(q_matrix, nr, seed)
+                        print(f"\n    {model} noise_rate={nr}: "
                               f"flipped {n_flipped}/{q_matrix.size} entries")
                         noisy_dir = create_temp_dataset_with_q(
-                            args.dataset, noisy_q, temp_base, f'noise_{nr}')
+                            dataset, noisy_q, temp_base, f'noise_{nr}')
                         result = train_with_q(
-                            args.dataset, model, noisy_dir,
-                            args.fold, args.seed, temp_base)
+                            dataset, model, noisy_dir, fold, seed, temp_base)
 
                     if result:
                         model_results[nr] = result.get('test_auc', np.nan)
-                        print(f"    AUC = {model_results[nr]:.4f}")
+                        print(f"      AUC = {model_results[nr]:.4f}")
                     else:
                         model_results[nr] = np.nan
 
@@ -365,17 +352,118 @@ def main():
         }
         with open(results_file, 'w') as f:
             json.dump(serializable, f, indent=2)
-        print(f"\nResults saved to {results_file}")
+        print(f"\n  Results saved to {results_file}")
 
-    # Plot
-    plot_robustness_curves(results_by_model, all_rates, args.dataset)
-    plot_relative_drop(results_by_model, all_rates, args.dataset)
-
-    # Summary table
+    # Save CSV
     df = pd.DataFrame(results_by_model).T
     df.columns = [f'noise_{r}' for r in df.columns]
-    print(f"\n{df.round(4)}")
-    df.round(4).to_csv(os.path.join(out, f'robustness_table_{args.dataset}.csv'))
+    print(f"\n[{dataset}]\n{df.round(4)}")
+    df.round(4).to_csv(os.path.join(out, f'robustness_table_{dataset}.csv'))
+
+    return results_by_model
+
+
+def plot_robustness_subplot(ax, results_by_model, all_rates, dataset):
+    """Plot noise rate vs performance on the given axes."""
+    for model, results in results_by_model.items():
+        vals = [results.get(nr, np.nan) for nr in all_rates]
+        color = FAMILY_COLORS.get(get_model_family(model), '#888888')
+        ax.plot(all_rates, vals, 'o-', label=model.upper(), color=color,
+                linewidth=2, markersize=6)
+
+    ax.set_xlabel('Q-Matrix Noise Rate')
+    ax.set_ylabel('AUC')
+    ax.set_title(dataset_label(dataset))
+    ax.set_xticks(all_rates)
+
+
+def plot_drop_subplot(ax, results_by_model, all_rates, dataset):
+    """Plot relative performance drop from baseline on the given axes."""
+    rates_nonzero = [nr for nr in all_rates if nr > 0]
+    for model, results in results_by_model.items():
+        baseline = results.get(0.0, np.nan)
+        if np.isnan(baseline) or baseline == 0:
+            continue
+        drops = [(baseline - results.get(nr, np.nan)) / baseline * 100
+                 for nr in rates_nonzero]
+        color = FAMILY_COLORS.get(get_model_family(model), '#888888')
+        ax.plot(rates_nonzero, drops, 'o-', label=model.upper(), color=color,
+                linewidth=2, markersize=6)
+
+    ax.set_xlabel('Q-Matrix Noise Rate')
+    ax.set_ylabel('Relative AUC Drop (%)')
+    ax.set_title(dataset_label(dataset))
+    ax.set_xticks(rates_nonzero)
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Q-Matrix Robustness Analysis')
+    parser.add_argument('--dataset', type=str, default=None,
+                        help='Single dataset name (legacy, prefer --datasets)')
+    parser.add_argument('--datasets', type=str, default=None,
+                        help='Comma-separated dataset names')
+    parser.add_argument('--models', type=str, default='mirt,neuralcdm',
+                        help='Comma-separated model names')
+    parser.add_argument('--noise_rates', type=str, default='0.05,0.1,0.2,0.3',
+                        help='Comma-separated noise rates')
+    parser.add_argument('--fold', type=int, default=0, help='Fold to use')
+    parser.add_argument('--seed', type=int, default=42, help='Random seed')
+    parser.add_argument('--skip_training', action='store_true',
+                        help='Skip training, only plot from existing results')
+    args = parser.parse_args()
+
+    # Resolve datasets
+    if args.datasets:
+        datasets = args.datasets.split(',')
+    elif args.dataset:
+        datasets = [args.dataset]
+    else:
+        datasets = ['math2']
+
+    models = args.models.split(',')
+    noise_rates = [float(r) for r in args.noise_rates.split(',')]
+    all_rates = [0.0] + noise_rates
+
+    print(f"Datasets: {datasets}, Models: {models}, Noise rates: {noise_rates}")
+
+    out = output_dir('qmatrix_robustness')
+
+    # Run each dataset
+    ds_results = {}
+    for ds in datasets:
+        ds_results[ds] = run_one_dataset(
+            ds, models, noise_rates, all_rates,
+            args.fold, args.seed, args.skip_training, out)
+
+    valid_datasets = [ds for ds in datasets if ds_results[ds]]
+    if not valid_datasets:
+        print("No valid results. Check training.")
+        return
+    n_valid = len(valid_datasets)
+
+    # ── Figure 1: Robustness curves ──────────────────────────────────────
+    setup_paper_style()
+    fig, axes = plt.subplots(1, n_valid, figsize=(5 * n_valid, 5), squeeze=False)
+    for col, ds in enumerate(valid_datasets):
+        plot_robustness_subplot(axes[0, col], ds_results[ds], all_rates, ds)
+    handles, lbls = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, lbls, loc='upper center', ncol=len(lbls),
+               bbox_to_anchor=(0.5, 1.05), frameon=False)
+    fig.suptitle('Q-Matrix Robustness', y=1.10, fontsize=14)
+    fig.tight_layout()
+    save_figure(fig, 'qmatrix_robustness_test_auc', 'qmatrix_robustness')
+
+    # ── Figure 2: Relative drop ──────────────────────────────────────────
+    setup_paper_style()
+    fig, axes = plt.subplots(1, n_valid, figsize=(5 * n_valid, 5), squeeze=False)
+    for col, ds in enumerate(valid_datasets):
+        plot_drop_subplot(axes[0, col], ds_results[ds], all_rates, ds)
+    handles, lbls = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, lbls, loc='upper center', ncol=len(lbls),
+               bbox_to_anchor=(0.5, 1.05), frameon=False)
+    fig.suptitle('Performance Degradation under Q-Matrix Noise', y=1.10, fontsize=14)
+    fig.tight_layout()
+    save_figure(fig, 'qmatrix_drop_test_auc', 'qmatrix_robustness')
 
 
 if __name__ == '__main__':

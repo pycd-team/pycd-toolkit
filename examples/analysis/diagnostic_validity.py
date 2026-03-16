@@ -6,7 +6,8 @@ actual weak areas. Computes per-student rank correlation between predicted
 mastery and actual concept-level correctness, stratified by student ability.
 
 Usage:
-    python diagnostic_validity.py --dataset assist2009
+    python diagnostic_validity.py --datasets math1,math2,assist2009 \
+        --models "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm"
     python diagnostic_validity.py --dataset math1 --models mirt,neuralcdm,icdm
     python diagnostic_validity.py --dataset all   # One figure with 3 subplots per plot type
 """
@@ -26,6 +27,7 @@ from analysis_utils import (
     add_common_args, parse_common_args, setup_paper_style,
     save_figure, output_dir, load_test_predictions, load_mastery_matrix,
     load_q_matrix, load_test_data, get_model_family, FAMILY_COLORS,
+    dataset_label,
 )
 
 
@@ -33,9 +35,8 @@ def compute_student_concept_correctness(test_df, q_matrix):
     """Compute per-student per-concept actual correctness.
 
     Returns:
-        student_concept_acc: dict mapping user_id → ndarray of shape (n_concepts,)
-            where NaN means the student didn't answer any question for that concept.
-        student_total_acc: dict mapping user_id → overall correctness rate.
+        student_concept_acc: dict mapping user_id -> ndarray of shape (n_concepts,)
+        student_total_acc: dict mapping user_id -> overall correctness rate.
     """
     n_concepts = q_matrix.shape[1]
     students = test_df['user_id'].unique()
@@ -61,11 +62,7 @@ def compute_student_concept_correctness(test_df, q_matrix):
 
 
 def per_student_kendall_tau(mastery_matrix, student_concept_acc, student_ids):
-    """Compute per-student Kendall tau between mastery and actual correctness.
-
-    For each student, we rank the concepts by mastery and by actual correctness,
-    then compute Kendall tau. Higher tau = better diagnostic validity.
-    """
+    """Compute per-student Kendall tau between mastery and actual correctness."""
     taus = []
     valid_uids = []
     for uid in student_ids:
@@ -76,9 +73,8 @@ def per_student_kendall_tau(mastery_matrix, student_concept_acc, student_ids):
         if actual is None:
             continue
 
-        # Only use concepts where both mastery and actual are available
         valid = ~np.isnan(actual) & ~np.isnan(mastery)
-        if valid.sum() < 3:  # need at least 3 concepts to compute rank correlation
+        if valid.sum() < 3:
             continue
 
         tau, _ = kendalltau(mastery[valid], actual[valid])
@@ -188,14 +184,11 @@ def plot_stratified_bars(stratified_results, group_labels, models, dataset):
                width, label=model.upper(), color=color, alpha=0.85, edgecolor='white')
 
     ax.set_xlabel('Student Ability Group')
-    ax.set_ylabel('Mean Kendall τ')
-    ax.set_title(f'Diagnostic Validity by Student Ability ({dataset})')
+    ax.set_ylabel('Mean Kendall \u03c4')
+    ax.set_title(dataset_label(dataset))
     ax.set_xticks(x)
     ax.set_xticklabels(group_labels)
-    ax.legend()
     ax.axhline(y=0, color='red', linestyle='--', alpha=0.3)
-
-    save_figure(fig, f'diagnostic_stratified_{dataset}', 'diagnostic_validity')
 
 
 def plot_stratified_combined(per_dataset_data):
@@ -296,45 +289,67 @@ def main():
             all_taus.extend(taus)
             all_uids.extend(uids)
 
-        if all_taus:
-            taus_by_model[model] = np.array(all_taus)
-            uids_by_model[model] = np.array(all_uids)
-            mean_tau = np.mean(all_taus)
-            median_tau = np.median(all_taus)
-            pct_positive = np.mean(np.array(all_taus) > 0) * 100
-            print(f"  {model}: mean τ={mean_tau:.4f}, median τ={median_tau:.4f}, "
-                  f"{pct_positive:.1f}% positive")
-        else:
-            print(f"  {model}: no valid data")
-
-    valid_models = [m for m in models if m in taus_by_model]
-    if not valid_models:
-        print("No valid models with mastery matrices. Run training first.")
-        return
-
-    # Plot
-    plot_tau_boxplot(taus_by_model, valid_models, args.dataset)
-
-    # Stratified analysis
-    stratified, group_labels = stratified_analysis(
-        taus_by_model, student_total_acc, uids_by_model, valid_models)
-    plot_stratified_bars(stratified, group_labels, valid_models, args.dataset)
-
-    # Summary table
+    n_ds = len(datasets)
     out = output_dir('diagnostic_validity')
-    rows = []
-    for model in valid_models:
-        row = {
-            'model': model,
-            'mean_tau': np.mean(taus_by_model[model]),
-            'median_tau': np.median(taus_by_model[model]),
-            'pct_positive': np.mean(taus_by_model[model] > 0) * 100,
-        }
-        row.update(stratified[model])
-        rows.append(row)
-    df = pd.DataFrame(rows).set_index('model')
-    df.round(4).to_csv(f'{out}/diagnostic_validity_{args.dataset}.csv')
-    print(f"\n{df.round(4)}")
+
+    # Collect data for all datasets first
+    ds_data = {}
+    for ds in datasets:
+        models = models_per_dataset[ds]
+        taus_by_model, uids_by_model, student_total_acc, valid_models = \
+            run_one_dataset(ds, models, folds, args.results_dir)
+        if valid_models:
+            stratified, group_labels = stratified_analysis(
+                taus_by_model, student_total_acc, uids_by_model, valid_models)
+            ds_data[ds] = {
+                'taus': taus_by_model, 'uids': uids_by_model,
+                'acc': student_total_acc, 'models': valid_models,
+                'stratified': stratified, 'group_labels': group_labels,
+            }
+            # Save CSV
+            rows = []
+            for model in valid_models:
+                row = {
+                    'model': model,
+                    'mean_tau': np.mean(taus_by_model[model]),
+                    'median_tau': np.median(taus_by_model[model]),
+                    'pct_positive': np.mean(taus_by_model[model] > 0) * 100,
+                }
+                row.update(stratified[model])
+                rows.append(row)
+            df = pd.DataFrame(rows).set_index('model')
+            df.round(4).to_csv(f'{out}/diagnostic_validity_{ds}.csv')
+            print(f"\n[{ds}]\n{df.round(4)}")
+
+    valid_datasets = [ds for ds in datasets if ds in ds_data]
+    if not valid_datasets:
+        print("No valid datasets with mastery matrices. Run training first.")
+        return
+    n_valid = len(valid_datasets)
+
+    # ── Figure 1: Kendall tau boxplot ─────────────────────────────────────
+    setup_paper_style()
+    fig, axes = plt.subplots(1, n_valid, figsize=(5 * n_valid, 5), squeeze=False)
+    for col, ds in enumerate(valid_datasets):
+        d = ds_data[ds]
+        plot_tau_boxplot_subplot(axes[0, col], d['taus'], d['models'], ds)
+    fig.suptitle('Diagnostic Validity: Per-Student Kendall \u03c4', y=1.05, fontsize=14)
+    fig.tight_layout()
+    save_figure(fig, 'diagnostic_tau_boxplot', 'diagnostic_validity')
+
+    # ── Figure 2: Stratified bars ─────────────────────────────────────────
+    setup_paper_style()
+    fig, axes = plt.subplots(1, n_valid, figsize=(5 * n_valid, 5), squeeze=False)
+    for col, ds in enumerate(valid_datasets):
+        d = ds_data[ds]
+        plot_stratified_subplot(axes[0, col], d['stratified'], d['group_labels'],
+                                d['models'], ds)
+    handles, lbls = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, lbls, loc='upper center', ncol=len(lbls),
+               bbox_to_anchor=(0.5, 1.05), frameon=False)
+    fig.suptitle('Diagnostic Validity by Student Ability', y=1.10, fontsize=14)
+    fig.tight_layout()
+    save_figure(fig, 'diagnostic_stratified', 'diagnostic_validity')
 
 
 if __name__ == '__main__':

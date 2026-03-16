@@ -4,8 +4,20 @@ Analysis 1: Data Sparsity / Cold-Start Analysis
 Splits test users/questions by their training interaction count and reports
 per-group prediction metrics. Reveals which models handle sparse data better.
 
+Produces two consolidated figures (one per metric: user sparsity, question
+sparsity), each with one subplot per dataset.
+
+Args:
+    --datasets   Comma-separated dataset names (e.g. math1,math2,assist2009)
+    --models     Default models + per-dataset overrides separated by semicolons
+                 (e.g. "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm")
+    --results_dir  Base results directory (default: examples/results/).
+                   Expected: {results_dir}/{dataset}/{model}/fold_{fold}/
+                   containing test_predictions.csv
+
 Usage:
-    python sparsity_analysis.py --dataset assist2009
+    python sparsity_analysis.py --datasets math1,math2,assist2009 \
+        --models "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm"
     python sparsity_analysis.py --dataset math1 --models mirt,neuralcdm,icdm
     python sparsity_analysis.py --dataset all   # One figure with 3 subplots (one per dataset), each comparing 3 models
 """
@@ -17,8 +29,8 @@ from sklearn.metrics import roc_auc_score, accuracy_score
 from analysis_utils import (
     add_common_args, parse_common_args, setup_paper_style,
     save_figure, output_dir, load_test_predictions,
-    load_train_data, MODEL_COLORS, get_model_family, FAMILY_COLORS,
-    generate_latex_table,
+    load_train_data, get_model_family, FAMILY_COLORS,
+    dataset_label, generate_latex_table,
 )
 
 
@@ -39,11 +51,8 @@ def compute_group_metrics(preds_df, group_col, groups):
 def user_sparsity_analysis(dataset, models, folds, base=None):
     """Analyze model performance by user interaction count."""
     train_df = load_train_data(dataset)
-
-    # Count interactions per user in training set (across all folds used for training)
     user_counts = train_df.groupby('user_id').size().reset_index(name='n_interactions')
 
-    # Define quartile-based groups
     q25, q50, q75 = np.percentile(user_counts['n_interactions'], [25, 50, 75])
     boundaries = [0, q25, q50, q75, float('inf')]
     labels = [f'<{int(q25)}', f'{int(q25)}-{int(q50)}', f'{int(q50)}-{int(q75)}', f'>{int(q75)}']
@@ -55,7 +64,6 @@ def user_sparsity_analysis(dataset, models, folds, base=None):
             preds = load_test_predictions(dataset, model, fold, base)
             if preds is None:
                 continue
-            # Merge with user interaction counts
             preds = preds.merge(user_counts, on='user_id', how='left')
             preds['n_interactions'] = preds['n_interactions'].fillna(0)
 
@@ -68,7 +76,6 @@ def user_sparsity_analysis(dataset, models, folds, base=None):
             model_results.append(fold_results)
 
         if model_results:
-            # Average across folds
             avg = {}
             for i, label in enumerate(labels):
                 aucs = [fr[i]['auc'] for fr in model_results if not np.isnan(fr[i]['auc'])]
@@ -139,7 +146,6 @@ def plot_sparsity(results, labels, title, ylabel, fig_name, dataset):
     x = np.arange(n_groups)
     width = 0.8 / n_models
 
-    fig, ax = plt.subplots(figsize=(10, 5))
     for i, model in enumerate(models):
         vals = [results[model].get(l, np.nan) for l in labels]
         color = FAMILY_COLORS.get(get_model_family(model), '#888888')
@@ -147,15 +153,11 @@ def plot_sparsity(results, labels, title, ylabel, fig_name, dataset):
                width, label=model.upper(), color=color, alpha=0.85, edgecolor='white')
 
     ax.set_xlabel('Interaction Count Group')
-    ax.set_ylabel(ylabel)
-    ax.set_title(f'{title} ({dataset})')
+    ax.set_ylabel('AUC')
+    ax.set_title(dataset_label(dataset))
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
-    ax.legend(loc='best')
     ax.set_ylim(bottom=0.5)
-
-    save_figure(fig, fig_name, 'sparsity')
-    return fig
 
 
 def _draw_one_subplot(ax, results, labels, subplot_title, ylabel, n_models=None, x_display_labels=None):
@@ -249,31 +251,51 @@ def main():
 
     models, folds = parse_common_args(args)
 
+    n_ds = len(datasets)
+    out = output_dir('sparsity')
+
+    # ── User Sparsity ─────────────────────────────────────────────────────
     print("\n=== User Sparsity Analysis ===")
-    user_results, user_labels = user_sparsity_analysis(args.dataset, models, folds, args.results_dir)
-    if user_results:
-        plot_sparsity(user_results, user_labels,
-                      'AUC by User Interaction Count', 'AUC',
-                      f'user_sparsity_{args.dataset}', args.dataset)
+    setup_paper_style()
+    fig, axes = plt.subplots(1, n_ds, figsize=(5 * n_ds, 5), squeeze=False)
 
-        # Print table
-        df = pd.DataFrame(user_results, index=user_labels).T
-        print(df.round(4))
-        out = output_dir('sparsity')
-        df.round(4).to_csv(f'{out}/user_sparsity_{args.dataset}.csv')
-        print(generate_latex_table(df, caption=f'User sparsity analysis on {args.dataset}'))
+    for col, ds in enumerate(datasets):
+        models = models_per_dataset[ds]
+        results, labels = user_sparsity_analysis(ds, models, folds, args.results_dir)
+        if results:
+            plot_sparsity_subplot(axes[0, col], results, labels, list(results.keys()), ds)
+            df = pd.DataFrame(results, index=labels).T
+            print(f"\n[{ds}]\n{df.round(4)}")
+            df.round(4).to_csv(f'{out}/user_sparsity_{ds}.csv')
 
+    # Shared legend from first subplot
+    handles, lbls = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, lbls, loc='upper center', ncol=len(lbls),
+               bbox_to_anchor=(0.5, 1.05), frameon=False)
+    fig.suptitle('AUC by User Interaction Count', y=1.10, fontsize=14)
+    fig.tight_layout()
+    save_figure(fig, 'user_sparsity', 'sparsity')
+
+    # ── Question Sparsity ─────────────────────────────────────────────────
     print("\n=== Question Sparsity Analysis ===")
-    q_results, q_labels = question_sparsity_analysis(args.dataset, models, folds, args.results_dir)
-    if q_results:
-        plot_sparsity(q_results, q_labels,
-                      'AUC by Question Popularity', 'AUC',
-                      f'question_sparsity_{args.dataset}', args.dataset)
+    setup_paper_style()
+    fig, axes = plt.subplots(1, n_ds, figsize=(5 * n_ds, 5), squeeze=False)
 
-        df = pd.DataFrame(q_results, index=q_labels).T
-        print(df.round(4))
-        out = output_dir('sparsity')
-        df.round(4).to_csv(f'{out}/question_sparsity_{args.dataset}.csv')
+    for col, ds in enumerate(datasets):
+        models = models_per_dataset[ds]
+        results, labels = question_sparsity_analysis(ds, models, folds, args.results_dir)
+        if results:
+            plot_sparsity_subplot(axes[0, col], results, labels, list(results.keys()), ds)
+            df = pd.DataFrame(results, index=labels).T
+            print(f"\n[{ds}]\n{df.round(4)}")
+            df.round(4).to_csv(f'{out}/question_sparsity_{ds}.csv')
+
+    handles, lbls = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, lbls, loc='upper center', ncol=len(lbls),
+               bbox_to_anchor=(0.5, 1.05), frameon=False)
+    fig.suptitle('AUC by Question Popularity', y=1.10, fontsize=14)
+    fig.tight_layout()
+    save_figure(fig, 'question_sparsity', 'sparsity')
 
 
 if __name__ == '__main__':

@@ -1,18 +1,22 @@
 #!/bin/bash
-# Run all analysis scripts on trained model results
+# Run post-hoc analysis scripts on trained model results
 # Usage: cd examples && bash run_all_analysis.sh
 #
 # Prerequisites: run run_all_training.sh first to generate artifacts in results/
 #
+# Analyses:
+#   1. Data Sparsity / Cold-Start — AUC by user/question interaction count
+#   2. Diagnostic Feedback Validity — Kendall τ between predicted mastery and actual correctness
+#
+# Each script produces consolidated figures with one subplot per dataset.
 # Output: examples/analysis/outputs/{analysis_name}/*.{pdf,png,csv}
 
 set -o pipefail
 cd "$(dirname "$0")/analysis"
 
-DATASETS="math1 math2 assist2009"
-MODELS="mirt,neuralcdm,icdm"
-# math2 uses IRT instead of MIRT
-MODELS_MATH2="irt,neuralcdm,icdm"
+DATASETS="math1,math2,assist2009"
+# Default models + math2-specific override (IRT instead of MIRT)
+MODELS="mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm"
 
 SUCCEEDED=0
 FAILED=0
@@ -42,14 +46,7 @@ run_cmd() {
     return $status
 }
 
-get_models() {
-    local ds="$1"
-    if [ "$ds" = "math2" ]; then
-        echo "$MODELS_MATH2"
-    else
-        echo "$MODELS"
-    fi
-}
+# ── 1. Data Sparsity / Cold-Start Analysis ────────────────────────────────────
 
 # ── 1. Sparsity Analysis (事后, 无需重训练) ────────────────────────────────────
 # One run with --dataset all: 3 subplots (math1/math2/assist2009), each comparing 3 models.
