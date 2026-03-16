@@ -82,3 +82,6 @@ examples/*.txt
 examples/nips2022-peiyou/
 examples/nips2022-ednet/
 examples/models/
+examples/results/
+examples/model_save/
+examples/analysis/output/

@@ -217,7 +217,8 @@ def main(params):
                                                                                                                         batch_size=params['batch_size'], 
                                                                                                                         exp_dir=exp_dir, wandb_instance=wandb, 
                                                                                                                         epoch=params['epochs'], lr=params['lr'])
-    
+                # ICDM train() now writes test_predictions.txt to exp_dir; copy to results/ for analysis scripts
+                save_analysis_artifacts(model, q_matrix, params, exp_dir, test_auc, test_accuracy, test_rmse, test_doa, best_epoch)
                 results = standardization(wandb, exp_dir, model_params, params, test_auc, test_accuracy, ckpt_path, best_metric, best_epoch, rmse_=test_rmse, f1_=test_f1, doa_=test_doa)
 
             elif params['model_name'] == 'scd':

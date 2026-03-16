@@ -21,6 +21,7 @@ from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_
 import os
 from torch.utils.data import TensorDataset, DataLoader
 from joblib import Parallel, delayed  # needed by get_doa_function
+import pandas as pd
 
 
 def transform(q: torch.tensor, user, item, score, batch_size, dtype=torch.float64):
@@ -1092,6 +1093,10 @@ class ICDM(BaseCDModel):
 
                 auc, accuracy, rmse, f1, doa = self.eval(test_data, q=q, r=r, val_test="Test")
 
+                # Save test predictions for downstream analysis (sparsity, etc.)
+                if exp_dir is not None:
+                    self._save_test_predictions(np_test, q, batch_size, exp_dir)
+
                 # # wandb logging
                 # if wandb_instance:
                 #     wandb_instance.summary["test_auc"] = auc
@@ -1110,7 +1115,8 @@ class ICDM(BaseCDModel):
 
                 r = get_r_matrix(np_test, self.stu_num, self.prob_num)
                 all_auc, all_acc, all_doa, new_auc, new_acc, new_doa = self.eval(test_data, q=q, r=r, r_new=r_new, val_test="Test")
-
+                if exp_dir is not None:
+                    self._save_test_predictions(np_test, q, batch_size, exp_dir)
                 return all_auc, all_acc, all_doa, new_auc, new_acc, new_doa
 
     def eval(self, val_data, q=None, r=None, r_new=None, val_test=None):
@@ -1144,6 +1150,42 @@ class ICDM(BaseCDModel):
             return roc_auc_score(y_true, y_pred), accuracy_score(y_true, np.array(y_pred) >= 0.5), \
                    doa_func(mas, q.detach().cpu().numpy(), r), roc_auc_score(y_true_new, y_pred_new), accuracy_score(
                 y_true_new, np.array(y_pred_new) >= 0.5), doa_func(mas[self.new_idx], q.detach().cpu().numpy(), r_new)
+    def _save_test_predictions(self, np_test, q, batch_size, exp_dir):
+        """Write test set predictions to exp_dir for downstream analysis (same format as other models)."""
+        test_ds = TensorDataset(
+            torch.tensor(np_test[:, 0], dtype=torch.int64),
+            torch.tensor(np_test[:, 1], dtype=torch.int64),
+            q[np_test[:, 1].astype(int), :],
+            torch.tensor(np_test[:, 2], dtype=torch.float64),
+        )
+        loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False)
+        self.net.eval()
+        rows = []
+        with torch.no_grad():
+            for user_id, item_id, know_emb, y in loader:
+                user_id = user_id.to(self.device)
+                item_id = item_id.to(self.device)
+                know_emb = know_emb.to(self.device)
+                pred = self.net.forward(user_id, item_id, knowledge_point=know_emb)
+                if pred.dim() > 1:
+                    pred = pred.squeeze()
+                prob = torch.sigmoid(pred) if not torch.all((pred >= 0) & (pred <= 1)) else pred
+                prob = prob.cpu().numpy()
+                y_np = y.numpy()
+                u_np = user_id.cpu().numpy()
+                i_np = item_id.cpu().numpy()
+                for j in range(len(u_np)):
+                    rows.append({
+                        'user_id': int(u_np[j]),
+                        'question_id': int(i_np[j]),
+                        'correct': float(y_np[j]),
+                        'predict_correct': int(prob[j] >= 0.5),
+                        'predict_proba': float(prob[j]),
+                    })
+        out_path = os.path.join(exp_dir, 'test_predictions.txt')
+        pd.DataFrame(rows).to_csv(out_path, index=False)
+        print(f"Test predictions saved to: {out_path}")
+
     def get_all_knowledge_emb(self):
         self.net.eval()
         return self.net.get_all_knowledge_emb()

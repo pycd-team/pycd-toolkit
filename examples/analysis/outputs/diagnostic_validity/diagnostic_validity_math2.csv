@@ -1,0 +1,2 @@
+model,mean_tau,median_tau,pct_positive,Low (<33%),Medium (33-66%),High (>66%)
+neuralcdm,-0.011,0.0,45.8387,-0.0372,-0.0147,-0.0022
