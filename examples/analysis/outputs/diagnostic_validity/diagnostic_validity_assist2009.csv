@@ -1,3 +1,0 @@
-model,mean_tau,median_tau,pct_positive,Low (<33%),Medium (33-66%),High (>66%)
-mirt,0.0722,0.0787,56.7358,0.0205,0.0889,0.0986
-neuralcdm,0.1527,0.1666,63.5751,0.27,0.1708,0.0309
