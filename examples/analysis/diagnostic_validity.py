@@ -8,6 +8,14 @@ mastery and actual concept-level correctness, stratified by student ability.
 Produces two consolidated figures (tau boxplot, stratified bars), each with
 one subplot per dataset.
 
+Args:
+    --datasets   Comma-separated dataset names (e.g. math1,math2,assist2009)
+    --models     Default models + per-dataset overrides separated by semicolons
+                 (e.g. "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm")
+    --results_dir  Base results directory (default: examples/results/).
+                   Expected: {results_dir}/{dataset}/{model}/fold_{fold}/
+                   containing mastery_matrix.npy
+
 Usage:
     python diagnostic_validity.py --datasets math1,math2,assist2009 \
         --models "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm"

@@ -203,12 +203,15 @@ def add_common_args(parser):
                         help='Comma-separated dataset names (e.g. math1,math2,assist2009)')
     parser.add_argument('--models', type=str, default=None,
                         help='Comma-separated model names (default: auto-detect). '
-                             'For per-dataset model overrides, use dataset:models syntax '
-                             '(e.g. "math2:irt,neuralcdm,icdm")')
+                             'For per-dataset model overrides, use semicolon-separated '
+                             'dataset:models syntax '
+                             '(e.g. "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm")')
     parser.add_argument('--folds', type=str, default='0',
                         help='Comma-separated fold indices (default: 0)')
     parser.add_argument('--results_dir', type=str, default=None,
-                        help='Base results directory')
+                        help='Base results directory (default: examples/results/). '
+                             'Expected structure: {results_dir}/{dataset}/{model}/fold_{fold}/ '
+                             'containing test_predictions.csv, mastery_matrix.npy, etc.')
     return parser
 
 

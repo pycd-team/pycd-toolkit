@@ -7,6 +7,14 @@ per-group prediction metrics. Reveals which models handle sparse data better.
 Produces two consolidated figures (one per metric: user sparsity, question
 sparsity), each with one subplot per dataset.
 
+Args:
+    --datasets   Comma-separated dataset names (e.g. math1,math2,assist2009)
+    --models     Default models + per-dataset overrides separated by semicolons
+                 (e.g. "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm")
+    --results_dir  Base results directory (default: examples/results/).
+                   Expected: {results_dir}/{dataset}/{model}/fold_{fold}/
+                   containing test_predictions.csv
+
 Usage:
     python sparsity_analysis.py --datasets math1,math2,assist2009 \
         --models "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm"

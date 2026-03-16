@@ -9,6 +9,14 @@ Uses temporary directories with symlinks -- never modifies original data files.
 Produces two consolidated figures (robustness curves, relative drop), each
 with one subplot per dataset.
 
+Args:
+    --datasets     Comma-separated dataset names (e.g. math1,math2)
+    --models       Comma-separated model names (e.g. mirt,neuralcdm)
+    --noise_rates  Comma-separated flip rates (e.g. 0.05,0.1,0.2,0.3)
+    --results_dir  Not used (retrains from scratch). Cached results saved to
+                   outputs/qmatrix_robustness/robustness_results_{dataset}.json
+    --skip_training  Skip retraining, plot from cached results only
+
 Usage:
     python qmatrix_robustness.py --datasets math1,math2 --models mirt,neuralcdm \
         --noise_rates 0.05,0.1,0.2,0.3
