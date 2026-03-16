@@ -19,6 +19,7 @@ Usage:
     python sparsity_analysis.py --datasets math1,math2,assist2009 \
         --models "mirt,neuralcdm,icdm;math2:irt,neuralcdm,icdm"
     python sparsity_analysis.py --dataset math1 --models mirt,neuralcdm,icdm
+    python sparsity_analysis.py --dataset all   # One figure with 3 subplots (one per dataset), each comparing 3 models
 """
 import argparse
 import numpy as np
@@ -80,6 +81,8 @@ def user_sparsity_analysis(dataset, models, folds, base=None):
                 aucs = [fr[i]['auc'] for fr in model_results if not np.isnan(fr[i]['auc'])]
                 avg[label] = np.mean(aucs) if aucs else np.nan
             all_results[model] = avg
+        else:
+            print(f"  Skipping {model} (no test_predictions for {dataset})")
 
     return all_results, labels
 
@@ -117,12 +120,27 @@ def question_sparsity_analysis(dataset, models, folds, base=None):
                 aucs = [fr[i]['auc'] for fr in model_results if not np.isnan(fr[i]['auc'])]
                 avg[label] = np.mean(aucs) if aucs else np.nan
             all_results[model] = avg
+        else:
+            print(f"  Skipping {model} (no test_predictions for {dataset})")
 
     return all_results, labels
 
 
-def plot_sparsity_subplot(ax, results, labels, models, dataset):
-    """Draw a grouped bar chart on the given axes."""
+# When --dataset all: datasets and their model lists (math2 uses IRT, others use MIRT)
+ALL_DATASETS = ['math1', 'math2', 'assist2009']
+DATASET_MODELS = {
+    'math1': ['mirt', 'neuralcdm', 'icdm'],
+    'math2': ['irt', 'neuralcdm', 'icdm'],
+    'assist2009': ['mirt', 'neuralcdm', 'icdm'],
+}
+# Unified x-axis for combined figure so three subplots are comparable (Q1=lowest quartile, Q4=highest)
+UNIFIED_QUARTILE_LABELS = ['Q1', 'Q2', 'Q3', 'Q4']
+
+
+def plot_sparsity(results, labels, title, ylabel, fig_name, dataset):
+    """Plot grouped bar chart for sparsity analysis."""
+    setup_paper_style()
+    models = list(results.keys())
     n_groups = len(labels)
     n_models = len(models)
     x = np.arange(n_groups)
@@ -142,11 +160,96 @@ def plot_sparsity_subplot(ax, results, labels, models, dataset):
     ax.set_ylim(bottom=0.5)
 
 
+def _draw_one_subplot(ax, results, labels, subplot_title, ylabel, n_models=None, x_display_labels=None):
+    """Draw one subplot: grouped bars for models in results, with given labels.
+    If x_display_labels is set (e.g. ['Q1','Q2','Q3','Q4']), use it for x-axis so subplots are comparable."""
+    models = list(results.keys())
+    n_groups = len(labels)
+    n_m = n_models or len(models)
+    x = np.arange(n_groups)
+    width = 0.8 / max(n_m, 1)
+
+    for i, model in enumerate(models):
+        vals = [results[model].get(l, np.nan) for l in labels]
+        color = FAMILY_COLORS.get(get_model_family(model), '#888888')
+        ax.bar(x + i * width - (n_m - 1) * width / 2, vals,
+               width, label=model.upper(), color=color, alpha=0.85, edgecolor='white')
+
+    ax.set_xlabel('Interaction Count Group')
+    ax.set_ylabel(ylabel)
+    ax.set_title(subplot_title)
+    ax.set_xticks(x)
+    tick_labels = (x_display_labels or labels)[:n_groups]
+    ax.set_xticklabels(tick_labels, rotation=15, ha='right')
+    ax.legend(loc='best', fontsize=9)
+    ax.set_ylim(bottom=0.5)
+
+
+def plot_sparsity_combined(per_dataset_data, title_prefix, fig_name, ylabel):
+    """One figure with 3 subplots: one per dataset, each comparing 3 models.
+    Uses unified x-axis labels Q1–Q4 so subplots are directly comparable."""
+    setup_paper_style()
+    fig, axes = plt.subplots(1, 3, figsize=(14, 5))
+    for ax, (dataset, results, labels) in zip(axes, per_dataset_data):
+        _draw_one_subplot(ax, results, labels, dataset.upper(), ylabel,
+                          x_display_labels=UNIFIED_QUARTILE_LABELS)
+    fig.suptitle(title_prefix, fontsize=13, y=1.02)
+    plt.tight_layout()
+    save_figure(fig, fig_name, 'sparsity')
+    return fig
+
+
 def main():
     parser = argparse.ArgumentParser(description='Data Sparsity Analysis')
     add_common_args(parser)
     args = parser.parse_args()
-    datasets, models_per_dataset, folds = parse_common_args(args)
+
+    if args.dataset.lower() == 'all':
+        # Combined mode: 3 subplots (one per dataset), each comparing 3 models
+        folds = [int(f) for f in args.folds.split(',')]
+        base = args.results_dir
+
+        # User sparsity: collect (dataset, results, labels) for each dataset
+        user_data = []
+        for ds in ALL_DATASETS:
+            models = DATASET_MODELS[ds]
+            print(f"\n=== User Sparsity / {ds} (models: {models}) ===")
+            results, labels = user_sparsity_analysis(ds, models, folds, base)
+            if results:
+                user_data.append((ds, results, labels))
+                df = pd.DataFrame(results, index=labels).T
+                out = output_dir('sparsity')
+                df.round(4).to_csv(f'{out}/user_sparsity_{ds}.csv')
+                # Keep single-dataset figure for supplement
+                plot_sparsity(results, labels, 'AUC by User Interaction Count', 'AUC',
+                              f'user_sparsity_{ds}', ds)
+
+        if user_data:
+            plot_sparsity_combined(user_data,
+                                  'AUC by User Interaction Count',
+                                  'user_sparsity_all', 'AUC')
+
+        # Question sparsity: same
+        q_data = []
+        for ds in ALL_DATASETS:
+            models = DATASET_MODELS[ds]
+            print(f"\n=== Question Sparsity / {ds} (models: {models}) ===")
+            results, labels = question_sparsity_analysis(ds, models, folds, base)
+            if results:
+                q_data.append((ds, results, labels))
+                df = pd.DataFrame(results, index=labels).T
+                out = output_dir('sparsity')
+                df.round(4).to_csv(f'{out}/question_sparsity_{ds}.csv')
+                plot_sparsity(results, labels, 'AUC by Question Popularity', 'AUC',
+                              f'question_sparsity_{ds}', ds)
+
+        if q_data:
+            plot_sparsity_combined(q_data,
+                                  'AUC by Question Popularity',
+                                  'question_sparsity_all', 'AUC')
+        return
+
+    models, folds = parse_common_args(args)
 
     n_ds = len(datasets)
     out = output_dir('sparsity')

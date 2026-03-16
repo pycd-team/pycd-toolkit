@@ -9,8 +9,8 @@
 # This runs:
 #   Q-Matrix Robustness — train with noisy Q-matrices at 5/10/20/30% flip rates
 #
-# Produces consolidated figures with one subplot per dataset.
-# Recommended on small datasets (math1, math2) first due to high compute cost.
+# Datasets: math1, math2, assist2009. Data scaling / Q-matrix use mirt,neuralcdm (math2 uses irt).
+# Already-completed (dataset, analysis) pairs are skipped; then combined figures (*_all.pdf) are generated.
 
 set -o pipefail
 
@@ -33,8 +33,11 @@ fi
 
 cd "$(dirname "$0")/analysis"
 
-DATASETS="math1,math2"
-MODELS="mirt,neuralcdm"
+DATASETS="math1 math2 assist2009"
+# math2 uses IRT, others MIRT; all include neuralcdm and icdm
+get_models() {
+    if [ "$1" = "math2" ]; then echo "irt,neuralcdm,icdm"; else echo "mirt,neuralcdm,icdm"; fi
+}
 
 SUCCEEDED=0
 FAILED=0
@@ -64,11 +67,47 @@ run_cmd() {
     return $status
 }
 
-# ── Q-Matrix Robustness (baseline + 4 noise rates × N models × datasets) ─────
+# If marker file exists, skip the run and count as succeeded (already done).
+run_cmd_skip_if_done() {
+    local desc="$1"
+    local marker="$2"
+    shift 2
+    if [ -f "$marker" ]; then
+        TOTAL=$((TOTAL + 1))
+        echo ""
+        echo "================================================================"
+        echo "[$TOTAL] $desc"
+        echo "================================================================"
+        echo "Skip (already done): $marker"
+        SUCCEEDED=$((SUCCEEDED + 1))
+        return 0
+    fi
+    run_cmd "$desc" "$@"
+}
 
-run_cmd "Q-Matrix Robustness (all datasets)" \
-    python qmatrix_robustness.py --datasets "$DATASETS" --models "$MODELS" \
-    --noise_rates 0.05,0.1,0.2,0.3
+# ── Data Scaling (5 ratios × N models per dataset) ────────────────────────────
+
+for ds in $DATASETS; do
+    run_cmd_skip_if_done "Data Scaling / $ds" "outputs/data_scaling/learning_curve_test_auc_${ds}.pdf" \
+        python data_scaling.py --dataset "$ds" --models "$(get_models $ds)" \
+        --ratios 0.2,0.4,0.6,0.8,1.0
+done
+
+# Generate combined figure (3 subplots) from existing scaling_results_*.csv
+run_cmd_skip_if_done "Data Scaling (combined figure)" "outputs/data_scaling/learning_curve_test_auc_all.pdf" \
+    python data_scaling.py --dataset all --skip_training
+
+# ── Q-Matrix Robustness (baseline + 4 noise rates × N models per dataset) ────
+
+for ds in $DATASETS; do
+    run_cmd_skip_if_done "Q-Matrix Robustness / $ds" "outputs/qmatrix_robustness/qmatrix_robustness_test_auc_${ds}.pdf" \
+        python qmatrix_robustness.py --dataset "$ds" --models "$(get_models $ds)" \
+        --noise_rates 0.05,0.1,0.2,0.3
+done
+
+# Generate combined figures (3 subplots) from existing robustness_results_*.json
+run_cmd_skip_if_done "Q-Matrix Robustness (combined figure)" "outputs/qmatrix_robustness/qmatrix_robustness_test_auc_all.pdf" \
+    python qmatrix_robustness.py --dataset all --skip_training
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 

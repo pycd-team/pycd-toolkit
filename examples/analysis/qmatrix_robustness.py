@@ -2,26 +2,20 @@
 Analysis 4: Q-Matrix Robustness Analysis
 
 Tests model sensitivity to Q-matrix noise by flipping entries at various
-rates and retraining. Distinguishes Q-matrix-dependent vs Q-matrix-robust
-models.
-
-Uses temporary directories with symlinks -- never modifies original data files.
-Produces two consolidated figures (robustness curves, relative drop), each
-with one subplot per dataset.
-
-Args:
-    --datasets     Comma-separated dataset names (e.g. math1,math2)
-    --models       Comma-separated model names (e.g. mirt,neuralcdm)
-    --noise_rates  Comma-separated flip rates (e.g. 0.05,0.1,0.2,0.3)
-    --results_dir  Not used (retrains from scratch). Cached results saved to
-                   outputs/qmatrix_robustness/robustness_results_{dataset}.json
-    --skip_training  Skip retraining, plot from cached results only
+rates and retraining.
 
 Usage:
-    python qmatrix_robustness.py --datasets math1,math2 --models mirt,neuralcdm \
-        --noise_rates 0.05,0.1,0.2,0.3
-    python qmatrix_robustness.py --dataset math2 --models mirt,neuralcdm
+    python qmatrix_robustness.py --dataset math2 --models mirt,neuralcdm --noise_rates 0.05,0.1,0.2,0.3
+    python qmatrix_robustness.py --dataset all   # 3 subplots + per-dataset
+    python qmatrix_robustness.py --dataset all --skip_training   # plot combined from existing JSONs
 """
+ALL_DATASETS = ['math1', 'math2', 'assist2009']
+DATASET_MODELS = {
+    'math1': ['mirt', 'neuralcdm', 'icdm'],
+    'math2': ['irt', 'neuralcdm', 'icdm'],
+    'assist2009': ['mirt', 'neuralcdm', 'icdm'],
+}
+
 import argparse
 import os
 import sys
@@ -47,7 +41,7 @@ from analysis_utils import (
 )
 
 # Models with custom training loops not supported here
-SKIP_MODELS = {'icdm', 'scd', 'rcd', 'disengcd'}
+SKIP_MODELS = {'scd', 'rcd', 'disengcd'}
 
 # Default hyperparameters per model
 MODEL_DEFAULTS = {
@@ -139,24 +133,184 @@ def train_with_q(dataset, model_name, data_dir, fold=0, seed=42, temp_base=None)
         return None
 
 
-def run_one_dataset(dataset, models, noise_rates, all_rates, fold, seed,
-                    skip_training, out):
-    """Run Q-matrix robustness analysis for a single dataset.
+def _draw_robustness_ax(ax, results_by_model, noise_rates, title):
+    """Draw robustness curves on ax (for subplot)."""
+    for model, results in results_by_model.items():
+        vals = [results.get(nr, np.nan) for nr in noise_rates]
+        color = FAMILY_COLORS.get(get_model_family(model), '#888888')
+        ax.plot(noise_rates, vals, 'o-', label=model.upper(), color=color,
+                linewidth=2, markersize=5)
+    ax.set_xlabel('Q-Matrix Noise Rate')
+    ax.set_ylabel('AUC')
+    ax.set_title(title)
+    ax.legend(fontsize=8)
+    ax.set_xticks(noise_rates)
 
-    Returns:
-        results_by_model: dict mapping model -> {noise_rate: auc}
-    """
-    q_matrix = load_q_matrix(dataset)
-    print(f"\n  [{dataset}] Q-matrix shape: {q_matrix.shape}, density: {q_matrix.mean():.3f}")
 
-    results_file = os.path.join(out, f'robustness_results_{dataset}.json')
+def plot_robustness_curves(results_by_model, noise_rates, dataset, metric='test_auc'):
+    """Plot noise rate vs performance for each model."""
+    setup_paper_style()
+    fig, ax = plt.subplots(figsize=(8, 5))
+    _draw_robustness_ax(ax, results_by_model, noise_rates, f'Q-Matrix Robustness ({dataset})')
+    ax.set_ylabel(metric.replace('test_', '').upper())
+    save_figure(fig, f'qmatrix_robustness_{metric}_{dataset}', 'qmatrix_robustness')
 
-    if skip_training and os.path.exists(results_file):
+
+def plot_robustness_combined(per_dataset_data, noise_rates):
+    """One figure with 3 subplots: robustness curves per dataset."""
+    if not per_dataset_data:
+        return
+    setup_paper_style()
+    fig, axes = plt.subplots(1, 3, figsize=(14, 5))
+    for ax, (dataset, results_by_model) in zip(axes, per_dataset_data):
+        _draw_robustness_ax(ax, results_by_model, noise_rates, dataset.upper())
+    for ax in axes[len(per_dataset_data):]:
+        ax.set_visible(False)
+    fig.suptitle('Q-Matrix Robustness', fontsize=13, y=1.02)
+    plt.tight_layout()
+    save_figure(fig, 'qmatrix_robustness_test_auc_all', 'qmatrix_robustness')
+
+
+def _draw_drop_ax(ax, results_by_model, noise_rates, title):
+    """Draw relative drop on ax (for subplot)."""
+    rates = [nr for nr in noise_rates if nr > 0]
+    for model, results in results_by_model.items():
+        baseline = results.get(0.0, np.nan)
+        if np.isnan(baseline) or baseline == 0:
+            continue
+        drops = [(baseline - results.get(nr, np.nan)) / baseline * 100 for nr in rates]
+        color = FAMILY_COLORS.get(get_model_family(model), '#888888')
+        ax.plot(rates, drops, 'o-', label=model.upper(), color=color, linewidth=2, markersize=5)
+    ax.set_xlabel('Q-Matrix Noise Rate')
+    ax.set_ylabel('Relative AUC Drop (%)')
+    ax.set_title(title)
+    ax.legend(fontsize=8)
+    if rates:
+        ax.set_xticks(rates)
+
+
+def plot_relative_drop(results_by_model, noise_rates, dataset, metric='test_auc'):
+    """Plot relative performance drop from baseline (noise_rate=0)."""
+    setup_paper_style()
+    fig, ax = plt.subplots(figsize=(8, 5))
+    _draw_drop_ax(ax, results_by_model, noise_rates,
+                  f'Performance Degradation under Q-Matrix Noise ({dataset})')
+    ax.set_ylabel(f'Relative {metric.replace("test_", "").upper()} Drop (%)')
+    save_figure(fig, f'qmatrix_drop_{metric}_{dataset}', 'qmatrix_robustness')
+
+
+def plot_drop_combined(per_dataset_data, noise_rates):
+    """One figure with 3 subplots: relative drop per dataset."""
+    if not per_dataset_data:
+        return
+    setup_paper_style()
+    fig, axes = plt.subplots(1, 3, figsize=(14, 5))
+    for ax, (dataset, results_by_model) in zip(axes, per_dataset_data):
+        _draw_drop_ax(ax, results_by_model, noise_rates, dataset.upper())
+    for ax in axes[len(per_dataset_data):]:
+        ax.set_visible(False)
+    fig.suptitle('Performance Degradation under Q-Matrix Noise', fontsize=13, y=1.02)
+    plt.tight_layout()
+    save_figure(fig, 'qmatrix_drop_test_auc_all', 'qmatrix_robustness')
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Q-Matrix Robustness Analysis')
+    parser.add_argument('--dataset', type=str, default='math2',
+                        help='Dataset name or "all" for combined figures')
+    parser.add_argument('--models', type=str, default='mirt,neuralcdm',
+                        help='Comma-separated model names')
+    parser.add_argument('--noise_rates', type=str, default='0.05,0.1,0.2,0.3',
+                        help='Comma-separated noise rates')
+    parser.add_argument('--fold', type=int, default=0, help='Fold to use')
+    parser.add_argument('--seed', type=int, default=42, help='Random seed')
+    parser.add_argument('--skip_training', action='store_true',
+                        help='Skip training, only plot from existing results')
+    args = parser.parse_args()
+
+    noise_rates = [float(r) for r in args.noise_rates.split(',')]
+    all_rates = [0.0] + noise_rates
+    out = output_dir('qmatrix_robustness')
+
+    if args.dataset.lower() == 'all':
+        per_dataset_data = []
+        if args.skip_training:
+            for ds in ALL_DATASETS:
+                results_file = os.path.join(out, f'robustness_results_{ds}.json')
+                if os.path.exists(results_file):
+                    with open(results_file) as f:
+                        loaded = json.load(f)
+                    results_by_model = {
+                        m: {float(k): v for k, v in rates.items()}
+                        for m, rates in loaded.items()
+                    }
+                    per_dataset_data.append((ds, results_by_model))
+            if not per_dataset_data:
+                print("No robustness_results_*.json found. Run per-dataset first.")
+                sys.exit(1)
+            print(f"Loaded {len(per_dataset_data)} dataset(s), generating combined figures.")
+        else:
+            for ds in ALL_DATASETS:
+                models = DATASET_MODELS[ds]
+                print(f"\n=== Q-Matrix Robustness / {ds} (models: {models}) ===")
+                q_matrix = load_q_matrix(ds)
+                results_file = os.path.join(out, f'robustness_results_{ds}.json')
+                if args.skip_training and os.path.exists(results_file):
+                    with open(results_file) as f:
+                        loaded = json.load(f)
+                    results_by_model = {
+                        m: {float(k): v for k, v in rates.items()}
+                        for m, rates in loaded.items()
+                    }
+                else:
+                    results_by_model = {}
+                    original_data_dir = os.path.join(PROJ_ROOT, 'data', ds)
+                    with tempfile.TemporaryDirectory(prefix='pycd_qrobust_') as temp_base:
+                        for model in models:
+                            if model in SKIP_MODELS:
+                                continue
+                            model_results = {}
+                            for nr in all_rates:
+                                if nr == 0.0:
+                                    result = train_with_q(ds, model, original_data_dir,
+                                                          args.fold, args.seed, temp_base)
+                                else:
+                                    noisy_q, _ = inject_q_matrix_noise(q_matrix, nr, args.seed)
+                                    noisy_dir = create_temp_dataset_with_q(
+                                        ds, noisy_q, temp_base, f'noise_{nr}')
+                                    result = train_with_q(ds, model, noisy_dir,
+                                                           args.fold, args.seed, temp_base)
+                                if result:
+                                    model_results[nr] = result.get('test_auc', np.nan)
+                                else:
+                                    model_results[nr] = np.nan
+                            results_by_model[model] = model_results
+                    with open(results_file, 'w') as f:
+                        json.dump({m: {str(k): v for k, v in rates.items()}
+                                   for m, rates in results_by_model.items()}, f, indent=2)
+                per_dataset_data.append((ds, results_by_model))
+                plot_robustness_curves(results_by_model, all_rates, ds)
+                plot_relative_drop(results_by_model, all_rates, ds)
+                pd.DataFrame(results_by_model).T.round(4).to_csv(
+                    os.path.join(out, f'robustness_table_{ds}.csv'))
+        if per_dataset_data:
+            plot_robustness_combined(per_dataset_data, all_rates)
+            plot_drop_combined(per_dataset_data, all_rates)
+        return
+
+    models = args.models.split(',')
+    q_matrix = load_q_matrix(args.dataset)
+    print(f"Q-matrix shape: {q_matrix.shape}, density: {q_matrix.mean():.3f}")
+    print(f"Models: {models}, Noise rates: {noise_rates}")
+
+    results_file = os.path.join(out, f'robustness_results_{args.dataset}.json')
+
+    if args.skip_training and os.path.exists(results_file):
         with open(results_file) as f:
-            results_by_model = json.load(f)
+            loaded = json.load(f)
         results_by_model = {
             m: {float(k): v for k, v in rates.items()}
-            for m, rates in results_by_model.items()
+            for m, rates in loaded.items()
         }
     else:
         results_by_model = {}

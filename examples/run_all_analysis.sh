@@ -48,13 +48,26 @@ run_cmd() {
 
 # ── 1. Data Sparsity / Cold-Start Analysis ────────────────────────────────────
 
-run_cmd "Sparsity (all datasets)" \
-    python sparsity_analysis.py --datasets "$DATASETS" --models "$MODELS"
+# ── 1. Sparsity Analysis (事后, 无需重训练) ────────────────────────────────────
+# One run with --dataset all: 3 subplots (math1/math2/assist2009), each comparing 3 models.
+# Also writes per-dataset CSVs and single-dataset figures.
+run_cmd "Sparsity (all datasets, combined + single figures)" \
+    python sparsity_analysis.py --dataset all
 
-# ── 2. Diagnostic Feedback Validity ───────────────────────────────────────────
+# ── 3. Model Agreement (事后, 需要 mastery_matrix) ─────────────────────────────
+# One run with --dataset all: 3 subplots (math1/math2/assist2009) + per-dataset figures/CSV
+run_cmd "Model Agreement (all datasets, combined + single)" \
+    python model_agreement.py --dataset all
 
-run_cmd "Diagnostic Validity (all datasets)" \
-    python diagnostic_validity.py --datasets "$DATASETS" --models "$MODELS"
+# ── 5. Diagnostic Validity (事后, 需要 mastery_matrix) ─────────────────────────
+# One run with --dataset all: 3 subplots (tau boxplot + stratified) + per-dataset figures/CSV
+run_cmd "Diagnostic Validity (all datasets, combined + single)" \
+    python diagnostic_validity.py --dataset all
+
+# ── 6. Concept Discrimination (事后, 需要 mastery_matrix) ──────────────────────
+# One run with --dataset all: 3 subplots + per-dataset figures/CSV
+run_cmd "Concept Discrimination (all datasets, combined + single)" \
+    python concept_discrimination.py --dataset all
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 
@@ -69,7 +82,7 @@ ls -d outputs/*/ 2>/dev/null | while read dir; do
     echo "  $dir — ${count} PDF(s)"
 done
 echo ""
-echo "NOTE: Q-Matrix Robustness requires retraining."
-echo "Run separately: bash run_retraining_analysis.sh [--gpu N]"
+echo "NOTE: data_scaling and qmatrix_robustness require retraining."
+echo "Run: bash run_retraining_analysis.sh [--gpu 6]"
 
 exit $FAILED
