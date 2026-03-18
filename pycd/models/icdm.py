@@ -389,7 +389,7 @@ class SAGENet(nn.Module):
         super(SAGENet, self).__init__()
         self.drop = drop
         self.type = type
-        self.layers = []
+        self.layers = nn.ModuleList()
         for i in range(layers_num):
             if type == 'mean':
                 self.layers.append(SAGEConv(in_feats=dim, out_feats=dim, aggregator_type=type).to(device))
@@ -757,14 +757,15 @@ class ICDM(BaseCDModel):
         self.net = self.net.to(torch.float64)
 
     def forward(self, student_ids, exercise_ids, exercise_features=None):
+        self._last_exer_ids = exercise_ids
         return self.net.forward(student_ids, exercise_ids, exercise_features)
 
     def loss(self, pred, label):
         label = label.to(pred.dtype)
         bce_loss = nn.BCELoss()(pred, label)
         reg_loss = l2_loss(
-            self.net.exer_emb_right.weight,
-            self.net.exer_emb_wrong.weight
+            self.net.exer_emb_right.weight[self._last_exer_ids],
+            self.net.exer_emb_wrong.weight[self._last_exer_ids]
         )
         return bce_loss + self.weight_reg * reg_loss
 
