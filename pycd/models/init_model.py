@@ -178,17 +178,20 @@ def create_model(args, concept_count, exercise_count, user_count):
     elif model_name == 'icdm':
         from pycd.models.icdm import ICDM
 
-        model = ICDM(stu_num=user_count, 
-                    prob_num=exercise_count, 
+        model = ICDM(stu_num=user_count,
+                    prob_num=exercise_count,
                     know_num=concept_count,
-                    dim=args.dim, 
-                    device=args.device, 
+                    dim=args.dim,
+                    device=args.device,
                     gcn_layers=args.gcnlayers,
                     weight_reg=args.weight_reg,
-                    graph=args.graph_dict, 
-                    agg_type=args.agg_type, 
+                    graph=args.graph_dict,
+                    agg_type=args.agg_type,
                     cdm_type=args.cdm_type,
                     khop=args.khop)
+
+        # Build IGNet with adjacency matrix from training data
+        model.build(args.np_train)
 
         model_params = {
             'dim': args.dim,
@@ -202,8 +205,8 @@ def create_model(args, concept_count, exercise_count, user_count):
             'epochs': args.epochs,
             'fold': args.fold
         }
- 
-        optimizer = None 
+
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
     elif model_name == 'scd':
         from pycd.models.scd import SymbolicCDM

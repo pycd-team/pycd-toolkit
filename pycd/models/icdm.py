@@ -1,186 +1,15 @@
-import wandb as wb
 import numpy as np
 import scipy.sparse as sp
 import dgl
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import torch.optim as optim
 from pycd.models import BaseCDModel
-from sklearn.metrics import roc_auc_score, accuracy_score, mean_squared_error, f1_score
-from tqdm import tqdm
 import warnings
 from dgl.base import DGLError
 from dgl import function as fn
 from dgl.utils import check_eq_shape, expand_as_pair
 from dgl.nn.pytorch import GATConv, GATv2Conv
-
-
-from pycd.train.trainer import Trainer, EarlyStopping  # added early stopping
-from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config  # added save path
-import os
-from torch.utils.data import TensorDataset, DataLoader
-from joblib import Parallel, delayed  # needed by get_doa_function
-import pandas as pd
-
-
-def transform(q: torch.tensor, user, item, score, batch_size, dtype=torch.float64):
-    data_set = TensorDataset(
-        torch.tensor(user, dtype=torch.int64),
-        torch.tensor(item, dtype=torch.int64),
-        q[item, :],
-        torch.tensor(score, dtype=dtype)
-    )
-    return DataLoader(data_set, batch_size=batch_size, shuffle=True)
-
-
-def get_doa_function(know_num):
-    if know_num == 734:
-        doa_func = DOA_Junyi
-    elif know_num == 835:
-        doa_func = DOA_Junyi835
-    elif know_num == 123:
-        doa_func = DOA_Assist910
-    elif know_num == 102:
-        doa_func = DOA_Assist17
-    elif know_num == 268:
-        doa_func = DOA_Nips20
-    elif know_num == 95:
-        doa_func = DOA_Assist09
-    elif know_num == 189:
-        doa_func = DOA_EdNet_1
-    else:
-        doa_func = DOA
-    return doa_func
-
-
-def calculate_doa_k_block(mas_level, q_matrix, r_matrix, k, block_size=50):
-    n_students, n_skills = mas_level.shape
-    n_questions, _ = q_matrix.shape
-    n_attempts = r_matrix.shape[1]
-    DOA_k = 0.0
-    numerator = 0
-    denominator = 0
-    question_hask = np.where(q_matrix[:, k] != 0)[0].tolist()
-    for start in range(0, n_students, block_size):
-        end = min(start + block_size, n_students)
-        mas_level_block = mas_level[start:end, :]
-        delta_matrix_block = mas_level[start:end, k].reshape(-1, 1) > mas_level[start:end, k].reshape(1, -1)
-        r_matrix_block = r_matrix[start:end, :]
-        for j in question_hask:
-            row_vector = (r_matrix_block[:, j].reshape(1, -1) != -1).astype(int)
-            columen_vector = (r_matrix_block[:, j].reshape(-1, 1) != -1).astype(int)
-            mask = row_vector * columen_vector
-            delta_r_matrix = r_matrix_block[:, j].reshape(-1, 1) > r_matrix_block[:, j].reshape(1, -1)
-            I_matrix = r_matrix_block[:, j].reshape(-1, 1) != r_matrix_block[:, j].reshape(1, -1)
-            numerator_ = np.logical_and(mask, delta_r_matrix)
-            denominator_ = np.logical_and(mask, I_matrix)
-            numerator += np.sum(delta_matrix_block * numerator_)
-            denominator += np.sum(delta_matrix_block * denominator_)
-    if denominator == 0:
-        DOA_k = 0
-    else:
-        DOA_k = numerator / denominator
-    return DOA_k
-
-
-
-def DOA(mastery_level, q_matrix, r_matrix):
-    know_n = q_matrix.shape[1]
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k)(mastery_level, q_matrix, r_matrix, k) for k in range(know_n))
-    return np.mean(doa_k_list)
-
-
-def DOA_Junyi(mastery_level, q_matrix, r_matrix, concepts=None):
-    if concepts is None:
-        concepts = [433, 28, 653, 563, 631, 392, 632, 393, 652, 394]
-    know_n = q_matrix.shape[1]
-    # concepts = np.random.randint(0, know_n, 20)
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_block)(mastery_level, q_matrix, r_matrix, k, 2000) for k in concepts)
-    return np.mean(doa_k_list)
-
-
-def DOA_Junyi835(mastery_level, q_matrix, r_matrix, concepts=None):
-    if concepts is None:
-        concepts = [487, 31, 749, 633, 727, 442, 728, 443, 748, 32]
-    know_n = q_matrix.shape[1]
-    # concepts = np.random.randint(0, know_n, 20)
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_block)(mastery_level, q_matrix, r_matrix, k, 2000) for k in concepts)
-    return np.mean(doa_k_list)
-
-
-def DOA_Assist910(mastery_level, q_matrix, r_matrix):
-    concepts = [98, 30, 79, 82, 49, 99, 32, 81, 45, 6]
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_block)(mastery_level, q_matrix, r_matrix, k) for k in concepts)
-    return np.mean(doa_k_list)
-
-
-def DOA_Assist17(mastery_level, q_matrix, r_matrix):
-    concepts = [21, 58, 14, 5, 33, 34, 10, 7, 4, 60]
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_block)(mastery_level, q_matrix, r_matrix, k) for k in concepts)
-    return np.mean(doa_k_list)
-
-
-def DOA_OOD(mastery_level, q_matrix, r_matrix):
-    know_n = q_matrix.shape[1]
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_ood)(mastery_level, q_matrix, r_matrix, k) for k in range(know_n))
-    return doa_k_list
-
-
-def DOA_Nips20(mastery_level, q_matrix, r_matrix):
-    concepts = [0, 1, 17, 38, 87, 8, 67, 91, 9, 30]
-    # concepts = [0, 1, 36, 16, 7, 78, 62, 39, 77, 82]
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_block)(mastery_level, q_matrix, r_matrix, k) for k in concepts)
-    return np.mean(doa_k_list)
-
-
-def DOA_Assist09(mastery_level, q_matrix, r_matrix):
-    concepts = [82, 23, 63, 66, 35, 39, 26, 9, 83, 10]
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_block)(mastery_level, q_matrix, r_matrix, k) for k in concepts)
-    return np.mean(doa_k_list)
-
-
-def DOA_EdNet_1(mastery_level, q_matrix, r_matrix):
-    concepts = [181, 179, 180, 182, 177, 183, 24, 52, 2, 30]
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_block)(mastery_level, q_matrix, r_matrix, k) for k in concepts)
-    return np.mean(doa_k_list)
-
-def DOA(mastery_level, q_matrix, r_matrix):
-    # print("q shape:", q_matrix.shape)
-    # print("r shape:", r_matrix.shape)
-    # print("mastery_level shape:", mastery_level.shape)
-    know_n = q_matrix.shape[1]
-    doa_k_list = Parallel(n_jobs=-1)(
-        delayed(calculate_doa_k_block)(mastery_level, q_matrix, r_matrix, k) for k in range(know_n))
-    return np.mean(doa_k_list)
-
-
-def get_r_matrix(np_test, stu_num, prob_num, new_idx=None):
-    if new_idx is None:
-        r = -1 * np.ones(shape=(stu_num, prob_num))
-        for i in range(np_test.shape[0]):
-            s = int(np_test[i, 0])
-            p = int(np_test[i, 1])
-            score = np_test[i, 2]
-            r[s, p] = int(score)
-    else:
-        r = -1 * np.ones(shape=(stu_num, prob_num))
-
-        for i in range(np_test.shape[0]):
-            s = new_idx.index(int(np_test[i, 0]))
-            p = int(np_test[i, 1])
-            score = np_test[i, 2]
-            r[s, p] = int(score)
-    return r
 
 
 class NoneNegClipper(object):
@@ -560,7 +389,7 @@ class SAGENet(nn.Module):
         super(SAGENet, self).__init__()
         self.drop = drop
         self.type = type
-        self.layers = []
+        self.layers = nn.ModuleList()
         for i in range(layers_num):
             if type == 'mean':
                 self.layers.append(SAGEConv(in_feats=dim, out_feats=dim, aggregator_type=type).to(device))
@@ -881,310 +710,67 @@ class IGNet(nn.Module):
 
 class ICDM(BaseCDModel):
     def __init__(self, stu_num, prob_num, know_num, dim=64, device='cuda:0', graph=None, gcn_layers=3, agg_type='mean',
-                 weight_reg=0.05, wandb=True, cdm_type='glif', khop=2, exist_idx=None, new_idx=None):
+                 weight_reg=0.05, cdm_type='glif', khop=2):
         super(ICDM, self).__init__()
         self.net = None
         self.know_num = know_num
         self.prob_num = prob_num
         self.stu_num = stu_num
-        self.device = device
+        self._device = device
         self.dim = dim
-        self.wandb = wandb
         self.agg_type = agg_type
         self.graph = graph
         self.gcn_layers = gcn_layers
         self.weight_reg = weight_reg
         self.cdm_type = cdm_type
         self.khop = khop
-        self.mas_list = []
-        self.exist_idx = exist_idx
-        self.new_idx = new_idx
 
         
         
 
-    def train(self, np_train, np_val, np_test, np_test_new=None, q=None, batch_size=None, exp_dir=None, wandb_instance=None, epoch=10, lr=0.0005):
-
-        # training set, validation set, test set
-        train_data, val_data, test_data = [
-            transform(q, _[:, 0], _[:, 1], _[:, 2], batch_size)  
-            for _ in [np_train, np_val, np_test]
-        ]
-        # print(val_data)
-
-
-        def log_metrics(metrics):
-            """Log metrics to wandb (if enabled)"""
-            if wandb_instance:
-                 wandb_instance.log(metrics)
-
-
-        def get_adj_matrix(tmp_adj):
+    def build(self, np_train):
+        """Build IGNet with adjacency matrix from training data. Must be called before training."""
+        def _get_adj_matrix(tmp_adj):
             adj_mat = tmp_adj + tmp_adj.T
             rowsum = np.array(adj_mat.sum(1))
             d_inv = np.power(rowsum, -0.5).flatten()
             d_inv[np.isinf(d_inv)] = 0.
             d_mat_inv = sp.diags(d_inv)
             norm_adj_tmp = d_mat_inv.dot(adj_mat)
-            adj_matrix = norm_adj_tmp.dot(d_mat_inv)
-            return adj_matrix
+            return norm_adj_tmp.dot(d_mat_inv)
 
-        def sp_mat_to_sp_tensor(sp_mat):
+        def _sp_mat_to_sp_tensor(sp_mat):
             coo = sp_mat.tocoo().astype(np.float64)
             indices = torch.from_numpy(np.asarray([coo.row, coo.col]))
             return torch.sparse_coo_tensor(indices, coo.data, coo.shape, dtype=torch.float64).coalesce()
 
-        def create_adj_mat():
-            n_nodes = self.stu_num + self.prob_num
-            train_stu = np_train[:, 0]
-            train_exer = np_train[:, 1]
-            ratings = np.ones_like(train_stu, dtype=np.float64)
-            tmp_adj = sp.csr_matrix((ratings, (train_stu, train_exer + self.stu_num)), shape=(n_nodes, n_nodes))
-            return sp_mat_to_sp_tensor(get_adj_matrix(tmp_adj))
+        n_nodes = self.stu_num + self.prob_num
+        train_stu = np_train[:, 0]
+        train_exer = np_train[:, 1]
+        ratings = np.ones_like(train_stu, dtype=np.float64)
+        tmp_adj = sp.csr_matrix((ratings, (train_stu, train_exer + self.stu_num)), shape=(n_nodes, n_nodes))
+        norm_adj = _sp_mat_to_sp_tensor(_get_adj_matrix(tmp_adj))
 
-        norm_adj = create_adj_mat()
         self.net = IGNet(stu_num=self.stu_num, prob_num=self.prob_num, know_num=self.know_num, dim=self.dim,
-                        device=self.device, graph=self.graph, norm_adj=norm_adj, gcnlayers=self.gcn_layers,
-                        agg_type=self.agg_type, cdm_type=self.cdm_type, khop=self.khop).to(self.device)
+                        device=self._device, graph=self.graph, norm_adj=norm_adj, gcnlayers=self.gcn_layers,
+                        agg_type=self.agg_type, cdm_type=self.cdm_type, khop=self.khop)
         self.net = self.net.to(torch.float64)
 
-        r = get_r_matrix(np_val, self.stu_num, self.prob_num)
-        if self.new_idx is not None:
-            r_new = get_r_matrix(np_val, len(self.new_idx), self.prob_num, self.new_idx)
+    def forward(self, student_ids, exercise_ids, exercise_features=None):
+        self._last_exer_ids = exercise_ids
+        return self.net.forward(student_ids, exercise_ids, exercise_features)
 
-
-        bce_loss_function = nn.BCELoss()
-        optimizer = optim.Adam(self.net.parameters(), lr=lr)
-        # get_number_of_params('igcdm', self.net)  # gets the number of parameters, not needed
-
-        # learning rate scheduler definition
-        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='max', patience=3, factor=0.5)
-
-        # early stopping configuration
-        early_stop = EarlyStopping(patience=5, mode='max')
-
-        # model saving configuration
-
-        exp_dir = exp_dir  # get experiment directory
-        ckpt_path = os.path.join(exp_dir, 'model.pth')
-        print(f"model save to: {ckpt_path}")
-
-        best_metric = None
-        best_epoch = None
-
-
-        for epoch_i in range(1, epoch+1):
-
-            losses = []
-            bce_losses = []
-            reg_losses = []
-            batch_count = 0
-            for batch_data in tqdm(train_data, "Train"):
-                batch_count += 1
-                stu_id, exer_id, knowledge_emb, y = batch_data  
-                stu_id: torch.Tensor = stu_id.to(self.device)
-                exer_id: torch.Tensor = exer_id.to(self.device)
-                knowledge_emb = knowledge_emb.to(self.device)
-                y: torch.Tensor = y.to(self.device)
-                tmp_E_right = self.net.exer_emb_right.weight
-                tmp_E_wrong = self.net.exer_emb_wrong.weight
-                reg_loss = l2_loss(
-                    tmp_E_right[exer_id],
-                    tmp_E_wrong[exer_id]
-                )
-                pred = self.net.forward(stu_id, exer_id, knowledge_emb)
-                bce_loss = bce_loss_function(pred, y)
-                bce_losses.append(bce_loss.mean().item())
-                total_loss = bce_loss + self.weight_reg * reg_loss
-                reg_losses.append((self.weight_reg * reg_loss).detach().cpu().numpy())
-                optimizer.zero_grad()
-                total_loss.backward()
-                optimizer.step()
-                self.net.apply_clipper()
-                losses.append(total_loss.mean().item())
-
-                # learning rate scheduler usage -- felt it performed poorly after enabling
-                # if scheduler:
-                #     try:
-                #         scheduler.step(sum(losses) / len(losses))
-                #     except TypeError:
-                #         scheduler.step()
-
-
-            loss = sum(losses) / len(losses)
-
-            if wandb_instance:
-                log_metrics({
-                    'epoch': epoch_i
-                })
-
-
-            # back_p = {
-            #     'loss': None,
-            #     'old':
-            #         {'auc': None, 'accuracy': None, 'accuracy': None, 'rmse': None, 'f1': None, 'doa': None
-            #         },
-            #     'new':
-            #         {'all_auc': None, 'all_acc': None, 'all_doa': None, 'new_auc': None, 'new_acc': None,
-            #         'new_doa': None
-            #         }
-            # }
-            # back_p['loss'] = loss
-
-            if self.exist_idx is None:
-                
-                auc, accuracy, rmse, f1, doa = self.eval(val_data, q=q, r=r, val_test="Eval")
-
-                # back_p['old']['auc'], back_p['old']['accuracy'], back_p['old']['rmse'], back_p['old']['f1'], \
-                # back_p['old']['doa'] = auc, accuracy, rmse, f1, doa
-
-                # formatted output
-                # print(f"Train Loss: {loss:.4f}, Val Metric(Auc): {auc}, Val Accuracy: {accuracy:.4f}, Val F1: {f1:.4f}, Val RMSE: {rmse:.4f}, Val DOA: {doa:.4f}")
-                print(f"[Epoch {epoch_i}] Train Loss: {loss:.4f}, Val Metric(Auc): {auc}, Val Accuracy: {accuracy:.4f}, Val F1: {f1:.4f}, Val RMSE: {rmse:.4f}, Val DOA: {doa:.4f}")
-
-                # model saving decision
-                if ckpt_path is not None:
-                    if best_metric is None or auc > best_metric:
-                        best_metric = auc
-                        best_epoch = epoch_i
-                        torch.save(self.net.state_dict(), ckpt_path)
-                        print(f"  → Saved best model to {ckpt_path}")
-
-                # early stopping decision
-                if early_stop is not None:
-                    if early_stop.step(auc):
-                        print(f"  → Early stopping at epoch {epoch_i}")
-                        break
-
-
-
-
-            else:  # if using this branch, unclear how to set parameters for now; expected parameter format unknown
-                all_auc, all_acc, all_doa, new_auc, new_acc, new_doa = self.eval(val_data, q=q, r=r, r_new=r_new, val_test="Eval")
-
-                # back_p['new']['all_auc'], back_p['new']['all_acc'], back_p['new']['all_doa'] = all_auc, all_acc, all_doa
-                # back_p['new']['new_auc'], back_p['new']['new_acc'], back_p['new']['new_doa'] = new_auc, new_acc, new_doa
-                # print(back_p['new'])
-
-                # formatted output
-                print(f"Train Loss: {loss:.4f}, Val Metric(Auc): {all_auc}, Val Accuracy: {all_acc:.4f}, Val RMSE: {rmse:.4f}, Val DOA: {all_doa:.4f}, \
-                Val New_Auc: {all_auc}, Val New_Acc: {all_acc:.4f}, Val New_Doa: {all_doa:.4f}")
-
-                # model saving decision
-                if ckpt_path is not None:
-                    if best_metric is None or all_auc > best_metric:
-                        best_metric = all_auc
-                        torch.save(self.net.state_dict(), ckpt_path)
-                        print(f"  → Saved best model to {ckpt_path}")
-
-                # early stopping decision
-                if early_stop is not None:
-                    if early_stop.step(all_auc):
-                        print(f"  → Early stopping at epoch {epoch}")
-                        break
-
-        # after training ends, load the best parameters
-        if self.exist_idx is None:
-
-            if ckpt_path is not None:
-                self.net.load_state_dict(torch.load(ckpt_path))
-
-                r = get_r_matrix(np_test, self.stu_num, self.prob_num)  # the original r matrix used the validation set; here we use the test set, so rebuild with test set
-
-                auc, accuracy, rmse, f1, doa = self.eval(test_data, q=q, r=r, val_test="Test")
-
-                # Save test predictions for downstream analysis (sparsity, etc.)
-                if exp_dir is not None:
-                    self._save_test_predictions(np_test, q, batch_size, exp_dir)
-
-                # # wandb logging
-                # if wandb_instance:
-                #     wandb_instance.summary["test_auc"] = auc
-                #     wandb_instance.summary["test_accuracy"] = accuracy
-                #     wandb_instance.summary["test_rmse"] = rmse
-                #     wandb_instance.summary["test_f1"] = f1
-                #     wandb_instance.summary["test_doa"] = doa
-
-                
-                return auc, accuracy, rmse, f1, doa, ckpt_path, best_metric, best_epoch
-        else:
-            # after training ends, load the best parameters
-            if ckpt_path is not None:
-                self.net.load_state_dict(torch.load(ckpt_path))
-            
-
-                r = get_r_matrix(np_test, self.stu_num, self.prob_num)
-                all_auc, all_acc, all_doa, new_auc, new_acc, new_doa = self.eval(test_data, q=q, r=r, r_new=r_new, val_test="Test")
-                if exp_dir is not None:
-                    self._save_test_predictions(np_test, q, batch_size, exp_dir)
-                return all_auc, all_acc, all_doa, new_auc, new_acc, new_doa
-
-    def eval(self, val_data, q=None, r=None, r_new=None, val_test=None):
-        self.net = self.net.to(self.device)
-        self.net.eval()
-        y_true, y_pred = [], []
-        y_true_new, y_pred_new = [], []
-        mas = self.net.get_mastery_level()
-        self.mas_list.append(mas)
-        doa_func = get_doa_function(know_num=self.know_num)
-        for batch_data in tqdm(val_data, f"{val_test}"):
-            # print(len(batch_data))
-            user_id, item_id, know_emb, y = batch_data
-            user_id: torch.Tensor = user_id.to(self.device)
-            item_id: torch.Tensor = item_id.to(self.device)
-            know_emb = know_emb.to(self.device)
-            pred: torch.Tensor = self.net.forward(user_id, item_id, knowledge_point=know_emb)
-            if self.new_idx is not None:
-                for index, user in enumerate(user_id.detach().cpu().tolist()):
-                    if user in self.new_idx:
-                        y_true_new.append(y.tolist()[index])
-                        y_pred_new.append(pred.detach().cpu().tolist()[index])
-            y_pred.extend(pred.detach().cpu().tolist())
-            y_true.extend(y.tolist())
-        if self.exist_idx is None:
-            return roc_auc_score(y_true, y_pred), accuracy_score(y_true, np.array(y_pred) >= 0.5), \
-                   np.sqrt(mean_squared_error(y_true, y_pred)), f1_score(y_true, np.array(y_pred) >= 0.5,
-                                                                         ), doa_func(mas, q.detach().cpu().numpy(),
-                                                                                     r)
-        else:
-            return roc_auc_score(y_true, y_pred), accuracy_score(y_true, np.array(y_pred) >= 0.5), \
-                   doa_func(mas, q.detach().cpu().numpy(), r), roc_auc_score(y_true_new, y_pred_new), accuracy_score(
-                y_true_new, np.array(y_pred_new) >= 0.5), doa_func(mas[self.new_idx], q.detach().cpu().numpy(), r_new)
-    def _save_test_predictions(self, np_test, q, batch_size, exp_dir):
-        """Write test set predictions to exp_dir for downstream analysis (same format as other models)."""
-        test_ds = TensorDataset(
-            torch.tensor(np_test[:, 0], dtype=torch.int64),
-            torch.tensor(np_test[:, 1], dtype=torch.int64),
-            q[np_test[:, 1].astype(int), :],
-            torch.tensor(np_test[:, 2], dtype=torch.float64),
+    def loss(self, pred, label):
+        label = label.to(pred.dtype)
+        bce_loss = nn.BCELoss()(pred, label)
+        reg_loss = l2_loss(
+            self.net.exer_emb_right.weight[self._last_exer_ids],
+            self.net.exer_emb_wrong.weight[self._last_exer_ids]
         )
-        loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False)
-        self.net.eval()
-        rows = []
-        with torch.no_grad():
-            for user_id, item_id, know_emb, y in loader:
-                user_id = user_id.to(self.device)
-                item_id = item_id.to(self.device)
-                know_emb = know_emb.to(self.device)
-                pred = self.net.forward(user_id, item_id, knowledge_point=know_emb)
-                if pred.dim() > 1:
-                    pred = pred.squeeze()
-                prob = torch.sigmoid(pred) if not torch.all((pred >= 0) & (pred <= 1)) else pred
-                prob = prob.cpu().numpy()
-                y_np = y.numpy()
-                u_np = user_id.cpu().numpy()
-                i_np = item_id.cpu().numpy()
-                for j in range(len(u_np)):
-                    rows.append({
-                        'user_id': int(u_np[j]),
-                        'question_id': int(i_np[j]),
-                        'correct': float(y_np[j]),
-                        'predict_correct': int(prob[j] >= 0.5),
-                        'predict_proba': float(prob[j]),
-                    })
-        out_path = os.path.join(exp_dir, 'test_predictions.txt')
-        pd.DataFrame(rows).to_csv(out_path, index=False)
-        print(f"Test predictions saved to: {out_path}")
+        return bce_loss + self.weight_reg * reg_loss
+
+    def apply_clipper(self):
+        self.net.apply_clipper()
 
     def get_all_knowledge_emb(self):
         self.net.eval()

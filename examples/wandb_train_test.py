@@ -179,74 +179,51 @@ def main(params):
             valid_ds = RCDDataset(train_json) 
             test_ds = RCDDataset(test_json)
 
-        elif params['model_name'] in ['icdm', 'scd']:
-
-            if params['model_name'] == 'icdm':
-                from pycd.models.icdm import build_graph4CE, build_graph4SE, build_graph4SC
-                import numpy as np
-                np_train =  pd.read_csv(train_valid_csv)
-                np_train = np_train[np_train['fold'] != fold].reset_index(drop=True)
-                params['np_train'] = np_train.values.astype(np.float64)
-                np_val =  pd.read_csv(train_valid_csv)
-                np_val = np_val[np_val['fold'] == fold].reset_index(drop=True)
-                params['np_val'] = np_val.values.astype(np.float64)
-                np_test =  pd.read_csv(test_csv)
-                params['np_test'] = np_test.values.astype(np.float64)
-                params['q'] =  torch.tensor(q_matrix).to(params['device'])
-                params['stu_num'] = user_count
-                params['prob_num'] = len(question2idx)
-                params['know_num'] = concept_count
-                right, wrong = build_graph4SE(params)
-                graph_dict = {
+        elif params['model_name'] == 'icdm':
+            from pycd.models.icdm import build_graph4CE, build_graph4SE, build_graph4SC
+            import numpy as np
+            np_train_df = pd.read_csv(train_valid_csv)
+            np_train_df = np_train_df[np_train_df['fold'] != fold].reset_index(drop=True)
+            params['np_train'] = np_train_df.values.astype(np.float64)
+            params['q'] = torch.tensor(q_matrix).to(params['device'])
+            params['stu_num'] = user_count
+            params['prob_num'] = len(question2idx)
+            params['know_num'] = concept_count
+            right, wrong = build_graph4SE(params)
+            graph_dict = {
                 'right': right,
                 'wrong': wrong,
                 'Q': build_graph4CE(params),
                 'I': build_graph4SC(params)
-                }
-                params['graph_dict'] = graph_dict
-                args = Namespace(**params)
-                model, model_params, optimizer = create_model(args, concept_count, len(question2idx), user_count)
-                
-                exp_dir = get_experiment_dir(params['save_dir'], params['model_name'], params['dataset'], params=model_params, seed=params['seed'])
-                save_experiment_config(exp_dir, params['model_name'], params['dataset'], model_params)
-                ckpt_path = os.path.join(exp_dir, 'model.pth')
+            }
+            params['graph_dict'] = graph_dict
+            args = Namespace(**params)
+            train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
+            valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
+            test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
 
-                # Returns test set results; validation results are only printed
-                test_auc, test_accuracy, test_rmse, test_f1, test_doa, _, best_metric, best_epoch = model.train(params['np_train'], params['np_val'], 
-                                                                                                                        params['np_test'], q=params['q'], 
-                                                                                                                        batch_size=params['batch_size'], 
-                                                                                                                        exp_dir=exp_dir, wandb_instance=wandb, 
-                                                                                                                        epoch=params['epochs'], lr=params['lr'])
-                # ICDM train() now writes test_predictions.txt to exp_dir; copy to results/ for analysis scripts
-                save_analysis_artifacts(model, q_matrix, params, exp_dir, test_auc, test_accuracy, test_rmse, test_doa, best_epoch)
-                results = standardization(wandb, exp_dir, model_params, params, test_auc, test_accuracy, ckpt_path, best_metric, best_epoch, rmse_=test_rmse, f1_=test_f1, doa_=test_doa)
+        elif params['model_name'] == 'scd':
+            train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
+            valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
+            test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
+            params['train_size'] = len(train_ds)
+            params['train_loader'] = DataLoader(train_ds, batch_size=params['batch_size'], shuffle=True)
+            params['valid_loader'] = DataLoader(valid_ds, batch_size=params['batch_size'])
+            params['test_loader'] = DataLoader(test_ds, batch_size=params['batch_size'])
+            params['q_matrix'] = q_matrix
 
-            elif params['model_name'] == 'scd':
-                train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
-                valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
-                test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
-                params['train_size'] = len(train_ds)
-                params['train_loader'] = DataLoader(train_ds, batch_size=params['batch_size'], shuffle=True)
-                params['valid_loader'] = DataLoader(valid_ds, batch_size=params['batch_size'])
-                params['test_loader'] = DataLoader(test_ds, batch_size=params['batch_size'])
-                params['q_matrix'] = q_matrix
+            args = Namespace(**params)
+            model, model_params, optimizer = create_model(args, concept_count, len(question2idx), user_count)
 
-                args = Namespace(**params)
-                model, model_params, optimizer = create_model(args, concept_count, len(question2idx), user_count)
-                
-                exp_dir = get_experiment_dir(params['save_dir'], params['model_name'], params['dataset'], params=model_params, seed=params['seed'])
-                save_experiment_config(exp_dir, params['model_name'], params['dataset'], model_params)
-                ckpt_path = os.path.join(exp_dir, 'model.pth')
+            exp_dir = get_experiment_dir(params['save_dir'], params['model_name'], params['dataset'], params=model_params, seed=params['seed'])
+            save_experiment_config(exp_dir, params['model_name'], params['dataset'], model_params)
+            ckpt_path = os.path.join(exp_dir, 'model.pth')
 
-                test_auc, test_accuracy, test_f1, _, best_metric, best_epoch = model.train(epochs=params['interaction_epochs'], nn_epochs=params['parameter_epochs'], 
-                                                                                                   dir=exp_dir, lr=params['lr'], population_size=params['population_size'], 
+            test_auc, test_accuracy, test_f1, _, best_metric, best_epoch = model.train(epochs=params['interaction_epochs'], nn_epochs=params['parameter_epochs'],
+                                                                                                   dir=exp_dir, lr=params['lr'], population_size=params['population_size'],
                                                                                                    ngen=params['ngen'], cxpb=params['cxpb'], mutpb=params['mutpb'], wandb_instance=wandb)
-                
-                results = standardization(wandb, exp_dir, model_params, params, test_auc, test_accuracy, ckpt_path, best_metric, best_epoch, f1_=test_f1)
-            
-            else:
-                results = None
 
+            results = standardization(wandb, exp_dir, model_params, params, test_auc, test_accuracy, ckpt_path, best_metric, best_epoch, f1_=test_f1)
             return results
         
         elif params['model_name'] == 'hypercdm':
@@ -468,7 +445,7 @@ def main(params):
     return final_results
 
 def standardization(wandb, exp_dir, model_params, params, auc_, accuracy_, ckpt_path, best_metric, best_epoch, rmse_=None, f1_=None, doa_=None):
-    """Standardize results for models with custom training loops (ICDM, SCD)."""
+    """Standardize results for models with custom training loops (SCD)."""
     fold = params['fold']
     if wandb:
         from wandb_utils import collect_hyperparams
@@ -480,9 +457,6 @@ def standardization(wandb, exp_dir, model_params, params, auc_, accuracy_, ckpt_
 
     if params['model_name'] =='scd':
         print(f"Fold {fold} Test AUC: {auc_:.4f}, Test Accuracy: {accuracy_:.4f}, Test F1: {f1_:.4f}")
-
-    if params['model_name'] =='icdm':
-        print(f"Fold {fold} Test AUC: {auc_:.4f}, Test Accuracy: {accuracy_:.4f}, Test RMSE: {rmse_:.4f}, Test F1: {f1_:.4f}, Test Doa: {doa_:.4f}")
     
     results = {
         'fold': fold,
