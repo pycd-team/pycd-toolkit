@@ -32,6 +32,13 @@ if __name__ == "__main__":
     parser.add_argument('--save_dir', type=str, default=None, help='save directory; defaults to examples/model_save/neuralcdm')
 
     args = parser.parse_args()
+    # Convert dtype string to torch.dtype if passed from command line
+    if isinstance(args.dtype, str):
+        dtype_map = {
+            'torch.float32': torch.float32, 'torch.float': torch.float32,
+            'torch.float64': torch.float64, 'torch.double': torch.float64,
+        }
+        args.dtype = dtype_map.get(args.dtype, torch.float64)
     params=vars(args)
     #print(parmas)
     main(params)
