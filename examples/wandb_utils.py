@@ -295,7 +295,10 @@ class WandbTrainer:
             # Log to wandb without affecting training
             if self.wandb:
                 self.log_metrics({
-                    'epoch': epoch
+                    'epoch': epoch,
+                    'train_loss': train_loss,
+                    'val_metric': val_metric,
+                    'lr': current_lr
                 })
 
             improved = (best_metric is None or val_metric > best_metric)
