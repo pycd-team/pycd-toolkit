@@ -142,7 +142,11 @@ class Trainer:
 
         # Load best checkpoint after training
         if self.ckpt_path is not None:
-            self.model.load_state_dict(torch.load(self.ckpt_path, weights_only=True))
+            import os
+            if os.path.exists(self.ckpt_path):
+                self.model.load_state_dict(torch.load(self.ckpt_path, weights_only=True))
+            else:
+                print(f"Warning: Checkpoint not found at {self.ckpt_path}, using final model weights")
 
         return best_metric, best_epoch
 
