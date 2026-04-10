@@ -162,7 +162,7 @@ def cleanup_experiment_dir(exp_dir):
     """
     Clean up experiment directory, keeping only: config.txt, model.pth, test_predictions.txt.
     """
-    required_files = {'config.txt', 'model.pth', 'test_predictions.txt', 'mastery_matrix.npy', 'results_summary.json'}
+    required_files = {'config.txt', 'model.pth', 'test_predictions.txt'}
     
     for filename in os.listdir(exp_dir):
         if filename not in required_files:
