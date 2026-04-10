@@ -25,14 +25,7 @@ import time
 
 
 def save_analysis_artifacts(model, q_matrix, params, exp_dir, test_auc, test_acc, test_rmse, test_doa, best_epoch):
-    """Save analysis artifacts for downstream insight scripts."""
-    import datetime
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    timestamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
-    run_name = f"{params['dataset']}_{params['model_name']}_fold{params['fold']}_{timestamp}"
-    results_dir = os.path.join(script_dir, 'results', run_name)
-    os.makedirs(results_dir, exist_ok=True)
-
+    """Save analysis artifacts into the same exp_dir as the model checkpoint."""
     # 1. Save mastery matrix
     try:
         sig = inspect.signature(model.get_all_knowledge_emb)
@@ -43,19 +36,12 @@ def save_analysis_artifacts(model, q_matrix, params, exp_dir, test_auc, test_acc
         if mastery is not None:
             if torch.is_tensor(mastery):
                 mastery = mastery.detach().cpu().numpy()
-            np.save(os.path.join(results_dir, 'mastery_matrix.npy'), mastery)
-            print(f"Saved mastery matrix {mastery.shape} to {results_dir}")
+            np.save(os.path.join(exp_dir, 'mastery_matrix.npy'), mastery)
+            print(f"Saved mastery matrix {mastery.shape} to {exp_dir}")
     except Exception as e:
         print(f"Warning: could not save mastery matrix: {e}")
 
-    # 2. Copy test predictions
-    src_pred = os.path.join(exp_dir, 'test_predictions.txt')
-    dst_pred = os.path.join(results_dir, 'test_predictions.csv')
-    if os.path.exists(src_pred):
-        import shutil
-        shutil.copy2(src_pred, dst_pred)
-
-    # 3. Save results summary
+    # 2. Save results summary
     summary = {
         'model_name': params['model_name'],
         'dataset': params['dataset'],
@@ -68,10 +54,10 @@ def save_analysis_artifacts(model, q_matrix, params, exp_dir, test_auc, test_acc
         'best_epoch': int(best_epoch),
         'num_params': sum(p.numel() for p in model.parameters()),
     }
-    with open(os.path.join(results_dir, 'results_summary.json'), 'w') as f:
+    with open(os.path.join(exp_dir, 'results_summary.json'), 'w') as f:
         json.dump(summary, f, indent=2)
 
-    print(f"Analysis artifacts saved to {results_dir}")
+    print(f"Analysis artifacts saved to {exp_dir}")
 
 
 def process_common_args(args_or_dict, model_name=None):
