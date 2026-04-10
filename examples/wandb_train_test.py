@@ -26,11 +26,11 @@ import time
 
 def save_analysis_artifacts(model, q_matrix, params, exp_dir, test_auc, test_acc, test_rmse, test_doa, best_epoch):
     """Save analysis artifacts for downstream insight scripts."""
+    import datetime
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    results_dir = os.path.join(
-        script_dir, 'results', params['dataset'],
-        params['model_name'], f"fold_{params['fold']}"
-    )
+    timestamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+    run_name = f"{params['dataset']}_{params['model_name']}_fold{params['fold']}_{timestamp}"
+    results_dir = os.path.join(script_dir, 'results', run_name)
     os.makedirs(results_dir, exist_ok=True)
 
     # 1. Save mastery matrix
