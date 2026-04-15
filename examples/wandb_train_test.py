@@ -20,60 +20,6 @@ from wandb_utils import (
     save_test_predictions, cleanup_experiment_dir
 )
 from data.graph_utils import construct_local_map,construct_kc_kc_graph,construct_kc_ques_graph,process_edge,construct_stu_ques_graph,disengcd_get_file
-import inspect
-import time
-
-
-def save_analysis_artifacts(model, q_matrix, params, exp_dir, test_auc, test_acc, test_rmse, test_doa, best_epoch):
-    """Save analysis artifacts for downstream insight scripts."""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    results_dir = os.path.join(
-        script_dir, 'results', params['dataset'],
-        params['model_name'], f"fold_{params['fold']}"
-    )
-    os.makedirs(results_dir, exist_ok=True)
-
-    # 1. Save mastery matrix
-    try:
-        sig = inspect.signature(model.get_all_knowledge_emb)
-        if 'q_matrix' in sig.parameters:
-            mastery = model.get_all_knowledge_emb(q_matrix=q_matrix)
-        else:
-            mastery = model.get_all_knowledge_emb()
-        if mastery is not None:
-            if torch.is_tensor(mastery):
-                mastery = mastery.detach().cpu().numpy()
-            np.save(os.path.join(results_dir, 'mastery_matrix.npy'), mastery)
-            print(f"Saved mastery matrix {mastery.shape} to {results_dir}")
-    except Exception as e:
-        print(f"Warning: could not save mastery matrix: {e}")
-
-    # 2. Copy test predictions
-    src_pred = os.path.join(exp_dir, 'test_predictions.txt')
-    dst_pred = os.path.join(results_dir, 'test_predictions.csv')
-    if os.path.exists(src_pred):
-        import shutil
-        shutil.copy2(src_pred, dst_pred)
-
-    # 3. Save results summary
-    summary = {
-        'model_name': params['model_name'],
-        'dataset': params['dataset'],
-        'fold': params['fold'],
-        'seed': params.get('seed', 42),
-        'test_auc': float(test_auc),
-        'test_acc': float(test_acc),
-        'test_rmse': float(test_rmse),
-        'test_doa': float(test_doa),
-        'best_epoch': int(best_epoch),
-        'num_params': sum(p.numel() for p in model.parameters()),
-    }
-    with open(os.path.join(results_dir, 'results_summary.json'), 'w') as f:
-        json.dump(summary, f, indent=2)
-
-    print(f"Analysis artifacts saved to {results_dir}")
-
-
 def process_common_args(args_or_dict, model_name=None):
     """
     Process common arguments and fill in default values.
@@ -403,9 +349,6 @@ def main(params):
     print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
 
     save_test_predictions(test_loader, model, exp_dir, params['device'])
-
-    # Save analysis artifacts (mastery matrix, results summary)
-    save_analysis_artifacts(model, q_matrix, params, exp_dir, test_auc, test_acc, test_rmse, test_doa, best_epoch)
 
     final_results = {
         'fold': fold,
