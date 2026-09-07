@@ -12,7 +12,7 @@ parameters:
   emb_dim:
     values: [10, 15, 20, 30, 40]
   lr:
-    values: [5e-3]
+    values: [5e-4] #olny-lr
   batch_size:
     values: [64]
   fold:
