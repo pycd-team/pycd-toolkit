@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use PYCD, please cite it as below."
+title: "PYCD: A Benchmark for Cognitive Diagnosis Models"
+authors:
+  - alias: lycyhrc
+repository-code: "https://github.com/lycyhrc/PYCD"
+license: MIT
+version: 0.1.0
