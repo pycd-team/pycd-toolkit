@@ -7,7 +7,7 @@ setup(
     author="lycyhrc",
     url="https://github.com/lycyhrc/PYCD",
     license="MIT",
-    packages=find_packages(),
+    packages=find_packages(exclude=("reproduction", "reproduction.*")),
     python_requires=">=3.8",
     install_requires=[
         "torch>=1.7.0",

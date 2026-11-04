@@ -2,7 +2,7 @@
 
 Architecture tensors are randomly initialized ordinary-list entries, as in the
 historical implementation. They are NOT recovered from the checkpoint. Use only
-through the explicit disengcd_legacy_junyi factory flag and compare predictions.
+through create_junyi_diagnostic(args) and compare predictions.
 Uses the requested device and the published student/exercise/knowledge node
 order. This reproduces the audited diagnostic, not the original saved predictions.
 """
@@ -658,3 +658,15 @@ def expand_sparse_to_dense_tensor_dims_torch(
 
     m1_target, m2_target = target_dense_tensor.shape
     return expand_sparse_to_target_dims_torch(tensor_sparse, (m1_target, m2_target))
+
+
+def create_junyi_diagnostic(args):
+    """Construct the isolated Junyi diagnostic; never used by the model factory."""
+    import warnings
+    if getattr(args, 'dataset', None) != 'junyi':
+        raise ValueError('Legacy diagnostic is restricted to Junyi experiments')
+    warnings.warn(
+        'Experimental Junyi legacy replay: missing architecture is initialized, '
+        'not recovered. Validate against saved predictions.', RuntimeWarning,
+    )
+    return DisenGCD(args=args)

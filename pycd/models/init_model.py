@@ -314,17 +314,11 @@ def create_model(args, concept_count, exercise_count, user_count):
 
     elif model_name == 'disengcd':
         if getattr(args, 'disengcd_legacy_junyi', False):
-            if getattr(args, 'dataset', None) != 'junyi':
-                raise ValueError('disengcd_legacy_junyi is restricted to Junyi experiments')
-            import warnings
-            warnings.warn(
-                'Experimental Junyi legacy replay: missing trained architecture '
-                'is initialized, not recovered. Validate against saved predictions.',
-                RuntimeWarning,
+            raise ValueError(
+                'Junyi diagnostics moved to '
+                'reproduction.legacy.disengcd_legacy_junyi.create_junyi_diagnostic'
             )
-            from pycd.models.disengcd_legacy_junyi import DisenGCD
-        else:
-            from pycd.models.disengcd import DisenGCD
+        from pycd.models.disengcd import DisenGCD
         model = DisenGCD(args=args)
         model_params = {
             'lr': args.lr,
