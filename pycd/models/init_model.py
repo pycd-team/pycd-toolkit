@@ -261,32 +261,6 @@ def create_model(args, concept_count, exercise_count, user_count):
 
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
-    elif model_name == 'scd':
-        from pycd.models.scd import SymbolicCDM
-        model = SymbolicCDM(
-                    q_matrix=args.q_matrix,
-                    student_number=user_count, 
-                    question_number=exercise_count, 
-                    knowledge_number=concept_count,
-                    train_size=args.train_size,
-                    train_set=args.train_loader,
-                    valid_set=args.valid_loader,
-                    test_set=args.test_loader)
-
-        model_params = {
-            "parameter_epochs": args.parameter_epochs, 
-            "interaction_epochs": args.interaction_epochs, 
-            "population_size": args.population_size, 
-            "ngen": args.ngen, 
-            "cxpb": args.cxpb, 
-            "mutpb": args.mutpb,
-            'lr': args.lr,
-            'batch_size': args.batch_size,
-            'fold': args.fold
-        }
- 
-        optimizer = None 
-    
     elif model_name == 'hypercdm':
         from pycd.models.hypercdm import HyperCDM
 

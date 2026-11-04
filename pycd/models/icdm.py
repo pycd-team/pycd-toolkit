@@ -866,31 +866,39 @@ class ICDM(BaseCDModel):
                 val_score_np = val_score.detach().cpu().numpy()
 
                 val_auc = roc_auc_score(val_score_np, val_pred_np)
-                val_loss = sum(epoch_losses) / len(epoch_losses)
+            # Mean training-batch loss of this epoch (not a validation loss).
+            train_loss = sum(epoch_losses) / len(epoch_losses)
 
             if scheduler:
                 scheduler.step(val_auc)
 
-            if wandb_instance:
-                import wandb
-                wandb.log({
-                    'train_loss': val_loss,
-                    'val_auc': val_auc,
-                    'epoch': epoch_i
-                })
-
-            print(f"Epoch {epoch_i}/{epoch} - Train Loss: {val_loss:.4f}, Val AUC: {val_auc:.4f}")
+            print(f"Epoch {epoch_i}/{epoch} - Train Loss: {train_loss:.4f}, Val AUC: {val_auc:.4f}")
 
             # Track best model
-            if val_auc > best_metric:
+            improved = val_auc > best_metric
+            if improved:
                 best_metric = val_auc
                 best_epoch = epoch_i
-                best_loss = val_loss
+                best_loss = train_loss
                 patience_counter = 0
                 # Save best model
                 torch.save(self.state_dict(), os.path.join(exp_dir, 'model.pth'))
             else:
                 patience_counter += 1
+
+            if wandb_instance:
+                import wandb
+                wandb.log({
+                    'epoch': epoch_i,
+                    'train_loss': train_loss,
+                    'valid_auc': val_auc,
+                    'best_valid_auc': best_metric,
+                    'best_epoch': best_epoch,
+                })
+                wandb.run.summary['best_valid_auc'] = best_metric
+                wandb.run.summary['best_epoch'] = best_epoch
+
+            if not improved:
                 if patience_counter >= early_stop_patience:
                     print(f"Early stopping at epoch {epoch_i}")
                     break

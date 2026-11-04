@@ -1,6 +1,6 @@
 """Model exports for pycd.
 
-Some models (e.g. ICDM, SymbolicCDM) rely on optional third-party dependencies.
+Some models (e.g. ICDM) rely on optional third-party dependencies.
 To keep `import pycd` usable in minimal environments, those models are loaded lazily.
 """
 
@@ -20,7 +20,6 @@ from .orcdf import ORCDF
 
 _LAZY_MODELS = {
     "ICDM": ("pycd.models.icdm", "ICDM"),
-    "SymbolicCDM": ("pycd.models.scd", "SymbolicCDM"),
 }
 
 
@@ -34,7 +33,6 @@ __all__ = [
     "KSCD",
     "RCD",
     "ICDM",
-    "SymbolicCDM",
     "DisenGCD",
     "HyperCDM",
     "ORCDF",

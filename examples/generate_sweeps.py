@@ -94,6 +94,9 @@ def main(params):
                         'name': f"{dataset_name}_{model}_{fold}"
                     }
                     modified_yaml_with_name.update(modified_yaml)
+                    # Same search budget for every model/fold so comparisons are fair
+                    if params.get("run_cap"):
+                        modified_yaml_with_name['run_cap'] = int(params["run_cap"])
                     
                     # Write to the target file
                     with open(ftarget, "w") as fout:
@@ -120,6 +123,8 @@ if __name__ == "__main__":
     parser.add_argument("--folds", type=str, default="0,1,2,3,4")
     parser.add_argument("--all_dir", type=str, default="all_sweeps")
     parser.add_argument("--launch_file", type=str, default="all_start.sh")
+    parser.add_argument("--run_cap", type=int, default=None,
+                        help="Max runs per sweep; use the same value for all models to equalize search budget")
     
     args = parser.parse_args()
     params = vars(args)

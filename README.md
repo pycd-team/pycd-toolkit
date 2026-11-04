@@ -148,8 +148,8 @@ PYCD/
 │   ├── example_neuralcdm.py                # NeuralCDM模型示例
 │   ├── example_orcdf.py                    # ORCDF模型示例
 │   ├── example_rcd.py                      # RCD模型示例
-│   ├── example_scd.py                      # SCD模型示例
 │   ├── generate_sweeps.py                  # 生成超参数搜索配置
+│   ├── select_and_report.py                # 按验证集选择 run 并汇报测试结果
 │   ├── run_sweeps.py                       # 运行超参数搜索
 │   ├── start_sweep.sh                      # 启动搜索脚本
 │   ├── wandb_train_test.py                 # WandB训练测试
@@ -165,8 +165,7 @@ PYCD/
 │       ├── mirt.yaml
 │       ├── neuralcdm.yaml
 │       ├── orcdf.yaml
-│       ├── rcd.yaml
-│       └── scd.yaml
+│       └── rcd.yaml
 ├── data/                                   # 数据处理模块
 │   ├── __init__.py
 │   ├── dataset.py                          # 数据加载器
@@ -199,8 +198,7 @@ PYCD/
 │   │   ├── mirt.py                         # MIRT模型
 │   │   ├── neuralcdm.py                    # NeuralCDM模型
 │   │   ├── orcdf.py                        # ORCDF模型
-│   │   ├── rcd.py                          # RCD模型
-│   │   └── scd.py                          # SCD模型
+│   │   └── rcd.py                          # RCD模型
 │   ├── train/                              # 训练模块
 │   │   ├── __init__.py
 │   │   └── trainer.py                      # 训练器
