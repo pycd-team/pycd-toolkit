@@ -47,7 +47,7 @@ def rmse(model, trues, preds, extra_params):
     Returns:
         float: RMSE
     """
-    return mean_squared_error(trues, preds, squared=False)
+    return float(np.sqrt(mean_squared_error(trues, preds)))
 
 
 # ---------------------------------------------------------------------------
