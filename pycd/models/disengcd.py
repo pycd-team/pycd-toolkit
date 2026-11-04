@@ -20,7 +20,15 @@ class Op(nn.Module):
     def forward(self, x, adjs, ws):
         num_op = len(ws)
         num = int(num_op//self.k)
-        idx = random.sample(range(num_op),num)
+        if self.training:
+            idx = random.sample(range(num_op), num)
+        else:
+            # Search-time sampling must not leak into validation/test inference.
+            # Break equal-weight ties by operation index for stable predictions.
+            idx = sorted(
+                range(num_op),
+                key=lambda i: (-float(ws[i].detach().cpu()), i),
+            )[:num]
        
         return sum(ws[i] * torch.spmm(expand_sparse_to_target_dims_torch(adjs[i],(x.shape[0],x.shape[0])), x) for i in range(num_op) if i in idx) / num #self.k  #num   #self.k
 
@@ -102,6 +110,9 @@ class Model_paths(nn.Module):
         for i in range(len(n_steps)):  
             self.metas.append(Cell(n_steps[i], n_hid, n_hid, cstr, k, use_norm = use_norm, use_nl = out_nl, ratio = ratio))  # self.metas contions 1 Cell
 
+        # These tensors use a separate architecture optimizer. Register them as
+        # parameters so state_dict saves them; init_model.py explicitly keeps
+        # them out of the ordinary weight optimizer.
         self.as_seq = []                   #* arch parameters for ops_seq    k<K and i=k-1   AI
         self.as_last_seq = []              #* arch parameters for last_seq   k=K and i=k-1  /hat{A}
         for i in range(len(n_steps)):
@@ -109,12 +120,16 @@ class Model_paths(nn.Module):
                 ai = 1e-3 * torch.randn(n_steps[i] - 1, (n_adjs - 1))   #! exclude zero Op   torch.randn(3, 5)  AI
                 ai = ai.to(self.device)
                 ai.requires_grad_(True)
+                ai = nn.Parameter(ai)
+                self.register_parameter(f'_as_seq_{i}', ai)
                 self.as_seq.append(ai)
             else:
                 self.as_seq.append(None)
             ai_last = 1e-3 * torch.randn(len(cstr))  # torch.randn(2)  edge related to the evaluation  /hat{A}   actually /hat{A} I
             ai_last = ai_last.to(self.device)
             ai_last.requires_grad_(True)
+            ai_last = nn.Parameter(ai_last)
+            self.register_parameter(f'_as_last_seq_{i}', ai_last)
             self.as_last_seq.append(ai_last)
 
         ks = [sum(1 for i in range(2, n_steps[k]) for j in range(i - 1)) for k in range(len(n_steps))]
@@ -125,6 +140,8 @@ class Model_paths(nn.Module):
                 ai = 1e-3 * torch.randn(ks[i], n_adjs)  # (3,6)  AIO
                 ai = ai.to(self.device)
                 ai.requires_grad_(True)
+                ai = nn.Parameter(ai)
+                self.register_parameter(f'_as_res_{i}', ai)
                 self.as_res.append(ai)
             else:
                 self.as_res.append(None)
@@ -133,6 +150,8 @@ class Model_paths(nn.Module):
                 ai_last = 1e-3 * torch.randn(n_steps[i] - 1, len(cstr) + 1) 
                 ai_last = ai_last.to(self.device)
                 ai_last.requires_grad_(True)
+                ai_last = nn.Parameter(ai_last)
+                self.register_parameter(f'_as_last_res_{i}', ai_last)
                 self.as_last_res.append(ai_last)
             else:
                 self.as_last_res.append(None)
@@ -187,6 +206,27 @@ class Model_paths(nn.Module):
                 alphas.append(each)
 
         return alphas
+
+    def architecture_manifest(self):
+        """Return learned architecture data in a JSON-serialisable form."""
+        def serialise(values):
+            return [
+                None if value is None else value.detach().cpu().tolist()
+                for value in values
+            ]
+
+        msg_seq, msg_res = self.parse()
+        return {
+            'selection_rule': 'eval_top_weight_with_index_tie_break',
+            'lambda_seq': float(self.lambda_seq),
+            'lambda_res': float(self.lambda_res),
+            'parsed_sequential_paths': msg_seq,
+            'parsed_residual_paths': msg_res,
+            'as_seq': serialise(self.as_seq),
+            'as_last_seq': serialise(self.as_last_seq),
+            'as_res': serialise(self.as_res),
+            'as_last_res': serialise(self.as_last_res),
+        }
 
     def getid(self, seq_res, lam):
         seq_softmax = None if seq_res is None else F.softmax(seq_res, dim=-1)
@@ -303,13 +343,17 @@ class DisenGCD(nn.Module):
 
 
         # Student embedding
-        gpu_id = 0 if args.device == 'cpu' else int(args.device.split(':')[-1]) if ':' in str(args.device) else 0
-        self.FusionLayer1 = Model_paths(gpu_id,args.knowledge_n,args.n_hid,3,len(self.map),args.knowledge_n, [4],
+        # Model_paths accepts any torch-compatible device. Passing integer 0
+        # forces CUDA even when args.device is CPU, which prevented read-only
+        # checkpoint auditing on CPU. The explicit device preserves identical
+        # CUDA behaviour while making CPU inference possible.
+        self.FusionLayer1 = Model_paths(args.device,args.knowledge_n,args.n_hid,3,len(self.map),args.knowledge_n, [4],
                                   args.ratio,[3,4],args.k,args.lam_seq,args.lam_res)                         
         self.FusionLayer3 = Fusion(args, local_map)
         self.FusionLayer4 = Fusion(args, local_map)
 
         self.predDisenGCD_full3 = PosLinear(1 * args.knowledge_n, 1)
+        self._eval_fused_cache = None
 
         # initialization
         for name, param in self.named_parameters():
@@ -317,22 +361,55 @@ class DisenGCD(nn.Module):
                 print(name)
                 nn.init.xavier_normal_(param)
 
+    def train(self, mode: bool = True):
+        # Training updates both ordinary and architecture parameters, so any
+        # full-graph inference cache must be invalidated before the next
+        # training/validation cycle.
+        if mode:
+            self._eval_fused_cache = None
+        return super().train(mode)
 
-    def forward(self, stu_id, exer_id, kn_r):
+    def load_state_dict(self, state_dict, strict=True):
+        # Architecture is learned state, not an optional initialization detail.
+        # Reject incomplete checkpoints before changing any model parameters,
+        # including when a caller requests non-strict loading.
+        from .checkpoint_compat import require_disengcd_architecture
+        require_disengcd_architecture(state_dict)
+        result = super().load_state_dict(state_dict, strict=strict)
+        self._eval_fused_cache = None
+        return result
+
+    def _compute_fused_embeddings(self):
         all_stu_emb = self.stu_emb(self.index).to(self.device)
         exer_emb = self.exer_emb(self.exer_index).to(self.device)
         kn_emb = self.kn_emb(self.k_index).to(self.device)
 
-  
-        all_emb = torch.cat((all_stu_emb,exer_emb,kn_emb),0)
+        all_emb = torch.cat((all_stu_emb, exer_emb, kn_emb), 0)
         all_stu_emb1 = self.FusionLayer1(all_emb, self.node_type, self.map)
-        all_stu_emb2 = all_stu_emb1[self.knowledge_dim+self.exer_n:self.knowledge_dim+self.exer_n+self.stu_n, :]
-        #all_stu_emb2 = all_stu_emb1[1747:3714, :]
+        all_stu_emb2 = all_stu_emb1[
+            self.knowledge_dim + self.exer_n:
+            self.knowledge_dim + self.exer_n + self.stu_n, :
+        ]
+        _, kn_emb1 = self.FusionLayer3(exer_emb, kn_emb)
+        exer_emb2, kn_emb2 = self.FusionLayer4(exer_emb, kn_emb1)
+        return all_stu_emb2, exer_emb2, kn_emb2
 
-        exer_emb1,kn_emb1 = self.FusionLayer3(exer_emb,kn_emb)
-        exer_emb2,kn_emb2 = self.FusionLayer4(exer_emb,kn_emb1)
+    def _fused_embeddings(self):
+        if self.training:
+            return self._compute_fused_embeddings()
+        if self._eval_fused_cache is None:
+            # In eval mode the graph, checkpoint parameters, and selected
+            # operations are fixed. Reusing this deterministic propagation is
+            # algebraically identical to recomputing it for every test batch.
+            with torch.no_grad():
+                self._eval_fused_cache = tuple(
+                    value.detach() for value in self._compute_fused_embeddings()
+                )
+        return self._eval_fused_cache
 
 
+    def forward(self, stu_id, exer_id, kn_r):
+        all_stu_emb2, exer_emb2, kn_emb2 = self._fused_embeddings()
 
         batch_exer_emb = exer_emb2[exer_id]  # 32 123
         batch_exer_vector = batch_exer_emb.repeat(1, batch_exer_emb.shape[1]).reshape(batch_exer_emb.shape[0],
@@ -346,8 +423,9 @@ class DisenGCD(nn.Module):
                                                                                    batch_stu_emb.shape[1])
 
         # get batch knowledge concept data
-        kn_vector = kn_emb2.repeat(batch_stu_emb.shape[0], 1).reshape(batch_stu_emb.shape[0], kn_emb.shape[0],
-                                                                     kn_emb.shape[1])
+        kn_vector = kn_emb2.repeat(batch_stu_emb.shape[0], 1).reshape(
+            batch_stu_emb.shape[0], kn_emb2.shape[0], kn_emb2.shape[1]
+        )
 
 
         # Cognitive diagnosis
@@ -366,17 +444,7 @@ class DisenGCD(nn.Module):
         """
         return nn.NLLLoss()(pred, label.long())
     def get_all_knowledge_emb(self):
-        all_stu_emb = self.stu_emb(self.index).to(self.device)
-        exer_emb = self.exer_emb(self.exer_index).to(self.device)
-        kn_emb = self.kn_emb(self.k_index).to(self.device)
-
-        all_emb = torch.cat((all_stu_emb, exer_emb, kn_emb), 0)
-        all_stu_emb1 = self.FusionLayer1(all_emb, self.node_type, self.map)
-        # Use same slice as forward(): knowledge_dim+exer_n as start
-        all_stu_emb2 = all_stu_emb1[self.knowledge_dim+self.exer_n:self.knowledge_dim+self.exer_n+self.stu_n, :]
-
-        exer_emb1, kn_emb1 = self.FusionLayer3(exer_emb, kn_emb)
-        exer_emb2, kn_emb2 = self.FusionLayer4(exer_emb, kn_emb1)
+        all_stu_emb2, _, kn_emb2 = self._fused_embeddings()
 
         # KSCD-style inner product: student and knowledge embeddings are in the
         # same K-dim space after graph fusion, so their dot product measures

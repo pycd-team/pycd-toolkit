@@ -153,6 +153,58 @@ def create_model(args, concept_count, exercise_count, user_count):
         
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
+    elif model_name == 'kan2cd':
+        from pycd.models.kan2cd import KAN2CD
+
+        model = KAN2CD(
+            n_students=user_count,
+            n_exercises=exercise_count,
+            n_concepts=concept_count
+        )
+
+        model_params = {
+            'grid_size': getattr(args, 'grid_size', 5),
+            'spline_order': getattr(args, 'spline_order', 3),
+            'scale_noise': getattr(args, 'scale_noise', 0.1),
+            'scale_base': getattr(args, 'scale_base', 1.0),
+            'scale_spline': getattr(args, 'scale_spline', 1.0),
+            'grid_eps': getattr(args, 'grid_eps', 0.02),
+            'lr': args.lr,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+
+
+    elif model_name == 'rmcd':
+        from pycd.models.rmcd import RMCD
+
+        model = RMCD(
+            student_num=user_count,
+            exercise_num=exercise_count,
+            knowledge_num=concept_count,
+            hetero_data=args.rmcd_graph,
+            emb_dim=getattr(args, 'emb_dim', 128),
+            num_layers=getattr(args, 'num_layers', 1),
+            num_experts=getattr(args, 'num_experts', 2),
+            moe_loss_weight=getattr(args, 'moe_loss_weight', 0.3),
+            edge_init_noise=getattr(args, 'edge_init_noise', 0.05),
+        )
+        model_params = {
+            'emb_dim': getattr(args, 'emb_dim', 128),
+            'num_layers': getattr(args, 'num_layers', 1),
+            'num_experts': getattr(args, 'num_experts', 2),
+            'moe_loss_weight': getattr(args, 'moe_loss_weight', 0.3),
+            'edge_init_noise': getattr(args, 'edge_init_noise', 0.05),
+            'lr': args.lr,
+            'batch_size': args.batch_size,
+            'epochs': args.epochs,
+            'fold': args.fold
+        }
+        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+
     elif model_name == 'rcd':  # Mingliang Hou, 2025-05-25, add the rcd model import.
         from pycd.models.rcd import RCD
         from data.graph_utils import construct_local_map,ensure_rcd_graph_files
@@ -188,7 +240,8 @@ def create_model(args, concept_count, exercise_count, user_count):
                     graph=args.graph_dict,
                     agg_type=args.agg_type,
                     cdm_type=args.cdm_type,
-                    khop=args.khop)
+                    khop=args.khop,
+                    legacy_graph_layers=getattr(args, 'legacy_graph_layers', False))
 
         # Build IGNet with adjacency matrix from training data
         model.build(args.np_train)
@@ -260,7 +313,18 @@ def create_model(args, concept_count, exercise_count, user_count):
         optimizer = None
 
     elif model_name == 'disengcd':
-        from pycd.models.disengcd import DisenGCD
+        if getattr(args, 'disengcd_legacy_junyi', False):
+            if getattr(args, 'dataset', None) != 'junyi':
+                raise ValueError('disengcd_legacy_junyi is restricted to Junyi experiments')
+            import warnings
+            warnings.warn(
+                'Experimental Junyi legacy replay: missing trained architecture '
+                'is initialized, not recovered. Validate against saved predictions.',
+                RuntimeWarning,
+            )
+            from pycd.models.disengcd_legacy_junyi import DisenGCD
+        else:
+            from pycd.models.disengcd import DisenGCD
         model = DisenGCD(args=args)
         model_params = {
             'lr': args.lr,
@@ -268,12 +332,17 @@ def create_model(args, concept_count, exercise_count, user_count):
             'epochs': args.epochs,
             'fold': args.fold
         }
+        architecture_parameters = model.FusionLayer1.alphas()
+        architecture_parameter_ids = {id(p) for p in architecture_parameters}
+        weight_parameters = [
+            p for p in model.parameters() if id(p) not in architecture_parameter_ids
+        ]
         optimizer = [
             torch.optim.Adam(
-                model.parameters(), lr=args.lr,
+                weight_parameters, lr=args.lr,
                 weight_decay=args.weight_decay,
             ),
-            torch.optim.Adam(model.FusionLayer1.alphas(), lr=args.alr),
+            torch.optim.Adam(architecture_parameters, lr=args.alr),
         ]
 
     elif model_name == 'orcdf':

@@ -385,11 +385,14 @@ class Attn(nn.Module):
 
 
 class SAGENet(nn.Module):
-    def __init__(self, dim, layers_num=2, type='mean', device='cpu', drop=True):
+    def __init__(self, dim, layers_num=2, type='mean', device='cpu', drop=True, legacy_graph_layers=False):
         super(SAGENet, self).__init__()
         self.drop = drop
         self.type = type
-        self.layers = nn.ModuleList()
+        # Historical checkpoints omitted these fixed, randomly initialized
+        # layers. Opt in only when replaying their original seed/construction
+        # order; default models keep all graph parameters registered.
+        self.layers = [] if legacy_graph_layers else nn.ModuleList()
         for i in range(layers_num):
             if type == 'mean':
                 self.layers.append(SAGEConv(in_feats=dim, out_feats=dim, aggregator_type=type).to(device))
@@ -427,7 +430,7 @@ class SAGENet(nn.Module):
 class IGNet(nn.Module):
     def __init__(self, stu_num, prob_num, know_num, dim, graph, norm_adj=None, inter_layers=3, hidden_dim=512,
                  device='cuda',
-                 gcnlayers=3, agg_type='mean', cdm_type='glif', khop=2):
+                 gcnlayers=3, agg_type='mean', cdm_type='glif', khop=2, legacy_graph_layers=False):
         super().__init__()
         self.stu_num = stu_num
         self.prob_num = prob_num
@@ -446,11 +449,11 @@ class IGNet(nn.Module):
         self.global_user = nn.Parameter(torch.zeros(size=(1, self.dim)))
         self.gcn_layers = gcnlayers
 
-        self.S_E_right = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop)
-        self.S_E_wrong = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop)
-        self.E_C_right = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop)
-        self.E_C_wrong = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop)
-        self.S_C = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop)
+        self.S_E_right = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop, legacy_graph_layers=legacy_graph_layers)
+        self.S_E_wrong = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop, legacy_graph_layers=legacy_graph_layers)
+        self.E_C_right = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop, legacy_graph_layers=legacy_graph_layers)
+        self.E_C_wrong = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop, legacy_graph_layers=legacy_graph_layers)
+        self.S_C = SAGENet(dim=self.dim, type=agg_type, device=device, layers_num=self.khop, legacy_graph_layers=legacy_graph_layers)
 
         self.attn_S = Attn(self.dim, attn_drop=0.2)
         self.attn_E_right = Attn(self.dim, attn_drop=0.2)
@@ -710,13 +713,14 @@ class IGNet(nn.Module):
 
 class ICDM(BaseCDModel):
     def __init__(self, stu_num, prob_num, know_num, dim=64, device='cuda:0', graph=None, gcn_layers=3, agg_type='mean',
-                 weight_reg=0.05, cdm_type='glif', khop=2):
+                 weight_reg=0.05, cdm_type='glif', khop=2, legacy_graph_layers=False):
         super(ICDM, self).__init__()
         self.net = None
         self.know_num = know_num
         self.prob_num = prob_num
         self.stu_num = stu_num
         self._device = device
+        self.legacy_graph_layers = legacy_graph_layers
         self.dim = dim
         self.agg_type = agg_type
         self.graph = graph
@@ -753,7 +757,8 @@ class ICDM(BaseCDModel):
 
         self.net = IGNet(stu_num=self.stu_num, prob_num=self.prob_num, know_num=self.know_num, dim=self.dim,
                         device=self._device, graph=self.graph, norm_adj=norm_adj, gcnlayers=self.gcn_layers,
-                        agg_type=self.agg_type, cdm_type=self.cdm_type, khop=self.khop)
+                        agg_type=self.agg_type, cdm_type=self.cdm_type, khop=self.khop,
+                        legacy_graph_layers=self.legacy_graph_layers)
         self.net = self.net.to(torch.float64)
 
     def forward(self, student_ids, exercise_ids, exercise_features=None):
@@ -775,3 +780,164 @@ class ICDM(BaseCDModel):
     def get_all_knowledge_emb(self):
         self.net.eval()
         return self.net.get_all_knowledge_emb()
+
+    def train(self, mode=True, *args, **kwargs):
+        """Support PyTorch mode switching and the historical training entry point."""
+        if isinstance(mode, bool) and not args and not kwargs:
+            return super().train(mode)
+        if isinstance(mode, bool) and 'np_train' in kwargs:
+            return self.fit(*args, **kwargs)
+        return self.fit(mode, *args, **kwargs)
+
+    def fit(self, np_train, np_val, np_test, q, batch_size, exp_dir, wandb_instance, epoch, lr):
+        """
+        Train the ICDM model.
+
+        Args:
+            np_train: Training data as numpy array [user_id, exer_id, score]
+            np_val: Validation data as numpy array
+            np_test: Test data as numpy array
+            q: Q-matrix as torch tensor
+            batch_size: Batch size for training
+            exp_dir: Directory to save experiment results
+            wandb_instance: WandB instance for logging (can be None)
+            epoch: Number of training epochs
+            lr: Learning rate
+
+        Returns:
+            test_auc, test_accuracy, test_rmse, test_f1, test_doa, best_loss, best_metric, best_epoch
+        """
+        from torch.utils.data import DataLoader, TensorDataset
+        from sklearn.metrics import accuracy_score, f1_score, mean_squared_error, roc_auc_score
+        from pycd.evaluate.metrics import doa as compute_doa
+        import os
+
+        device = self._device
+        self.net = self.net.to(device)
+        optimizer = torch.optim.Adam(self.parameters(), lr=lr)
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, mode='max', patience=3, factor=0.5)
+
+        best_metric = 0.0
+        best_epoch = 0
+        best_loss = float('inf')
+        patience_counter = 0
+        early_stop_patience = 5
+
+        # Prepare data loaders
+        train_tensor = torch.from_numpy(np_train).to(device)
+        val_tensor = torch.from_numpy(np_val).to(device)
+        test_tensor = torch.from_numpy(np_test).to(device)
+
+        train_dataset = TensorDataset(train_tensor)
+        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
+
+        for epoch_i in range(1, epoch + 1):
+            self.net.train()
+            epoch_losses = []
+
+            for batch_data in train_loader:
+                batch = batch_data[0]
+                student_id = batch[:, 0].long()
+                exer_id = batch[:, 1].long()
+                score = batch[:, 2].float()
+                knowledge_point = q[exer_id]
+
+                self._last_exer_ids = exer_id  # Set for loss computation
+                pred = self.net(student_id, exer_id, knowledge_point)
+                loss = self.loss(pred, score)
+
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+
+                self.apply_clipper()
+                epoch_losses.append(loss.item())
+
+            # Validation
+            self.net.eval()
+            with torch.no_grad():
+                val_student_id = val_tensor[:, 0].long()
+                val_exer_id = val_tensor[:, 1].long()
+                val_score = val_tensor[:, 2].float()
+                val_knowledge_point = q[val_exer_id]
+
+                val_pred = self.net(val_student_id, val_exer_id, val_knowledge_point)
+                val_pred_np = val_pred.detach().cpu().numpy()
+                val_score_np = val_score.detach().cpu().numpy()
+
+                val_auc = roc_auc_score(val_score_np, val_pred_np)
+                val_loss = sum(epoch_losses) / len(epoch_losses)
+
+            if scheduler:
+                scheduler.step(val_auc)
+
+            if wandb_instance:
+                import wandb
+                wandb.log({
+                    'train_loss': val_loss,
+                    'val_auc': val_auc,
+                    'epoch': epoch_i
+                })
+
+            print(f"Epoch {epoch_i}/{epoch} - Train Loss: {val_loss:.4f}, Val AUC: {val_auc:.4f}")
+
+            # Track best model
+            if val_auc > best_metric:
+                best_metric = val_auc
+                best_epoch = epoch_i
+                best_loss = val_loss
+                patience_counter = 0
+                # Save best model
+                torch.save(self.state_dict(), os.path.join(exp_dir, 'model.pth'))
+            else:
+                patience_counter += 1
+                if patience_counter >= early_stop_patience:
+                    print(f"Early stopping at epoch {epoch_i}")
+                    break
+
+        # Load best model for testing
+        if os.path.exists(os.path.join(exp_dir, 'model.pth')):
+            self.load_state_dict(torch.load(os.path.join(exp_dir, 'model.pth')))
+
+        # Test evaluation
+        self.net.eval()
+        with torch.no_grad():
+            test_student_id = test_tensor[:, 0].long()
+            test_exer_id = test_tensor[:, 1].long()
+            test_score = test_tensor[:, 2].float()
+            test_knowledge_point = q[test_exer_id]
+
+            test_pred = self.net(test_student_id, test_exer_id, test_knowledge_point)
+            test_pred_np = test_pred.detach().cpu().numpy()
+            test_score_np = test_score.detach().cpu().numpy()
+
+            test_auc = roc_auc_score(test_score_np, test_pred_np)
+            test_accuracy = accuracy_score(test_score_np, (test_pred_np >= 0.5).astype(int))
+            test_rmse = mean_squared_error(test_score_np, test_pred_np, squared=False)
+            test_f1 = f1_score(test_score_np, (test_pred_np >= 0.5).astype(int))
+
+        # Compute DOA
+        q_matrix = q.detach().cpu().numpy()
+        # Create DataFrame for DOA computation
+        import pandas as pd
+        test_df = pd.DataFrame({
+            'user_id': test_student_id.detach().cpu().numpy().astype(int),
+            'question_id': test_exer_id.detach().cpu().numpy().astype(int),
+            'correct': test_score_np.astype(int)
+        })
+        test_doa = compute_doa(self, q_matrix, test_df)
+
+        # Save test predictions (CSV format consistent with other models)
+        pred_file = os.path.join(exp_dir, 'test_predictions.txt')
+        test_user_ids = test_student_id.detach().cpu().numpy().astype(int)
+        test_exer_ids = test_exer_id.detach().cpu().numpy().astype(int)
+        test_labels = test_score_np.astype(int)
+        test_pred_labels = (test_pred_np >= 0.5).astype(int)
+        with open(pred_file, 'w') as f:
+            f.write("user_id,question_id,correct,predict_correct,predict_proba\n")
+            for i in range(len(test_pred_np)):
+                f.write(f"{test_user_ids[i]},{test_exer_ids[i]},{test_labels[i]},{test_pred_labels[i]},{test_pred_np[i]:.6f}\n")
+
+        print(f"Test AUC: {test_auc:.4f}, Accuracy: {test_accuracy:.4f}, RMSE: {test_rmse:.4f}, F1: {test_f1:.4f}, DOA: {test_doa:.4f}")
+
+        return test_auc, test_accuracy, test_rmse, test_f1, test_doa, best_loss, best_metric, best_epoch
