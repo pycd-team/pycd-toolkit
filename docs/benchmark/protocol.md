@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-PYCD fixes the evaluation protocol so that numbers are comparable across models and
+pyCD fixes the evaluation protocol so that numbers are comparable across models and
 cannot be tuned on the test set.
 
 ## Splits

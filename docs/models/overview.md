@@ -38,7 +38,7 @@ sweep configuration yet. RMCD callers must provide the training graph as
 - **ORCDF**: H. Qian et al. ORCDF: an oversmoothing-resistant cognitive diagnosis framework for student learning in online education systems. *KDD*, 2024.
 - **DisenGCD**: S. Yang et al. DisenGCD: a meta multigraph-assisted disentangled graph learning framework for cognitive diagnosis. *NeurIPS*, 2024.
 - **RMCD**: IJCAI, 2026. Adapted from the authors' implementation at <https://github.com/swu-qjw-lab/code/tree/main/RMCD>.
-- **KAN2CD**: Kolmogorov-Arnold network based cognitive diagnosis; see {mod}`pycd.models.kan2cd`.
+- **KAN2CD**: Kolmogorov-Arnold network based cognitive diagnosis. *IJCAI*, 2025.
 
 ## Default hyper-parameters
 

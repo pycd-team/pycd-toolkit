@@ -1,6 +1,6 @@
 # Installation
 
-PYCD requires Python 3.8 or later and PyTorch 1.7 or later.
+pyCD requires Python 3.8 or later and PyTorch 1.7 or later.
 
 ## From source
 

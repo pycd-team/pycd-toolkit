@@ -1,6 +1,6 @@
 # Hyper-parameter sweeps
 
-PYCD uses [Weights & Biases sweeps](https://docs.wandb.ai/guides/sweeps) for
+pyCD uses [Weights & Biases sweeps](https://docs.wandb.ai/guides/sweeps) for
 hyper-parameter search. Install the `wandb` extra first (`pip install -e ".[wandb]"`).
 
 ## Credentials
