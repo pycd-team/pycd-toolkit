@@ -1,13 +1,23 @@
-from setuptools import setup, find_packages
+from pathlib import Path
+
+from setuptools import find_packages, setup
+
+here = Path(__file__).parent
 
 setup(
     name="pycd",
     version="0.1.0",
-    description="A Python library for Cognitive Diagnosis models in intelligent education",
+    description="A benchmark and library of cognitive diagnosis models for intelligent education",
+    long_description=(here / "README.md").read_text(encoding="utf-8"),
+    long_description_content_type="text/markdown",
     author="lycyhrc",
     url="https://github.com/lycyhrc/PYCD",
+    project_urls={
+        "Documentation": "https://pycd.readthedocs.io",
+        "Source": "https://github.com/lycyhrc/PYCD",
+    },
     license="MIT",
-    packages=find_packages(exclude=("reproduction", "reproduction.*")),
+    packages=find_packages(include=("pycd", "pycd.*")),
     python_requires=">=3.8",
     install_requires=[
         "torch>=1.7.0",
@@ -19,6 +29,17 @@ setup(
         "joblib",
         "scipy",
     ],
+    extras_require={
+        # ICDM, RCD and DisenGCD graph construction
+        "graph": ["dgl", "networkx"],
+        # RMCD
+        "pyg": ["torch_geometric"],
+        # Hyper-parameter sweeps and experiment tracking (examples/)
+        "wandb": ["wandb"],
+        # Analysis scripts under examples/analysis
+        "analysis": ["matplotlib"],
+        "test": ["pytest"],
+    },
     classifiers=[
         "Development Status :: 3 - Alpha",
         "Intended Audience :: Science/Research",

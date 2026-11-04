@@ -1,7 +1,18 @@
+# Core dependencies (same as setup.py install_requires)
 torch>=1.7.0
 numpy
 pandas
 tqdm
 scikit-learn
 PyYAML
-EduCDM
+joblib
+scipy
+
+# Optional: graph-based models (ICDM, RCD, DisenGCD) - install a DGL build matching your torch/CUDA
+dgl
+networkx
+# Optional: RMCD
+torch_geometric
+# Optional: sweeps and analysis scripts in examples/
+wandb
+matplotlib
