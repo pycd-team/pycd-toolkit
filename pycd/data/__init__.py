@@ -7,8 +7,8 @@ from .dataset import (
 from .utils import batch_convert_to_rcd_json
 
 _OPTIONAL_EXPORTS = {
-    "construct_local_map": ("data.graph_utils", "construct_local_map"),
-    "ensure_rcd_graph_files": ("data.graph_utils", "ensure_rcd_graph_files"),
+    "construct_local_map": ("pycd.data.graph_utils", "construct_local_map"),
+    "ensure_rcd_graph_files": ("pycd.data.graph_utils", "ensure_rcd_graph_files"),
 }
 
 __all__ = [
@@ -29,4 +29,4 @@ def __getattr__(name):
             raise ModuleNotFoundError(
                 f"{name} requires optional dependencies that are not installed ({exc})."
             ) from exc
-    raise AttributeError(f"module 'data' has no attribute '{name}'")
+    raise AttributeError(f"module 'pycd.data' has no attribute '{name}'")

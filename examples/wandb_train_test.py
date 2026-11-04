@@ -8,18 +8,19 @@ import numpy as np
 from argparse import Namespace
 from pycd.preprocess.utils import set_seed
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
-from data.dataset import CDMDataset, RCDDataset, load_question_mapping, load_q_matrix
+from pycd.data.dataset import CDMDataset, RCDDataset, load_question_mapping, load_q_matrix
 from pycd.train.trainer import Trainer, EarlyStopping
 from pycd.evaluate.metrics import accuracy, auc, rmse,doa
 from torch.utils.data import DataLoader
 from pycd.models.init_model import create_model
-from data.utils import batch_convert_to_rcd_json
+from pycd.data.utils import batch_convert_to_rcd_json
 from wandb_utils import (
     init_wandb_run, log_metrics, 
     log_model, finish_run, collect_hyperparams, WandbTrainer,
     save_test_predictions, cleanup_experiment_dir
 )
-from data.graph_utils import construct_local_map,construct_kc_kc_graph,construct_kc_ques_graph,process_edge,construct_stu_ques_graph,disengcd_get_file
+
+
 def process_common_args(args_or_dict, model_name=None):
     """
     Process common arguments and fill in default values.
@@ -162,6 +163,11 @@ def main(params):
             params['exer_n'] = len(question2idx)
             params['knowledge_n'] = concept_count
             print("DisenGCD: building meta multigraph structure...")
+            # Imported here so that non-graph models run without DGL installed.
+            from pycd.data.graph_utils import (
+                construct_local_map, construct_kc_kc_graph, construct_kc_ques_graph,
+                process_edge, construct_stu_ques_graph, disengcd_get_file,
+            )
             train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
             valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
             test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)

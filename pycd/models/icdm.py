@@ -921,7 +921,7 @@ class ICDM(BaseCDModel):
 
             test_auc = roc_auc_score(test_score_np, test_pred_np)
             test_accuracy = accuracy_score(test_score_np, (test_pred_np >= 0.5).astype(int))
-            test_rmse = mean_squared_error(test_score_np, test_pred_np, squared=False)
+            test_rmse = float(np.sqrt(mean_squared_error(test_score_np, test_pred_np)))
             test_f1 = f1_score(test_score_np, (test_pred_np >= 0.5).astype(int))
 
         # Compute DOA

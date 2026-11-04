@@ -1,6 +1,6 @@
 """Model exports for pycd.
 
-Some models (e.g. ICDM) rely on optional third-party dependencies.
+Some models (e.g. ICDM, RMCD) rely on optional third-party dependencies.
 To keep `import pycd` usable in minimal environments, those models are loaded lazily.
 """
 
@@ -17,9 +17,11 @@ from .rcd import RCD
 from .disengcd import DisenGCD
 from .hypercdm import HyperCDM
 from .orcdf import ORCDF
+from .kan2cd import KAN2CD
 
 _LAZY_MODELS = {
     "ICDM": ("pycd.models.icdm", "ICDM"),
+    "RMCD": ("pycd.models.rmcd", "RMCD"),
 }
 
 
@@ -36,6 +38,8 @@ __all__ = [
     "DisenGCD",
     "HyperCDM",
     "ORCDF",
+    "KAN2CD",
+    "RMCD",
 ]
 
 

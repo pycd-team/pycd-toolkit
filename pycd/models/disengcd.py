@@ -578,17 +578,16 @@ def crop_tensors_to_smallest_square(tensor1: np.ndarray, tensor2: np.ndarray) ->
     Crops two NumPy tensors to their common smallest square shape (n x n).
     Cropping starts from the top-left corner of the tensors.
 
-    Parameters:
-    tensor1 (np.ndarray): The first NumPy tensor.
-    tensor2 (np.ndarray): The second NumPy tensor.
+    Args:
+        tensor1 (np.ndarray): The first NumPy tensor.
+        tensor2 (np.ndarray): The second NumPy tensor.
 
     Returns:
-    tuple[np.ndarray, np.ndarray]: A tuple containing the two cropped tensors.
-                                    Both tensors will have shape (n, n, ...),
-                                    where '...' represents any original extra dimensions.
+        tuple[np.ndarray, np.ndarray]: The two cropped tensors. Both have shape
+        (n, n, ...), where '...' represents any original extra dimensions.
 
     Raises:
-    ValueError: If either tensor has fewer than 2 dimensions.
+        ValueError: If either tensor has fewer than 2 dimensions.
     """
     if tensor1.ndim < 2 or tensor2.ndim < 2:
         raise ValueError("Both tensors must have at least 2 dimensions (e.g., height and width).")
@@ -618,23 +617,25 @@ def expand_sparse_to_target_dims_torch(
     The newly added rows and columns are implicit in the sparse representation (i.e., no corresponding non-zero elements).
     The positions and values of the original non-zero elements remain unchanged.
 
-    Parameters:
-    tensor_sparse (torch.Tensor): The input n1*n2 PyTorch COO sparse tensor.
-                                  Must be of type torch.sparse_coo_tensor.
-    target_shape (Tuple[int, int]): The target shape (m1, m2).
-                                    m1 must be >= n1 (original height), m2 must be >= n2 (original width).
+    Args:
+        tensor_sparse (torch.Tensor): The input n1*n2 PyTorch COO sparse tensor.
+            Must be of type torch.sparse_coo_tensor.
+        target_shape (Tuple[int, int]): The target shape (m1, m2). m1 must be
+            >= n1 (original height), m2 must be >= n2 (original width).
 
     Returns:
-    torch.Tensor: The expanded m1*m2 COO sparse tensor, on the same device as the input tensor,
-                  and with the same value data type.
+        torch.Tensor: The expanded m1*m2 COO sparse tensor, on the same device
+        as the input tensor, and with the same value data type.
 
     Raises:
-    TypeError: If tensor_sparse is not a PyTorch tensor, is not a sparse tensor,
-               is not in COO format, or if target_shape is not a tuple containing two integers.
-    ValueError: If the input tensor is not two-dimensional,
-                or if any dimension of target_shape is negative,
-                or if any dimension of target_shape is smaller than the corresponding dimension of the original sparse tensor.
-    RuntimeError: If tensor_sparse is not coalesced and its indices cannot be accessed (although the function will attempt to coalesce).
+        TypeError: If tensor_sparse is not a PyTorch tensor, is not a sparse
+            tensor, is not in COO format, or if target_shape is not a tuple
+            containing two integers.
+        ValueError: If the input tensor is not two-dimensional, if any dimension
+            of target_shape is negative, or if any dimension of target_shape is
+            smaller than the corresponding dimension of the original sparse tensor.
+        RuntimeError: If tensor_sparse is not coalesced and its indices cannot be
+            accessed (although the function will attempt to coalesce).
     """
     # --- Input Validation ---
     if not isinstance(tensor_sparse, torch.Tensor):
@@ -704,13 +705,13 @@ def expand_sparse_to_dense_tensor_dims_torch(
     Expands a PyTorch COO sparse tensor to the same dimensions as another (typically dense) tensor.
     This is a helper function that calls expand_sparse_to_target_dims_torch.
 
-    Parameters:
-    tensor_sparse (torch.Tensor): The input n1*n2 PyTorch COO sparse tensor.
-    target_dense_tensor (torch.Tensor): The target tensor (typically dense),
-                                        whose shape (m1, m2) will be used as the expansion target.
+    Args:
+        tensor_sparse (torch.Tensor): The input n1*n2 PyTorch COO sparse tensor.
+        target_dense_tensor (torch.Tensor): The target tensor (typically dense),
+            whose shape (m1, m2) will be used as the expansion target.
 
     Returns:
-    torch.Tensor: The expanded m1*m2 COO sparse tensor.
+        torch.Tensor: The expanded m1*m2 COO sparse tensor.
     """
     if not isinstance(target_dense_tensor, torch.Tensor):
         raise TypeError("target_dense_tensor must be a PyTorch tensor.")

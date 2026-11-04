@@ -8,7 +8,7 @@ import numpy as np
 from typing import List
 import scipy as sp
 import pickle
-from data.dataset import load_q_matrix,load_question_mapping
+from pycd.data.dataset import load_q_matrix,load_question_mapping
 
 def ensure_rcd_graph_files(dataset_name: str, data_dir: str = "data"):
     """Ensure the specific graph files required by the RCD model exist"""

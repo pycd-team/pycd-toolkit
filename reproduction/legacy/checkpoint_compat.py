@@ -9,7 +9,7 @@ import scipy.sparse as sparse
 def prepare_disengcd_graph(params, data_dir, users, exercises, concepts):
     """Reuse saved graphs with the square/crop semantics of the training code."""
     import torch
-    from data.graph_utils import construct_local_map
+    from pycd.data.graph_utils import construct_local_map
     from pycd.models.disengcd import normalize_row, sparse_mx_to_torch_sparse_tensor
 
     data_dir = Path(data_dir)
