@@ -133,14 +133,12 @@ MODEL_FAMILIES = {
     'Classical': ['irt', 'mirt', 'dina'],
     'Neural': ['neuralcdm', 'kancd', 'kscd'],
     'Graph': ['rcd', 'icdm', 'orcdf', 'disengcd', 'hypercdm'],
-    'Symbolic': ['scd'],
 }
 
 FAMILY_COLORS = {
     'Classical': '#4C72B0',
     'Neural': '#DD8452',
     'Graph': '#55A868',
-    'Symbolic': '#C44E52',
 }
 
 MODEL_COLORS = {}

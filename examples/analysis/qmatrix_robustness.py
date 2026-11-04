@@ -41,7 +41,7 @@ from analysis_utils import (
 )
 
 # Models with custom training loops not supported here
-SKIP_MODELS = {'scd', 'rcd', 'disengcd'}
+SKIP_MODELS = {'rcd', 'disengcd'}
 
 # Default hyperparameters per model
 MODEL_DEFAULTS = {

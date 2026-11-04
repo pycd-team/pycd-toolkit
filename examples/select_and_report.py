@@ -1,0 +1,254 @@
+#!/usr/bin/env python
+"""Select runs by validation AUC and report their test metrics.
+
+Test metrics are never used for selection. The rule is fixed in code so the
+reported numbers do not depend on how runs are sorted in the W&B UI:
+
+1. Only runs in state ``finished`` with a validation score and ``test_auc``
+   are eligible. Everything else is listed in the exclusion file.
+2. The validation score is the best validation AUC over epochs, i.e. the score
+   of the checkpoint that was restored and tested. It is read from the
+   ``best_valid_auc`` summary key; for older runs that did not log it, it is
+   recovered as the maximum of the per-epoch ``val_metric`` / ``valid_auc`` /
+   ``val_auc`` history (the summary value of those keys is the *last* epoch,
+   which is not the tested checkpoint, so it is never used).
+3. Ties on the validation score are broken by the earlier ``created_at``,
+   then by run id.
+
+Two selection protocols are supported; pick one before looking at test results
+and state it in the paper:
+
+* ``per_fold`` (default): for every (dataset, model, fold), pick the run with
+  the highest validation score. Hyperparameters and seed may differ per fold.
+* ``mean_over_folds``: for every (dataset, model), pick one configuration
+  (hyperparameters and seed) by its mean validation score over folds; only
+  configurations that were run on every fold are eligible.
+
+In both cases the reported std is the spread across folds, not across seeds.
+
+Usage:
+    python select_and_report.py --project <entity>/<project> \
+        [--datasets assist2009,math1] [--models irt,mirt] \
+        [--protocol per_fold|mean_over_folds] [--out_dir selection]
+"""
+import argparse
+import json
+import math
+import os
+from collections import defaultdict
+
+VALID_SUMMARY_KEY = 'best_valid_auc'
+VALID_HISTORY_KEYS = ('valid_auc', 'val_metric', 'val_auc')
+TEST_KEYS = ('test_auc', 'test_acc', 'test_rmse', 'test_doa')
+
+# Config keys that do not define a configuration (used by mean_over_folds).
+NON_HPARAM_KEYS = {
+    'fold', 'device', 'save_dir', 'data_dir', 'base_dir', 'use_wandb',
+    'project_name', 'run_name', 'ckpt_path',
+}
+
+
+def _is_number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and not math.isnan(x)
+
+
+def valid_score(summary, history=None):
+    """Return (score, source) for a run, or (None, reason) if unavailable.
+
+    ``history`` is an optional callable returning an iterable of per-step dicts;
+    it is only called when the summary has no ``best_valid_auc``.
+    """
+    value = summary.get(VALID_SUMMARY_KEY)
+    if _is_number(value):
+        return float(value), f'summary.{VALID_SUMMARY_KEY}'
+    if history is None:
+        return None, 'no best_valid_auc and no history'
+    best = {}
+    for row in history():
+        for key in VALID_HISTORY_KEYS:
+            v = row.get(key)
+            if _is_number(v) and (key not in best or v > best[key]):
+                best[key] = float(v)
+    for key in VALID_HISTORY_KEYS:
+        if key in best:
+            return best[key], f'max(history.{key})'
+    return None, 'no validation metric in history'
+
+
+def normalize_run(run_id, name, state, created_at, config, summary, history=None):
+    """Build the record used for selection, or (None, reason) if ineligible."""
+    base = {
+        'run_id': run_id,
+        'run_name': name,
+        'created_at': created_at or '',
+        'dataset': config.get('dataset'),
+        'model': config.get('model_name'),
+        'fold': config.get('fold'),
+        'seed': config.get('seed'),
+    }
+    if state != 'finished':
+        return None, dict(base, reason=f'state={state}')
+    for key in ('dataset', 'model', 'fold'):
+        if base[key] is None:
+            return None, dict(base, reason=f'config has no {key}')
+    if not _is_number(summary.get('test_auc')):
+        return None, dict(base, reason='no test_auc')
+    score, source = valid_score(summary, history)
+    if score is None:
+        return None, dict(base, reason=source)
+    record = dict(base)
+    record['valid_auc'] = score
+    record['valid_source'] = source
+    record['best_epoch'] = summary.get('best_epoch')
+    for key in TEST_KEYS:
+        record[key] = summary.get(key)
+    record['ckpt_path'] = summary.get('ckpt_path')
+    record['hparams'] = {k: v for k, v in sorted(config.items())
+                         if k not in NON_HPARAM_KEYS and not str(k).startswith('_')}
+    return record, None
+
+
+def _rank_key(rec):
+    # Higher validation first, then earlier creation, then run id.
+    return (-rec['valid_auc'], rec['created_at'], rec['run_id'])
+
+
+def select_per_fold(records):
+    groups = defaultdict(list)
+    for rec in records:
+        groups[(rec['dataset'], rec['model'], rec['fold'])].append(rec)
+    selected = []
+    for key in sorted(groups, key=lambda k: tuple(str(x) for x in k)):
+        best = sorted(groups[key], key=_rank_key)[0]
+        selected.append(dict(best, n_candidates=len(groups[key])))
+    return selected
+
+
+def select_mean_over_folds(records):
+    by_model = defaultdict(list)
+    for rec in records:
+        by_model[(rec['dataset'], rec['model'])].append(rec)
+
+    selected = []
+    for (dataset, model) in sorted(by_model, key=lambda k: tuple(str(x) for x in k)):
+        recs = by_model[(dataset, model)]
+        all_folds = sorted({r['fold'] for r in recs}, key=str)
+        configs = defaultdict(dict)  # config_key -> fold -> best run on that fold
+        for rec in sorted(recs, key=_rank_key):
+            ckey = json.dumps(rec['hparams'], sort_keys=True, default=str)
+            configs[ckey].setdefault(rec['fold'], rec)
+        complete = {k: v for k, v in configs.items() if set(v) == set(all_folds)}
+        if not complete:
+            print(f'[warn] {dataset}/{model}: no configuration covers all folds {all_folds}; skipped')
+            continue
+
+        def config_rank(item):
+            ckey, per_fold = item
+            mean_valid = sum(r['valid_auc'] for r in per_fold.values()) / len(per_fold)
+            first_created = min(r['created_at'] for r in per_fold.values())
+            return (-mean_valid, first_created, ckey)
+
+        ckey, per_fold = sorted(complete.items(), key=config_rank)[0]
+        mean_valid = sum(r['valid_auc'] for r in per_fold.values()) / len(per_fold)
+        for fold in all_folds:
+            selected.append(dict(per_fold[fold], config_mean_valid_auc=mean_valid,
+                                 n_candidates=len(complete)))
+    return selected
+
+
+def summarize(selected):
+    groups = defaultdict(list)
+    for rec in selected:
+        groups[(rec['dataset'], rec['model'])].append(rec)
+    rows = []
+    for (dataset, model) in sorted(groups, key=lambda k: tuple(str(x) for x in k)):
+        recs = groups[(dataset, model)]
+        row = {'dataset': dataset, 'model': model, 'n_folds': len(recs)}
+        for key in ('valid_auc',) + TEST_KEYS:
+            vals = [float(r[key]) for r in recs if _is_number(r.get(key))]
+            if vals:
+                mean = sum(vals) / len(vals)
+                std = math.sqrt(sum((v - mean) ** 2 for v in vals) / (len(vals) - 1)) if len(vals) > 1 else 0.0
+                row[f'{key}_mean'] = mean
+                row[f'{key}_std'] = std
+        rows.append(row)
+    return rows
+
+
+def fetch_records(project, datasets=None, models=None):
+    import wandb
+    api = wandb.Api()
+    records, excluded = [], []
+    for run in api.runs(project):
+        config = {k: v for k, v in run.config.items()}
+        if datasets and config.get('dataset') not in datasets:
+            continue
+        if models and config.get('model_name') not in models:
+            continue
+        summary = dict(run.summary)
+        history = lambda run=run: run.scan_history(keys=None)
+        rec, exc = normalize_run(run.id, run.name, run.state, run.created_at,
+                                 config, summary, history)
+        if rec is not None:
+            records.append(rec)
+        else:
+            excluded.append(exc)
+    return records, excluded
+
+
+def _write_csv(path, rows):
+    import csv
+    if not rows:
+        open(path, 'w').close()
+        return
+    fields = []
+    for row in rows:
+        for k in row:
+            if k not in fields:
+                fields.append(k)
+    with open(path, 'w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: (json.dumps(v, sort_keys=True, default=str) if isinstance(v, dict) else v)
+                             for k, v in row.items()})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--project', required=True, help='W&B path, e.g. entity/pycd-experiments')
+    parser.add_argument('--datasets', default=None, help='comma-separated filter')
+    parser.add_argument('--models', default=None, help='comma-separated filter (model_name)')
+    parser.add_argument('--protocol', choices=['per_fold', 'mean_over_folds'], default='per_fold')
+    parser.add_argument('--out_dir', default='selection')
+    args = parser.parse_args()
+
+    datasets = set(args.datasets.split(',')) if args.datasets else None
+    models = set(args.models.split(',')) if args.models else None
+    records, excluded = fetch_records(args.project, datasets, models)
+    if args.protocol == 'per_fold':
+        selected = select_per_fold(records)
+    else:
+        selected = select_mean_over_folds(records)
+    summary = summarize(selected)
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    _write_csv(os.path.join(args.out_dir, 'selected_runs.csv'), selected)
+    _write_csv(os.path.join(args.out_dir, 'summary.csv'), summary)
+    _write_csv(os.path.join(args.out_dir, 'excluded_runs.csv'), excluded)
+    with open(os.path.join(args.out_dir, 'selection_meta.json'), 'w') as f:
+        json.dump({'project': args.project, 'protocol': args.protocol,
+                   'n_eligible': len(records), 'n_excluded': len(excluded),
+                   'n_selected': len(selected)}, f, indent=2)
+
+    print(f'eligible runs: {len(records)}, excluded: {len(excluded)}, selected: {len(selected)} '
+          f'(protocol={args.protocol})')
+    for row in summary:
+        print(f"{row['dataset']:>12} {row['model']:>10}  folds={row['n_folds']}  "
+              f"valid={row.get('valid_auc_mean', float('nan')):.4f}  "
+              f"test_auc={row.get('test_auc_mean', float('nan')):.4f}±{row.get('test_auc_std', float('nan')):.4f}")
+    print(f'written to {args.out_dir}/')
+
+
+if __name__ == '__main__':
+    main()

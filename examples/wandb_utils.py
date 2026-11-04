@@ -292,15 +292,6 @@ class WandbTrainer:
                 except TypeError:
                     self.trainer.scheduler.step()
 
-            # Log to wandb without affecting training
-            if self.wandb:
-                self.log_metrics({
-                    'epoch': epoch,
-                    'train_loss': train_loss,
-                    'val_metric': val_metric,
-                    'lr': current_lr
-                })
-
             improved = (best_metric is None or val_metric > best_metric)
             if improved:
                 best_metric = val_metric
@@ -308,6 +299,23 @@ class WandbTrainer:
                 # Save best model checkpoint
                 if self.trainer.ckpt_path:
                     torch.save(self.trainer.model.state_dict(), self.trainer.ckpt_path)
+
+            # Log to wandb without affecting training.
+            # `best_valid_auc` is the sweep objective and the model-selection key:
+            # it is the validation AUC of the checkpoint that is restored and tested.
+            # `val_metric` is kept for backward compatibility with older dashboards.
+            if self.wandb:
+                self.log_metrics({
+                    'epoch': epoch,
+                    'train_loss': train_loss,
+                    'valid_auc': val_metric,
+                    'val_metric': val_metric,
+                    'best_valid_auc': best_metric,
+                    'best_epoch': best_epoch,
+                    'lr': current_lr
+                })
+                self.wandb.run.summary['best_valid_auc'] = best_metric
+                self.wandb.run.summary['best_epoch'] = best_epoch
 
             print(f"[Epoch {epoch}] Train Loss: {train_loss:.4f}, Val Metric: {val_metric:.16f}")
             if improved and self.trainer.ckpt_path:

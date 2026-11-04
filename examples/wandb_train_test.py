@@ -148,30 +148,6 @@ def main(params):
             valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
             test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
 
-        elif params['model_name'] == 'scd':
-            train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
-            valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
-            test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
-            params['train_size'] = len(train_ds)
-            params['train_loader'] = DataLoader(train_ds, batch_size=params['batch_size'], shuffle=True)
-            params['valid_loader'] = DataLoader(valid_ds, batch_size=params['batch_size'])
-            params['test_loader'] = DataLoader(test_ds, batch_size=params['batch_size'])
-            params['q_matrix'] = q_matrix
-
-            args = Namespace(**params)
-            model, model_params, optimizer = create_model(args, concept_count, len(question2idx), user_count)
-
-            exp_dir = get_experiment_dir(params['save_dir'], params['model_name'], params['dataset'], params=model_params, seed=params['seed'])
-            save_experiment_config(exp_dir, params['model_name'], params['dataset'], model_params)
-            ckpt_path = os.path.join(exp_dir, 'model.pth')
-
-            test_auc, test_accuracy, test_f1, _, best_metric, best_epoch = model.train(epochs=params['interaction_epochs'], nn_epochs=params['parameter_epochs'],
-                                                                                                   dir=exp_dir, lr=params['lr'], population_size=params['population_size'],
-                                                                                                   ngen=params['ngen'], cxpb=params['cxpb'], mutpb=params['mutpb'], wandb_instance=wandb)
-
-            results = standardization(wandb, exp_dir, model_params, params, test_auc, test_accuracy, ckpt_path, best_metric, best_epoch, f1_=test_f1)
-            return results
-        
         elif params['model_name'] == 'hypercdm':
             print("HyperCDM: building hypergraph structure...")
             from pycd.models.hypercdm import HyperCDM, extract_response_logs, build_r_matrix
@@ -341,9 +317,13 @@ def main(params):
         print(f"Model saved to: {ckpt_path}")
 
     print(f"Evaluating fold {fold} on test set...")
-    test_auc = trainer.eval_epoch(test_loader, lambda m,t, p,pa: auc(m,t, p,pa))
-    test_acc = trainer.eval_epoch(test_loader, lambda m,t, p,pa: accuracy(m,t, p,pa))
-    test_rmse = trainer.eval_epoch(test_loader, lambda m,t, p,pa: rmse(m,t, p,pa))
+    # One inference pass; all response metrics are computed from the same predictions.
+    test_metrics = trainer.eval_epoch(test_loader, lambda m, t, p, pa: {
+        'auc': auc(m, t, p, pa),
+        'acc': accuracy(m, t, p, pa),
+        'rmse': rmse(m, t, p, pa),
+    })
+    test_auc, test_acc, test_rmse = test_metrics['auc'], test_metrics['acc'], test_metrics['rmse']
     test_doa = doa(model, q_matrix, test_csv)
 
     print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
@@ -379,6 +359,9 @@ def main(params):
             'test_doa': test_doa,
             'ckpt_path': ckpt_path
         })
+        # Selection key for sweeps and select_and_report.py (see wandb_utils.WandbTrainer).
+        wandb.run.summary['best_valid_auc'] = best_valid_auc
+        wandb.run.summary['best_epoch'] = best_epoch
 
     cleanup_experiment_dir(exp_dir)
 
@@ -386,52 +369,3 @@ def main(params):
         finish_run(wandb)
 
     return final_results
-
-def standardization(wandb, exp_dir, model_params, params, auc_, accuracy_, ckpt_path, best_metric, best_epoch, rmse_=None, f1_=None, doa_=None):
-    """Standardize results for models with custom training loops (SCD)."""
-    fold = params['fold']
-    if wandb:
-        from wandb_utils import collect_hyperparams
-        hyperparams = collect_hyperparams(params, model_params)
-        wandb.config.update(hyperparams)
-        print(f"Logged hyperparams to wandb: {', '.join(hyperparams.keys())}")
-
-    print(f"Evaluating fold {fold} on test set...")
-
-    if params['model_name'] =='scd':
-        print(f"Fold {fold} Test AUC: {auc_:.4f}, Test Accuracy: {accuracy_:.4f}, Test F1: {f1_:.4f}")
-    
-    results = {
-        'fold': fold,
-        'test_auc': auc_,
-        'test_acc': accuracy_,
-        'test_rmse': rmse_,
-        'test_f1': f1_,
-        'test_doa': doa_,
-        'best_valid_auc': best_metric,
-        'best_epoch': best_epoch,
-        'model_params': model_params
-    }
-
-    if wandb:
-        if not os.path.exists(ckpt_path):
-            print(f"error: cannot save model file")
-            return None
-        else:
-            file_size = os.path.getsize(ckpt_path)
-            print(f"model file size: {file_size} bytes, save success")
-            
-        log_metrics(wandb, {
-            'test_auc': auc_,
-            'test_acc': accuracy_,
-            'test_rmse': rmse_,
-            'test_f1': f1_,
-            'test_doa': doa_,
-            'ckpt_path': ckpt_path
-        })
-    cleanup_experiment_dir(exp_dir)
-    
-    if wandb:
-        finish_run(wandb)
-
-    return results

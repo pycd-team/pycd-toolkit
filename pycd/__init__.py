@@ -18,13 +18,12 @@ from .evaluate import accuracy, auc, rmse, doa
 
 _OPTIONAL_EXPORTS = {
     "ICDM": ("pycd.models", "ICDM"),
-    "SymbolicCDM": ("pycd.models", "SymbolicCDM"),
 }
 
 __all__ = [
     "BaseCDModel",
     "NeuralCDM", "IRT", "MIRT", "DINA", "KaNCD", "KSCD",
-    "RCD", "ICDM", "SymbolicCDM", "DisenGCD", "HyperCDM", "ORCDF",
+    "RCD", "ICDM", "DisenGCD", "HyperCDM", "ORCDF",
     "Trainer", "Trainer4DisenGCD",
     "accuracy", "auc", "rmse", "doa",
 ]

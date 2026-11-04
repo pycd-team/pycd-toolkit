@@ -3,7 +3,7 @@ program: example_kscd.py
 method: bayes
 metric:
   goal: maximize
-  name: valid_metric
+  name: best_valid_auc
 parameters:
   model_name:
     values: ["kscd"]
