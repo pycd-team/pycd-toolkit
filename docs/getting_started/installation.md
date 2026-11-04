@@ -37,7 +37,7 @@ DGL and PyTorch Geometric publish wheels per PyTorch/CUDA version. If the `graph
 [the DGL guide](https://www.dgl.ai/pages/start.html) and
 [the PyG guide](https://pytorch-geometric.readthedocs.io/en/latest/install/installation.html).
 
-All other models (IRT, MIRT, DINA, NeuralCDM, KaNCD, KSCD, HyperCDM, ORCDF, KAN2CD)
+All other models (IRT, MIRT, DINA, NeuralCDM, KaNCD, KSCD, KAN2CD, ORCDF)
 run with the core dependencies only.
 
 ## Check the installation

@@ -13,10 +13,10 @@ Cognitive Diagnosis Models* (NeurIPS 2026, Datasets and Benchmarks Track); see
 
 **Highlights**
 
-- 13 cognitive diagnosis models, from classical psychometric models (IRT, MIRT, DINA)
+- 12 cognitive diagnosis models, from classical psychometric models (DINA, IRT, MIRT)
   to recent neural and graph-based models.
-- Preprocessing scripts for 14 public and proprietary educational datasets, with a
-  unified output format and 5-fold cross-validation splits.
+- Preprocessing for 7 public datasets (FrcSub, Math1, Math2, ASSISTments 2009/2012,
+  Junyi, XES3G5M), with a unified output format and 5-fold cross-validation splits.
 - Standard metrics: AUC, accuracy, RMSE and degree of agreement (DOA).
 - Hyper-parameter search with Weights & Biases sweeps, and a selection script that
   chooses runs by validation AUC only, never by test metrics.

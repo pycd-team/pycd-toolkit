@@ -149,13 +149,6 @@ def main(params):
             valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
             test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
 
-        elif params['model_name'] == 'hypercdm':
-            print("HyperCDM: building hypergraph structure...")
-            from pycd.models.hypercdm import HyperCDM, extract_response_logs, build_r_matrix
-            train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
-            valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
-            test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
-
         elif params['model_name'] == 'disengcd':
             from pycd.models.disengcd import sparse_mx_to_torch_sparse_tensor,normalize_row,normalize_sym,crop_tensors_to_smallest_square
             import numpy as np
@@ -228,13 +221,6 @@ def main(params):
         len(question2idx), 
         user_count
     )
-
-    #hypercdm build graph
-    if params['model_name'] == 'hypercdm':
-        response_logs = extract_response_logs(train_ds)
-        r_matrix = build_r_matrix(train_ds, user_count, len(question2idx))
-        model.hyper_build(response_logs, q_matrix, r_matrix)
-        optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=0.0005)
 
     # ORCDF  build graph
     if params["model_name"] == "orcdf":

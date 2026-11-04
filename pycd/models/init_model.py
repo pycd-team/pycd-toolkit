@@ -261,31 +261,6 @@ def create_model(args, concept_count, exercise_count, user_count):
 
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
-    elif model_name == 'hypercdm':
-        from pycd.models.hypercdm import HyperCDM
-
-        model = HyperCDM(
-            student_num=user_count,
-            exercise_num=exercise_count,
-            knowledge_num=concept_count,
-            feature_dim=args.feature_dim,
-            emb_dim=args.emb_dim,
-            layers=args.layers,
-            device=args.device
-        )
-
-        model_params = {
-            'feature_dim': args.feature_dim,
-            'emb_dim': args.emb_dim,
-            'layers': args.layers,
-            'lr': args.lr,
-            'batch_size': args.batch_size,
-            'epochs': args.epochs,
-            'fold': args.fold
-        }
-
-        optimizer = None
-
     elif model_name == 'disengcd':
         if getattr(args, 'disengcd_legacy_junyi', False):
             raise ValueError(

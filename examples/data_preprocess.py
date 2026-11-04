@@ -13,15 +13,7 @@ dname2paths = {
     "frcsub": "../data/frcsub/frcsub.txt", 
     "junyi": "../data/junyi/junyi_ProblemLog_original.csv", 
     "assist2012": "../data/assist2012/2012-2013-data-with-predictions-4-final.csv", 
-    "assist2017": "../data/assist2017/anonymized_full_release_competition_dataset.csv", 
-    "ednet": "../data/ednet/",
-    "nips_task34": "../data/nips_task34/train_task_3_4.csv",
-    "slp_math": "../data/slp_math/term-mat.csv",
-    "jiuzhang": "../data/jiuzhang/practice_record_dump_0~2025.02.25_clean_add_info.csv",
-    "peiyou": "../data/peiyou/grade3_students_b_200.csv",
-    "jiuzhang_g3": "../data/jiuzhang_g3/grade_3_data_en.csv",
-    "jiuzhang_g4_g5": "../data/jiuzhang_g4_g5/grade_4_5_data.csv",
-    "jiuzhang_g7": "../data/jiuzhang_g7/grade_7_data.csv"
+    "peiyou": "../data/peiyou/grade3_students_b_200.csv"
 }
 
 # Configuration file path

@@ -13,7 +13,6 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 | `kancd` | {class}`~pycd.models.kancd.KaNCD` | Neural | |
 | `kscd` | {class}`~pycd.models.kscd.KSCD` | Neural | |
 | `kan2cd` | {class}`~pycd.models.kan2cd.KAN2CD` | Neural | |
-| `hypercdm` | {class}`~pycd.models.hypercdm.HyperCDM` | Graph | |
 | `orcdf` | {class}`~pycd.models.orcdf.ORCDF` | Graph | |
 | `rcd` | {class}`~pycd.models.rcd.RCD` | Graph | `graph` |
 | `disengcd` | {class}`~pycd.models.disengcd.DisenGCD` | Graph | `graph` |
@@ -34,7 +33,6 @@ sweep configuration yet. RMCD callers must provide the training graph as
 - **KSCD**: H. Ma et al. Knowledge-sensed cognitive diagnosis for intelligent education platforms. *CIKM*, 2022.
 - **RCD**: W. Gao et al. RCD: relation map driven cognitive diagnosis for intelligent education systems. *SIGIR*, 2021.
 - **ICDM**: S. Liu et al. Inductive cognitive diagnosis for fast student learning in web-based intelligent education systems. *WWW*, 2024.
-- **HyperCDM**: J. Shen et al. Capturing homogeneous influence among students: hypergraph cognitive diagnosis for intelligent education systems. *KDD*, 2024.
 - **ORCDF**: H. Qian et al. ORCDF: an oversmoothing-resistant cognitive diagnosis framework for student learning in online education systems. *KDD*, 2024.
 - **DisenGCD**: S. Yang et al. DisenGCD: a meta multigraph-assisted disentangled graph learning framework for cognitive diagnosis. *NeurIPS*, 2024.
 - **RMCD**: IJCAI, 2026. Adapted from the authors' implementation at <https://github.com/swu-qjw-lab/code/tree/main/RMCD>.

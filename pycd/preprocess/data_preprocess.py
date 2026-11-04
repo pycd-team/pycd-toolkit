@@ -79,41 +79,16 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_
         from .assist2012_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info)  
 
-    elif dataset_name == "assist2017":
-        from .assist2017_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len) 
-    
     elif dataset_name == "junyi":
         dq2c = load_q2c(readf.replace("junyi_ProblemLog_original.csv","junyi_Exercise_table.csv"))
         from .junyi_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info, dq2c, test_ratio, min_seq_len)  
-
-    elif dataset_name == "ednet":
-        from .ednet_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len) 
-    
-    elif dataset_name == "nips_task34":
-        metap = os.path.join(dname, "metadata")
-        from .nips_task34_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, metap, "task_3_4", test_ratio, min_seq_len)
-    
-    elif dataset_name == "slp_math":
-        from .slp_math_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info) 
 
     elif dataset_name == "peiyou":
         fname = readf.split("/")[-1]
         dq2c = load_q2c_py(readf.replace(fname,"questions.json"))
         from .peiyou_preprocess import read_data_from_csv
         read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len, dq2c) 
-    
-    elif dataset_name == "jiuzhang_g3":
-        from .jiuzhang_g3_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len)
-
-    elif dataset_name == "jiuzhang_g4_g5" or dataset_name == "jiuzhang_g7":
-        from .jiuzhang_g4_g5_g7_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len)
     
     else:
         raise ValueError(f"Unknown dataset: {dataset_name}")

@@ -54,7 +54,6 @@ MODEL_DEFAULTS = {
     'kancd': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
     'kscd': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
     'orcdf': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
-    'hypercdm': {'lr': 1e-3, 'batch_size': 256, 'epochs': 20},
 }
 
 

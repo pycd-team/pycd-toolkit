@@ -23,8 +23,6 @@ Models
 
 .. automodule:: pycd.models.icdm
 
-.. automodule:: pycd.models.hypercdm
-
 .. automodule:: pycd.models.disengcd
 
 .. automodule:: pycd.models.orcdf

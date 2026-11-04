@@ -15,10 +15,10 @@ Evaluation of Cognitive Diagnosis Models*, NeurIPS 2026 Datasets and Benchmarks 
 
 ## Features
 
-- **13 models**: IRT, MIRT, DINA, NeuralCDM, KaNCD, KSCD, KAN2CD, RCD, ICDM, HyperCDM,
-  DisenGCD, ORCDF and RMCD.
-- **14 datasets** with preprocessing scripts and a unified format, including
-  ASSISTments 2009/2012/2017, Junyi, EdNet, NeurIPS 2020 Task 3&4, Math1/Math2 and FrcSub.
+- **12 models**: DINA, IRT and MIRT (psychometric); NeuralCDM, KaNCD, KSCD and KAN2CD
+  (neural); RCD, ORCDF, ICDM, DisenGCD and RMCD (graph-based).
+- **7 datasets** with preprocessing scripts and a unified format: FrcSub, Math1, Math2,
+  ASSISTments 2009, ASSISTments 2012, Junyi and XES3G5M.
 - **Metrics**: AUC, accuracy, RMSE and degree of agreement (DOA).
 - **Reproducible protocol**: 5-fold cross-validation with a shared test set,
   hyper-parameter search with W&B sweeps, and run selection by validation AUC only.
@@ -66,7 +66,6 @@ python example_neuralcdm.py --dataset assist2009 --use_wandb 0
 | KSCD | Ma et al., CIKM 2022 |
 | RCD | Gao et al., SIGIR 2021 |
 | ICDM | Liu et al., WWW 2024 |
-| HyperCDM | Shen et al., KDD 2024 |
 | ORCDF | Qian et al., KDD 2024 |
 | DisenGCD | Yang et al., NeurIPS 2024 |
 | KAN2CD | IJCAI 2025 |
