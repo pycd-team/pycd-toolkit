@@ -19,7 +19,8 @@ from wandb_utils import (
     log_model, finish_run, collect_hyperparams, WandbTrainer,
     save_test_predictions, cleanup_experiment_dir
 )
-from pycd.data.graph_utils import construct_local_map,construct_kc_kc_graph,construct_kc_ques_graph,process_edge,construct_stu_ques_graph,disengcd_get_file
+
+
 def process_common_args(args_or_dict, model_name=None):
     """
     Process common arguments and fill in default values.
@@ -162,6 +163,11 @@ def main(params):
             params['exer_n'] = len(question2idx)
             params['knowledge_n'] = concept_count
             print("DisenGCD: building meta multigraph structure...")
+            # Imported here so that non-graph models run without DGL installed.
+            from pycd.data.graph_utils import (
+                construct_local_map, construct_kc_kc_graph, construct_kc_ques_graph,
+                process_edge, construct_stu_ques_graph, disengcd_get_file,
+            )
             train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
             valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
             test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
