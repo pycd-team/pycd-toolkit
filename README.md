@@ -1,21 +1,24 @@
-# PYCD: A Benchmark for Cognitive Diagnosis
+# pyCD: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models
 
-[![Documentation](https://readthedocs.org/projects/pycd/badge/?version=latest)](https://pycd.readthedocs.io)
+[![Documentation](https://readthedocs.org/projects/pycd/badge/?version=latest)](https://pycd.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-PYCD is a benchmark and PyTorch library for **cognitive diagnosis (CD)** models in
+pyCD is a benchmark and PyTorch library for **cognitive diagnosis (CD)** models in
 intelligent education. It provides unified data preprocessing, a common model interface,
 a shared training and evaluation pipeline, and a fixed reporting protocol so that CD models
-can be compared fairly across datasets.
+can be compared fairly across datasets. Besides response-prediction metrics, it evaluates
+the knowledge-concept (KC) level mastery estimates of each model with the Degree of
+Agreement (DOA).
 
-**Documentation:** <https://pycd.readthedocs.io>
+**Documentation:** <https://pycd.io> · **Paper:** *pyCD: A Unified Benchmark for Reliable
+Evaluation of Cognitive Diagnosis Models*, NeurIPS 2026 Datasets and Benchmarks Track
 
 ## Features
 
-- **13 models**: IRT, MIRT, DINA, NeuralCDM, KaNCD, KSCD, KAN2CD, RCD, ICDM, HyperCDM,
-  DisenGCD, ORCDF and RMCD.
-- **14 datasets** with preprocessing scripts and a unified format, including
-  ASSISTments 2009/2012/2017, Junyi, EdNet, NeurIPS 2020 Task 3&4, Math1/Math2 and FrcSub.
+- **12 models**: DINA, IRT and MIRT (psychometric); NeuralCDM, KaNCD, KSCD and KAN2CD
+  (neural); RCD, ORCDF, ICDM, DisenGCD and RMCD (graph-based).
+- **7 datasets** with preprocessing scripts and a unified format: FrcSub, Math1, Math2,
+  ASSISTments 2009, ASSISTments 2012, Junyi and XES3G5M.
 - **Metrics**: AUC, accuracy, RMSE and degree of agreement (DOA).
 - **Reproducible protocol**: 5-fold cross-validation with a shared test set,
   hyper-parameter search with W&B sweeps, and run selection by validation AUC only.
@@ -30,7 +33,7 @@ pip install -e .
 
 Optional extras: `graph` (DGL, for ICDM, RCD and DisenGCD), `pyg` (PyTorch Geometric, for
 RMCD), `wandb` (sweeps) and `analysis` (plots), e.g. `pip install -e ".[wandb]"`.
-See [Installation](https://pycd.readthedocs.io/en/latest/getting_started/installation.html).
+See [Installation](https://pycd.io/en/latest/getting_started/installation.html).
 
 ## Quickstart
 
@@ -63,19 +66,18 @@ python example_neuralcdm.py --dataset assist2009 --use_wandb 0
 | KSCD | Ma et al., CIKM 2022 |
 | RCD | Gao et al., SIGIR 2021 |
 | ICDM | Liu et al., WWW 2024 |
-| HyperCDM | Shen et al., KDD 2024 |
 | ORCDF | Qian et al., KDD 2024 |
 | DisenGCD | Yang et al., NeurIPS 2024 |
-| KAN2CD | Kolmogorov-Arnold network based CD |
+| KAN2CD | IJCAI 2025 |
 | RMCD | IJCAI 2026 |
 
-Full references and model options: [Models](https://pycd.readthedocs.io/en/latest/models/overview.html).
+Full references and model options: [Models](https://pycd.io/en/latest/models/overview.html).
 
 ## Benchmark results
 
 Results are reported as the mean and standard deviation over 5 folds of the test metrics of
 the runs with the best validation AUC (see the
-[evaluation protocol](https://pycd.readthedocs.io/en/latest/benchmark/protocol.html)).
+[evaluation protocol](https://pycd.io/en/latest/benchmark/protocol.html)).
 
 <!-- TODO(release): replace with the Google Drive link of the uploaded results. -->
 **Results download: link will be added with the release.**
@@ -108,16 +110,19 @@ PYCD/
 
 ## Citation
 
-<!-- TODO(release): replace with the paper reference once available. -->
+If you use pyCD in your research, please cite:
+
 ```bibtex
-@misc{pycd,
-  author       = {lycyhrc},
-  title        = {{PYCD}: A Benchmark for Cognitive Diagnosis Models},
-  year         = {2025},
-  howpublished = {\url{https://github.com/lycyhrc/PYCD}}
+@inproceedings{bai2026pycd,
+  title     = {{pyCD}: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models},
+  author    = {Bai, Youheng and Li, Xueyi and Cheng, Tengteng and Hou, Mingliang and
+               Guo, Teng and Zheng, Jiaqi and Liu, Zitao},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS),
+               Track on Datasets and Benchmarks},
+  year      = {2026}
 }
 ```
 
 ## License
 
-PYCD is released under the [MIT License](LICENSE).
+pyCD is released under the [MIT License](LICENSE).

@@ -132,7 +132,7 @@ def collect_fold_metrics(dataset, models, folds, metric='test_auc', base=None):
 MODEL_FAMILIES = {
     'Classical': ['irt', 'mirt', 'dina'],
     'Neural': ['neuralcdm', 'kancd', 'kscd'],
-    'Graph': ['rcd', 'icdm', 'orcdf', 'disengcd', 'hypercdm'],
+    'Graph': ['rcd', 'icdm', 'orcdf', 'disengcd'],
 }
 
 FAMILY_COLORS = {

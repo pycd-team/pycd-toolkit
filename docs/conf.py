@@ -1,12 +1,12 @@
-"""Sphinx configuration for the PYCD documentation."""
+"""Sphinx configuration for the pyCD documentation."""
 import os
 import sys
 
 sys.path.insert(0, os.path.abspath(".."))
 
-project = "PYCD"
-author = "lycyhrc"
-copyright = "2025, lycyhrc"
+project = "pyCD"
+author = "Youheng Bai, Xueyi Li, Tengteng Cheng, Mingliang Hou, Teng Guo, Jiaqi Zheng, Zitao Liu"
+copyright = "2026, the pyCD authors"
 release = "0.1.0"
 version = release
 
@@ -54,7 +54,7 @@ napoleon_google_docstring = True
 napoleon_numpy_docstring = True
 
 html_theme = "furo"
-html_title = "PYCD"
+html_title = "pyCD"
 html_static_path = ["_static"]
 html_theme_options = {
     "source_repository": "https://github.com/lycyhrc/PYCD",

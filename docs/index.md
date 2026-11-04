@@ -1,16 +1,22 @@
-# PYCD
+# pyCD
 
-PYCD is a benchmark and PyTorch library for **cognitive diagnosis (CD)** models in
+pyCD is a benchmark and PyTorch library for **cognitive diagnosis (CD)** models in
 intelligent education. It provides unified data preprocessing, a common model
 interface, a shared training and evaluation pipeline, and a fixed reporting protocol
-so that CD models can be compared fairly across datasets.
+so that CD models can be compared fairly across datasets. Besides response-prediction
+metrics, pyCD evaluates the knowledge-concept (KC) level mastery estimates of each model
+with the Degree of Agreement (DOA).
+
+pyCD accompanies the paper *pyCD: A Unified Benchmark for Reliable Evaluation of
+Cognitive Diagnosis Models* (NeurIPS 2026, Datasets and Benchmarks Track); see
+{doc}`citation`.
 
 **Highlights**
 
-- 13 cognitive diagnosis models, from classical psychometric models (IRT, MIRT, DINA)
+- 12 cognitive diagnosis models, from classical psychometric models (DINA, IRT, MIRT)
   to recent neural and graph-based models.
-- Preprocessing scripts for 14 public and proprietary educational datasets, with a
-  unified output format and 5-fold cross-validation splits.
+- Preprocessing for 7 public datasets (FrcSub, Math1, Math2, ASSISTments 2009/2012,
+  Junyi, XES3G5M), with a unified output format and 5-fold cross-validation splits.
 - Standard metrics: AUC, accuracy, RMSE and degree of agreement (DOA).
 - Hyper-parameter search with Weights & Biases sweeps, and a selection script that
   chooses runs by validation AUC only, never by test metrics.

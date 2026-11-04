@@ -1,8 +1,29 @@
 cff-version: 1.2.0
-message: "If you use PYCD, please cite it as below."
-title: "PYCD: A Benchmark for Cognitive Diagnosis Models"
-authors:
-  - alias: lycyhrc
+message: "If you use pyCD, please cite the paper below."
+title: "pyCD"
+type: software
+authors: &authors
+  - family-names: Bai
+    given-names: Youheng
+  - family-names: Li
+    given-names: Xueyi
+  - family-names: Cheng
+    given-names: Tengteng
+  - family-names: Hou
+    given-names: Mingliang
+  - family-names: Guo
+    given-names: Teng
+  - family-names: Zheng
+    given-names: Jiaqi
+  - family-names: Liu
+    given-names: Zitao
 repository-code: "https://github.com/lycyhrc/PYCD"
+url: "https://pycd.io"
 license: MIT
 version: 0.1.0
+preferred-citation:
+  type: conference-paper
+  title: "pyCD: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models"
+  authors: *authors
+  collection-title: "Advances in Neural Information Processing Systems (NeurIPS), Track on Datasets and Benchmarks"
+  year: 2026

@@ -15,7 +15,6 @@ from .kancd import KaNCD
 from .kscd import KSCD
 from .rcd import RCD
 from .disengcd import DisenGCD
-from .hypercdm import HyperCDM
 from .orcdf import ORCDF
 from .kan2cd import KAN2CD
 
@@ -36,7 +35,6 @@ __all__ = [
     "RCD",
     "ICDM",
     "DisenGCD",
-    "HyperCDM",
     "ORCDF",
     "KAN2CD",
     "RMCD",
