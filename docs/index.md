@@ -11,6 +11,11 @@ pyCD accompanies the paper *pyCD: A Unified Benchmark for Reliable Evaluation of
 Cognitive Diagnosis Models* (NeurIPS 2026, Datasets and Benchmarks Track); see
 {doc}`citation`.
 
+```{image} _static/pycd_overview.png
+:alt: pyCD pipeline: data, models, tuning on validation data, selection and reporting
+:width: 100%
+```
+
 **Highlights**
 
 - 12 cognitive diagnosis models, from classical psychometric models (DINA, IRT, MIRT)
