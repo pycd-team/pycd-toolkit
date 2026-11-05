@@ -237,8 +237,16 @@ def main(params):
     valid_loader = DataLoader(valid_ds, batch_size=params['batch_size'])
     test_loader = DataLoader(test_ds, batch_size=params['batch_size'])
 
+    if params['model_name'] == 'rmcd':
+        # Graph from the training split of this fold only (needs torch_geometric).
+        from pycd.data.rmcd_graph import build_rmcd_graph
+        print("RMCD: building heterogeneous graph from the training split...")
+        args.rmcd_graph = build_rmcd_graph(
+            train_ds.user_idxs, train_ds.q_idxs, q_matrix, user_count
+        )
+
     model, model_params, optimizer = create_model(
-        args, 
+        args,
         concept_count, 
         len(question2idx), 
         user_count

@@ -212,7 +212,7 @@ class QKAN(torch.nn.Module):
 
 class KAN2CDNet(nn.Module):
     """KAN-based Cognitive Diagnosis Network"""
-    def __init__(self, knowledge_n, exer_n, student_n):
+    def __init__(self, knowledge_n, exer_n, student_n, **kan_kwargs):
         super(KAN2CDNet, self).__init__()
 
         self.stu_num = student_n
@@ -222,31 +222,31 @@ class KAN2CDNet(nn.Module):
 
         # Exercise KAN embeddings (5 parallel KAN layers)
         e_size = [self.exer_num, self.embed_dim, 1]
-        self.kan_embed_e1 = QKAN(e_size)
-        self.kan_embed_e2 = QKAN(e_size)
-        self.kan_embed_e3 = QKAN(e_size)
-        self.kan_embed_e4 = QKAN(e_size)
-        self.kan_embed_e5 = QKAN(e_size)
+        self.kan_embed_e1 = QKAN(e_size, **kan_kwargs)
+        self.kan_embed_e2 = QKAN(e_size, **kan_kwargs)
+        self.kan_embed_e3 = QKAN(e_size, **kan_kwargs)
+        self.kan_embed_e4 = QKAN(e_size, **kan_kwargs)
+        self.kan_embed_e5 = QKAN(e_size, **kan_kwargs)
 
         # Knowledge KAN embeddings (5 parallel KAN layers)
         k_size = [self.know_num, self.embed_dim, 1]
-        self.kan_embed_k1 = QKAN(k_size)
-        self.kan_embed_k2 = QKAN(k_size)
-        self.kan_embed_k3 = QKAN(k_size)
-        self.kan_embed_k4 = QKAN(k_size)
-        self.kan_embed_k5 = QKAN(k_size)
+        self.kan_embed_k1 = QKAN(k_size, **kan_kwargs)
+        self.kan_embed_k2 = QKAN(k_size, **kan_kwargs)
+        self.kan_embed_k3 = QKAN(k_size, **kan_kwargs)
+        self.kan_embed_k4 = QKAN(k_size, **kan_kwargs)
+        self.kan_embed_k5 = QKAN(k_size, **kan_kwargs)
 
         # Student KAN embeddings (5 parallel KAN layers)
         s_size = [self.stu_num, self.embed_dim, 1]
-        self.kan_embed_s1 = QKAN(s_size)
-        self.kan_embed_s2 = QKAN(s_size)
-        self.kan_embed_s3 = QKAN(s_size)
-        self.kan_embed_s4 = QKAN(s_size)
-        self.kan_embed_s5 = QKAN(s_size)
+        self.kan_embed_s1 = QKAN(s_size, **kan_kwargs)
+        self.kan_embed_s2 = QKAN(s_size, **kan_kwargs)
+        self.kan_embed_s3 = QKAN(s_size, **kan_kwargs)
+        self.kan_embed_s4 = QKAN(s_size, **kan_kwargs)
+        self.kan_embed_s5 = QKAN(s_size, **kan_kwargs)
 
         # Fusion KAN layer
         self.kan_param = [15, 1]  # 5*3 = 15 features from 3 entities
-        self.fusion_kan = QKAN(self.kan_param)
+        self.fusion_kan = QKAN(self.kan_param, **kan_kwargs)
 
         # Initialize parameters
         for name, param in self.named_parameters():
@@ -314,13 +314,23 @@ class KAN2CD(BaseCDModel):
         Number of exercises
     n_concepts : int
         Number of knowledge concepts
+    grid_size, spline_order, scale_noise, scale_base, scale_spline, grid_eps
+        Settings of every KAN layer (see ``KLayer``).
     """
-    def __init__(self, n_students, n_exercises, n_concepts):
+    def __init__(self, n_students, n_exercises, n_concepts, grid_size=5,
+                 spline_order=3, scale_noise=0.1, scale_base=1.0,
+                 scale_spline=1.0, grid_eps=0.02):
         super(KAN2CD, self).__init__()
         self.kan2cd_net = KAN2CDNet(
             knowledge_n=n_concepts,
             exer_n=n_exercises,
-            student_n=n_students
+            student_n=n_students,
+            grid_size=grid_size,
+            spline_order=spline_order,
+            scale_noise=scale_noise,
+            scale_base=scale_base,
+            scale_spline=scale_spline,
+            grid_eps=grid_eps,
         )
 
     def forward(self, stu_id, exer_id, q_vector):

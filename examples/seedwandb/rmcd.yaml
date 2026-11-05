@@ -1,0 +1,32 @@
+# rmcd.yaml
+program: example_rmcd.py
+method: bayes
+metric:
+  goal: maximize
+  name: best_valid_auc
+parameters:
+  model_name:
+    values: ["rmcd"]
+  dataset:
+    values: ["xes"]
+  emb_dim:
+    values: [64, 128]
+  num_layers:
+    values: [1, 2]
+  num_experts:
+    values: [2, 3]
+  moe_loss_weight:
+    values: [0.1, 0.3, 0.5]
+  edge_init_noise:
+    values: [0.01, 0.05, 0.1]
+  lr:
+    values: [1e-4, 5e-5, 1e-5]
+  batch_size:
+    values: [64, 128, 256]
+  fold:
+    values: [0, 1, 2, 3, 4]
+  seed:
+    values: [42, 3407]
+  # Test metrics stay in model_save/<run>/test_metrics.json, not in W&B.
+  log_test:
+    value: 0
