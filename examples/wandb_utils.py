@@ -160,9 +160,10 @@ def collect_hyperparams(params, model_params):
 
 def cleanup_experiment_dir(exp_dir):
     """
-    Clean up experiment directory, keeping only: config.txt, model.pth, test_predictions.txt.
+    Clean up experiment directory, keeping only: config.txt, model.pth,
+    test_predictions.txt and test_metrics.json.
     """
-    required_files = {'config.txt', 'model.pth', 'test_predictions.txt'}
+    required_files = {'config.txt', 'model.pth', 'test_predictions.txt', 'test_metrics.json'}
     
     for filename in os.listdir(exp_dir):
         if filename not in required_files:

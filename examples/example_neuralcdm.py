@@ -20,6 +20,8 @@ if __name__ == "__main__":
     parser.add_argument('--fold', type=int, default=0)
 
     parser.add_argument('--use_wandb', type=int, default=1, help='whether to use wandb')
+    parser.add_argument('--log_test', type=int, default=0,
+                        help='1: also send test metrics to W&B. Keep 0 while tuning; test metrics are always saved to test_metrics.json')
     # parser.add_argument('--add_uuid', type=int, default=1, help='whether to add uuid')
     # Save path
     parser.add_argument('--save_dir', type=str, default=None, help='save directory; defaults to examples/model_save/neuralcdm')

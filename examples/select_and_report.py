@@ -4,8 +4,8 @@
 Test metrics are never used for selection. The rule is fixed in code so the
 reported numbers do not depend on how runs are sorted in the W&B UI:
 
-1. Only runs in state ``finished`` with a validation score and ``test_auc``
-   are eligible. Everything else is listed in the exclusion file.
+1. Only runs in state ``finished`` with a validation score are eligible.
+   Everything else is listed in the exclusion file.
 2. The validation score is the best validation AUC over epochs, i.e. the score
    of the checkpoint that was restored and tested. It is read from the
    ``best_valid_auc`` summary key; for older runs that did not log it, it is
@@ -26,10 +26,19 @@ and state it in the paper:
 
 In both cases the reported std is the spread across folds, not across seeds.
 
+Test metrics are attached only after selection. By default training runs do
+not send test metrics to W&B (``--log_test 0``); they are written to
+``<exp_dir>/test_metrics.json`` on the training machine, and the run's
+``exp_dir`` is stored in its W&B summary. For each selected run this script
+reads that file (use ``--path_map`` if the files were moved). Older runs that
+logged ``test_auc`` to W&B fall back to the W&B summary. The source of each
+run's test metrics is written to the ``test_source`` column.
+
 Usage:
     python select_and_report.py --project <entity>/<project> \
         [--datasets assist2009,math1] [--models irt,mirt] \
-        [--protocol per_fold|mean_over_folds] [--out_dir selection]
+        [--protocol per_fold|mean_over_folds] [--out_dir selection] \
+        [--path_map /old/prefix=/new/prefix]
 """
 import argparse
 import json
@@ -44,7 +53,7 @@ TEST_KEYS = ('test_auc', 'test_acc', 'test_rmse', 'test_doa')
 # Config keys that do not define a configuration (used by mean_over_folds).
 NON_HPARAM_KEYS = {
     'fold', 'device', 'save_dir', 'data_dir', 'base_dir', 'use_wandb',
-    'project_name', 'run_name', 'ckpt_path',
+    'project_name', 'run_name', 'ckpt_path', 'log_test',
 }
 
 
@@ -91,8 +100,6 @@ def normalize_run(run_id, name, state, created_at, config, summary, history=None
     for key in ('dataset', 'model', 'fold'):
         if base[key] is None:
             return None, dict(base, reason=f'config has no {key}')
-    if not _is_number(summary.get('test_auc')):
-        return None, dict(base, reason='no test_auc')
     score, source = valid_score(summary, history)
     if score is None:
         return None, dict(base, reason=source)
@@ -103,9 +110,47 @@ def normalize_run(run_id, name, state, created_at, config, summary, history=None
     for key in TEST_KEYS:
         record[key] = summary.get(key)
     record['ckpt_path'] = summary.get('ckpt_path')
+    record['exp_dir'] = summary.get('exp_dir')
     record['hparams'] = {k: v for k, v in sorted(config.items())
                          if k not in NON_HPARAM_KEYS and not str(k).startswith('_')}
     return record, None
+
+
+def _map_path(path, path_map):
+    for old, new in path_map or ():
+        if path.startswith(old):
+            return new + path[len(old):]
+    return path
+
+
+def attach_test_metrics(selected, path_map=None):
+    """Attach test metrics to already selected runs.
+
+    Reads ``<exp_dir>/test_metrics.json`` written by the training script; falls
+    back to test metrics stored in the W&B summary for older runs. Selection
+    must be finished before this is called, so test metrics cannot affect it.
+    """
+    out = []
+    for rec in selected:
+        rec = dict(rec)
+        local = None
+        if rec.get('exp_dir'):
+            path = os.path.join(_map_path(rec['exp_dir'], path_map), 'test_metrics.json')
+            if os.path.isfile(path):
+                with open(path) as f:
+                    local = json.load(f)
+        if local is not None:
+            for key in TEST_KEYS:
+                rec[key] = local.get(key)
+            rec['test_source'] = 'local'
+        elif _is_number(rec.get('test_auc')):
+            rec['test_source'] = 'wandb'
+        else:
+            for key in TEST_KEYS:
+                rec[key] = None
+            rec['test_source'] = 'missing'
+        out.append(rec)
+    return out
 
 
 def _rank_key(rec):
@@ -221,7 +266,10 @@ def main():
     parser.add_argument('--models', default=None, help='comma-separated filter (model_name)')
     parser.add_argument('--protocol', choices=['per_fold', 'mean_over_folds'], default='per_fold')
     parser.add_argument('--out_dir', default='selection')
+    parser.add_argument('--path_map', action='append', default=[],
+                        help='OLD=NEW prefix replacement for exp_dir, if model_save/ was moved; repeatable')
     args = parser.parse_args()
+    path_map = [tuple(p.split('=', 1)) for p in args.path_map]
 
     datasets = set(args.datasets.split(',')) if args.datasets else None
     models = set(args.models.split(',')) if args.models else None
@@ -230,6 +278,12 @@ def main():
         selected = select_per_fold(records)
     else:
         selected = select_mean_over_folds(records)
+    selected = attach_test_metrics(selected, path_map)
+    missing = [r for r in selected if r['test_source'] == 'missing']
+    if missing:
+        print(f'[warn] {len(missing)} selected runs have no test metrics '
+              f'(test_metrics.json not found; check --path_map): '
+              + ', '.join(r['run_id'] for r in missing))
     summary = summarize(selected)
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -239,7 +293,8 @@ def main():
     with open(os.path.join(args.out_dir, 'selection_meta.json'), 'w') as f:
         json.dump({'project': args.project, 'protocol': args.protocol,
                    'n_eligible': len(records), 'n_excluded': len(excluded),
-                   'n_selected': len(selected)}, f, indent=2)
+                   'n_selected': len(selected), 'n_missing_test': len(missing),
+                   'path_map': args.path_map}, f, indent=2)
 
     print(f'eligible runs: {len(records)}, excluded: {len(excluded)}, selected: {len(selected)} '
           f'(protocol={args.protocol})')

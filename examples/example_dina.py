@@ -28,6 +28,8 @@ if __name__ == "__main__":
     
     # WandB settings
     parser.add_argument('--use_wandb', type=int, default=1, help='Use wandb for tracking')
+    parser.add_argument('--log_test', type=int, default=0,
+                        help='1: also send test metrics to W&B. Keep 0 while tuning; test metrics are always saved to test_metrics.json')
     
     # Save path
     parser.add_argument('--save_dir', type=str, default=None, 

@@ -34,7 +34,12 @@ parameters:
   batch_size: {values: [32, 64, 128, 256]}
   fold: {values: [0, 1, 2, 3, 4]}
   seed: {values: [42, 3407]}
+  log_test: {value: 0}
 ```
+
+`log_test: 0` keeps test metrics out of W&B during tuning; they are saved to
+`examples/model_save/<model>/<run>/test_metrics.json` and read later by
+`select_and_report.py` ({doc}`reporting`).
 
 ## Creating and running sweeps
 

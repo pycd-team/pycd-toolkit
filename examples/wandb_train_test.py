@@ -318,7 +318,28 @@ def main(params):
     test_auc, test_acc, test_rmse = test_metrics['auc'], test_metrics['acc'], test_metrics['rmse']
     test_doa = doa(model, q_matrix, test_csv)
 
-    print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
+    # Test metrics are always written locally. They are sent to W&B (and printed,
+    # which W&B would capture in the run logs) only with --log_test 1, so runs
+    # cannot be compared by test score during tuning. select_and_report.py reads
+    # this file for the runs it selects by validation AUC.
+    log_test = bool(int(params.get('log_test', 0) or 0))
+    test_metrics_path = os.path.join(exp_dir, 'test_metrics.json')
+    with open(test_metrics_path, 'w') as f:
+        json.dump({
+            'fold': fold,
+            'test_auc': float(test_auc),
+            'test_acc': float(test_acc),
+            'test_rmse': float(test_rmse),
+            'test_doa': float(test_doa),
+            'best_valid_auc': float(best_valid_auc) if best_valid_auc is not None else None,
+            'best_epoch': best_epoch,
+            'wandb_run_id': wandb.run.id if wandb else None,
+        }, f, indent=2)
+    if log_test or not wandb:
+        print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
+    else:
+        print(f"Fold {fold}: test metrics written to {test_metrics_path} "
+              f"(not sent to W&B; pass --log_test 1 to send them)")
 
     save_test_predictions(test_loader, model, exp_dir, params['device'])
 
@@ -344,13 +365,16 @@ def main(params):
         else:
             print(f"error: cannot save model file")
                 
-        log_metrics(wandb, {
-            'test_auc': test_auc,
-            'test_acc': test_acc,
-            'test_rmse': test_rmse,
-            'test_doa': test_doa,
-            'ckpt_path': ckpt_path
-        })
+        # Where select_and_report.py finds this run's local test_metrics.json.
+        wandb.run.summary['exp_dir'] = exp_dir
+        wandb.run.summary['ckpt_path'] = ckpt_path
+        if log_test:
+            log_metrics(wandb, {
+                'test_auc': test_auc,
+                'test_acc': test_acc,
+                'test_rmse': test_rmse,
+                'test_doa': test_doa,
+            })
         # Selection key for sweeps and select_and_report.py (see wandb_utils.WandbTrainer).
         wandb.run.summary['best_valid_auc'] = best_valid_auc
         wandb.run.summary['best_epoch'] = best_epoch

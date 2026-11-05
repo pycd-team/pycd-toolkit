@@ -82,12 +82,41 @@ the runs with the best validation AUC (see the
 <!-- TODO(release): replace with the Google Drive link of the uploaded results. -->
 **Results download: link will be added with the release.**
 
-To reproduce the selection from your own W&B project:
+## Benchmark workflow
 
-```bash
-cd examples
-python select_and_report.py --project <entity>/<project> --protocol per_fold
-```
+Test results must never be used to choose a model. pyCD enforces this in three steps:
+
+1. **Tune on validation data.** Run the W&B sweeps in `examples/seedwandb/` (see
+   [Sweeps](https://pycd.io/en/latest/benchmark/sweeps.html)). Each run keeps the
+   checkpoint with the best validation AUC and logs `best_valid_auc`, which is also the
+   sweep objective. The test set is evaluated once at the end of each run, but with
+   `--log_test 0` (the default) the test metrics are **not** sent to W&B: they are only
+   written to `examples/model_save/<model>/<run>/test_metrics.json`, so runs cannot be
+   sorted or compared by test score in the W&B UI.
+
+   ```bash
+   cd examples
+   bash start_sweep.sh      # creates the sweeps and run_agents.sh
+   bash run_agents.sh       # runs the agents
+   ```
+
+2. **Select by validation AUC.** On the machine that holds `examples/model_save/`, run
+   the selection script. It picks the run with the highest `best_valid_auc` for every
+   (dataset, model, fold) and only then reads the selected runs' `test_metrics.json`:
+
+   ```bash
+   cd examples
+   python select_and_report.py --project <entity>/<project> --protocol per_fold --out_dir selection
+   ```
+
+   If `model_save/` was copied elsewhere, add `--path_map /old/prefix=/new/prefix`.
+
+3. **Report.** `selection/summary.csv` holds the mean and standard deviation over the 5
+   folds of the selected runs' test metrics; `selection/selected_runs.csv` lists the runs
+   and hyper-parameters behind every number.
+
+For a single run outside a sweep, the test metrics are also printed in the terminal
+(`--use_wandb 0`), or sent to W&B with `--log_test 1`.
 
 ## Project structure
 
