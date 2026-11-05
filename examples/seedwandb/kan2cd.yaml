@@ -1,0 +1,23 @@
+# kan2cd.yaml
+program: example_kan2cd.py
+method: bayes
+metric:
+  goal: maximize
+  name: best_valid_auc
+parameters:
+  model_name:
+    values: ["kan2cd"]
+  dataset:
+    values: ["xes"]
+  # The KAN layer settings (grid_size, spline_order, ...) are fixed in the model.
+  lr:
+    values: [1e-3, 2e-3, 5e-3, 1e-2]
+  batch_size:
+    values: [64, 128, 256, 512]
+  fold:
+    values: [0, 1, 2, 3, 4]
+  seed:
+    values: [42, 3407]
+  # Test metrics stay in model_save/<run>/test_metrics.json, not in W&B.
+  log_test:
+    value: 0

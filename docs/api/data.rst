@@ -9,3 +9,6 @@ Data
 
 .. automodule:: pycd.data.utils
    :members:
+
+.. automodule:: pycd.data.rmcd_graph
+   :members:

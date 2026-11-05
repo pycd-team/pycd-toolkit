@@ -19,9 +19,10 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 | `icdm` | {class}`~pycd.models.icdm.ICDM` | Graph | `graph` |
 | `rmcd` | {class}`~pycd.models.rmcd.RMCD` | Graph | `pyg` |
 
-KAN2CD and RMCD are available through `create_model` but have no example script or
-sweep configuration yet. RMCD callers must provide the training graph as
-`args.rmcd_graph`.
+RMCD needs a heterogeneous user–exercise–concept graph. `wandb_train_test.py` builds it
+from the training split of the current fold with `pycd.data.rmcd_graph.build_rmcd_graph`;
+callers of `create_model` outside that script must pass it as `args.rmcd_graph`.
+KAN2CD uses fixed KAN layer settings (grid size 5, spline order 3).
 
 ## References
 
@@ -35,8 +36,8 @@ sweep configuration yet. RMCD callers must provide the training graph as
 - **ICDM**: S. Liu et al. Inductive cognitive diagnosis for fast student learning in web-based intelligent education systems. *WWW*, 2024.
 - **ORCDF**: H. Qian et al. ORCDF: an oversmoothing-resistant cognitive diagnosis framework for student learning in online education systems. *KDD*, 2024.
 - **DisenGCD**: S. Yang et al. DisenGCD: a meta multigraph-assisted disentangled graph learning framework for cognitive diagnosis. *NeurIPS*, 2024.
-- **RMCD**: IJCAI, 2026. Adapted from the authors' implementation at <https://github.com/swu-qjw-lab/code/tree/main/RMCD>.
-- **KAN2CD**: Kolmogorov-Arnold network based cognitive diagnosis. *IJCAI*, 2025.
+- **RMCD**: J. Qu, M. Zhang, P. Zhang, L. Tao, Y. Wang, Z. Yang and H. Ling. *IJCAI*, 2026. Adapted from the authors' implementation at <https://github.com/swu-qjw-lab/code/tree/main/RMCD>.
+- **KAN2CD**: S. Yang, L. Qin and X. Yu. Kolmogorov-Arnold network based cognitive diagnosis. *IJCAI*, 2025.
 
 ## Default hyper-parameters
 

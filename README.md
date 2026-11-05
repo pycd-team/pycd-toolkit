@@ -25,6 +25,8 @@ Evaluation of Cognitive Diagnosis Models*, NeurIPS 2026 Datasets and Benchmarks 
 
 ## Installation
 
+Requires Python ≥ 3.8 and PyTorch ≥ 1.7.
+
 ```bash
 git clone https://github.com/lycyhrc/PYCD.git
 cd PYCD
@@ -68,8 +70,8 @@ python example_neuralcdm.py --dataset assist2009 --use_wandb 0
 | ICDM | Liu et al., WWW 2024 |
 | ORCDF | Qian et al., KDD 2024 |
 | DisenGCD | Yang et al., NeurIPS 2024 |
-| KAN2CD | IJCAI 2025 |
-| RMCD | IJCAI 2026 |
+| KAN2CD | Yang et al., IJCAI 2025 |
+| RMCD | Qu et al., IJCAI 2026 |
 
 Full references and model options: [Models](https://pycd.io/en/latest/models/overview.html).
 
@@ -84,15 +86,12 @@ the runs with the best validation AUC (see the
 
 ## Benchmark workflow
 
-Test results must never be used to choose a model. pyCD enforces this in three steps:
+Test results are never used to choose a model:
 
-1. **Tune on validation data.** Run the W&B sweeps in `examples/seedwandb/` (see
-   [Sweeps](https://pycd.io/en/latest/benchmark/sweeps.html)). Each run keeps the
-   checkpoint with the best validation AUC and logs `best_valid_auc`, which is also the
-   sweep objective. The test set is evaluated once at the end of each run, but with
-   `--log_test 0` (the default) the test metrics are **not** sent to W&B: they are only
-   written to `examples/model_save/<model>/<run>/test_metrics.json`, so runs cannot be
-   sorted or compared by test score in the W&B UI.
+1. **Tune on validation data.** Every model has a W&B sweep in `examples/seedwandb/`
+   whose objective is `best_valid_auc`. Test metrics are written to
+   `examples/model_save/<model>/<run>/test_metrics.json` and printed in the terminal,
+   but not sent to W&B, so runs cannot be sorted by test score.
 
    ```bash
    cd examples
@@ -100,37 +99,23 @@ Test results must never be used to choose a model. pyCD enforces this in three s
    bash run_agents.sh       # runs the agents
    ```
 
-2. **Select by validation AUC.** On the machine that holds `examples/model_save/`, run
-   the selection script. It picks the run with the highest `best_valid_auc` for every
-   (dataset, model, fold) and only then reads the selected runs' `test_metrics.json`:
+2. **Select by validation AUC.** On the machine that holds `examples/model_save/`, pick
+   the run with the highest `best_valid_auc` for every (dataset, model, fold); only then
+   are the selected runs' test metrics read:
 
    ```bash
-   cd examples
    python select_and_report.py --project <entity>/<project> --protocol per_fold --out_dir selection
    ```
 
-   If `model_save/` was copied elsewhere, add `--path_map /old/prefix=/new/prefix`.
-
 3. **Report.** `selection/summary.csv` holds the mean and standard deviation over the 5
-   folds of the selected runs' test metrics; `selection/selected_runs.csv` lists the runs
-   and hyper-parameters behind every number.
+   folds; `selection/selected_runs.csv` lists the runs and hyper-parameters behind every
+   number.
 
-To re-evaluate a saved checkpoint without training, use `predict.py`. It rebuilds the model
-from the run's saved arguments, so no hyper-parameters have to be retyped:
-
-```bash
-cd examples
-python predict.py --exp_dir model_save/neuralcdm/<run>                     # runs with params.json
-python predict.py --wandb_run <entity>/<project>/<run_id> --ckpt <path>    # older runs: arguments from W&B
-```
-
-It loads the weights strictly, prints the checkpoint's validation AUC and test metrics,
-and writes them to a new run directory (`test_metrics.json` records the source
-checkpoint). Nothing is sent to W&B.
-
-Every run also prints its test metrics in the terminal. When W&B is enabled the line is
-printed after the W&B run has finished, so it does not end up in the W&B run logs. Pass
-`--log_test 1` only if you do want the test metrics in W&B (never while tuning).
+To re-evaluate a saved checkpoint without training, run
+`python predict.py --exp_dir model_save/<model>/<run>`. Details:
+[protocol](https://pycd.io/en/latest/benchmark/protocol.html),
+[sweeps](https://pycd.io/en/latest/benchmark/sweeps.html) and
+[quickstart](https://pycd.io/en/latest/getting_started/quickstart.html).
 
 ## Project structure
 
