@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 560" width="1600" height="560" font-family="Helvetica, Arial, sans-serif">
+  <title>pyCD benchmark overview</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5b6472"/>
+    </marker>
+    <marker id="arrow-small" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8a929e"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="560" fill="#ffffff"/>
+
+  <!-- ===== Column 1: Data ===== -->
+  <rect x="20" y="20" width="360" height="520" rx="14" fill="#f3f6fb" stroke="#c9d4e5"/>
+  <text x="40" y="58" font-size="24" font-weight="700" fill="#1f3b63">1  Data</text>
+  <text x="40" y="84" font-size="15" fill="#5b6472">7 datasets, one format</text>
+
+  <g font-size="15" fill="#1f2937" text-anchor="middle">
+    <rect x="40"  y="104" width="100" height="34" rx="17" fill="#ffffff" stroke="#9fb3d1"/><text x="90"  y="126">FrcSub</text>
+    <rect x="150" y="104" width="100" height="34" rx="17" fill="#ffffff" stroke="#9fb3d1"/><text x="200" y="126">Math1</text>
+    <rect x="260" y="104" width="100" height="34" rx="17" fill="#ffffff" stroke="#9fb3d1"/><text x="310" y="126">Math2</text>
+    <rect x="40"  y="148" width="100" height="34" rx="17" fill="#ffffff" stroke="#9fb3d1"/><text x="90"  y="170">ASSIST09</text>
+    <rect x="150" y="148" width="100" height="34" rx="17" fill="#ffffff" stroke="#9fb3d1"/><text x="200" y="170">ASSIST12</text>
+    <rect x="260" y="148" width="100" height="34" rx="17" fill="#ffffff" stroke="#9fb3d1"/><text x="310" y="170">Junyi</text>
+    <rect x="150" y="192" width="100" height="34" rx="17" fill="#ffffff" stroke="#9fb3d1"/><text x="200" y="214">XES3G5M</text>
+  </g>
+
+  <line x1="200" y1="234" x2="200" y2="262" stroke="#8a929e" stroke-width="2" marker-end="url(#arrow-small)"/>
+  <rect x="40" y="266" width="320" height="50" rx="10" fill="#ffffff" stroke="#9fb3d1"/>
+  <text x="200" y="297" font-size="17" text-anchor="middle" fill="#1f2937">Unified preprocessing + Q-matrix</text>
+  <line x1="200" y1="318" x2="200" y2="346" stroke="#8a929e" stroke-width="2" marker-end="url(#arrow-small)"/>
+
+  <rect x="40" y="350" width="150" height="86" rx="10" fill="#ffffff" stroke="#9fb3d1"/>
+  <text x="115" y="383" font-size="17" text-anchor="middle" font-weight="700" fill="#1f2937">Train / valid</text>
+  <text x="115" y="410" font-size="15" text-anchor="middle" fill="#5b6472">5 folds</text>
+  <rect x="210" y="350" width="150" height="86" rx="10" fill="#fff4ec" stroke="#e3a46f"/>
+  <text x="285" y="383" font-size="17" text-anchor="middle" font-weight="700" fill="#8a4a14">Test set</text>
+  <text x="285" y="410" font-size="15" text-anchor="middle" fill="#8a4a14">shared, held out</text>
+
+  <text x="200" y="490" font-size="14" text-anchor="middle" fill="#5b6472">min_seq_len filter · fixed seeds</text>
+
+  <!-- arrow 1 -> 2 -->
+  <line x1="384" y1="280" x2="416" y2="280" stroke="#5b6472" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <!-- ===== Column 2: Models ===== -->
+  <rect x="420" y="20" width="360" height="520" rx="14" fill="#f3f8f4" stroke="#c6dccb"/>
+  <text x="440" y="58" font-size="24" font-weight="700" fill="#1f5133">2  Models</text>
+  <text x="440" y="84" font-size="15" fill="#5b6472">12 models, one interface</text>
+
+  <text x="440" y="124" font-size="16" font-weight="700" fill="#1f2937">Psychometric</text>
+  <g font-size="15" fill="#1f2937" text-anchor="middle">
+    <rect x="440" y="134" width="100" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="490" y="155">IRT</text>
+    <rect x="550" y="134" width="100" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="600" y="155">MIRT</text>
+    <rect x="660" y="134" width="100" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="710" y="155">DINA</text>
+  </g>
+
+  <text x="440" y="200" font-size="16" font-weight="700" fill="#1f2937">Neural</text>
+  <g font-size="15" fill="#1f2937" text-anchor="middle">
+    <rect x="440" y="210" width="155" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="517" y="231">NeuralCDM</text>
+    <rect x="605" y="210" width="155" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="682" y="231">KaNCD</text>
+    <rect x="440" y="250" width="155" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="517" y="271">KSCD</text>
+    <rect x="605" y="250" width="155" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="682" y="271">KAN2CD</text>
+  </g>
+
+  <text x="440" y="316" font-size="16" font-weight="700" fill="#1f2937">Graph-based</text>
+  <g font-size="15" fill="#1f2937" text-anchor="middle">
+    <rect x="440" y="326" width="100" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="490" y="347">RCD</text>
+    <rect x="550" y="326" width="100" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="600" y="347">ORCDF</text>
+    <rect x="660" y="326" width="100" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="710" y="347">ICDM</text>
+    <rect x="440" y="366" width="155" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="517" y="387">DisenGCD</text>
+    <rect x="605" y="366" width="155" height="32" rx="16" fill="#ffffff" stroke="#9cc5a6"/><text x="682" y="387">RMCD</text>
+  </g>
+
+  <rect x="440" y="424" width="320" height="50" rx="10" fill="#ffffff" stroke="#9cc5a6"/>
+  <text x="600" y="455" font-size="17" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#1f2937">create_model(name, …)</text>
+  <text x="600" y="508" font-size="14" text-anchor="middle" fill="#5b6472">same trainer and metrics for every model</text>
+
+  <!-- arrow 2 -> 3 -->
+  <line x1="784" y1="280" x2="816" y2="280" stroke="#5b6472" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <!-- ===== Column 3: Tuning ===== -->
+  <rect x="820" y="20" width="360" height="520" rx="14" fill="#f6f4fb" stroke="#d3cbe6"/>
+  <text x="840" y="58" font-size="24" font-weight="700" fill="#43307a">3  Tuning</text>
+  <text x="840" y="84" font-size="15" fill="#5b6472">hyper-parameter search per fold</text>
+
+  <rect x="840" y="104" width="320" height="64" rx="10" fill="#ffffff" stroke="#b5a8dc"/>
+  <text x="1000" y="132" font-size="17" text-anchor="middle" font-weight="700" fill="#1f2937">W&amp;B sweeps</text>
+  <text x="1000" y="156" font-size="15" text-anchor="middle" fill="#5b6472">incl. seed as a search parameter</text>
+  <line x1="1000" y1="170" x2="1000" y2="196" stroke="#8a929e" stroke-width="2" marker-end="url(#arrow-small)"/>
+
+  <rect x="840" y="200" width="320" height="64" rx="10" fill="#ffffff" stroke="#b5a8dc"/>
+  <text x="1000" y="228" font-size="17" text-anchor="middle" font-weight="700" fill="#1f2937">Objective: best_valid_auc</text>
+  <text x="1000" y="252" font-size="15" text-anchor="middle" fill="#5b6472">keep the best-validation checkpoint</text>
+  <line x1="1000" y1="266" x2="1000" y2="292" stroke="#8a929e" stroke-width="2" marker-end="url(#arrow-small)"/>
+
+  <rect x="840" y="296" width="320" height="64" rx="10" fill="#ffffff" stroke="#b5a8dc"/>
+  <text x="1000" y="324" font-size="17" text-anchor="middle" font-weight="700" fill="#1f2937">Test once at the end</text>
+  <text x="1000" y="348" font-size="15" text-anchor="middle" fill="#5b6472">single inference pass</text>
+  <line x1="1000" y1="362" x2="1000" y2="388" stroke="#8a929e" stroke-width="2" marker-end="url(#arrow-small)"/>
+
+  <rect x="840" y="392" width="320" height="84" rx="10" fill="#fff4ec" stroke="#e3a46f"/>
+  <text x="1000" y="422" font-size="16" text-anchor="middle" font-weight="700" fill="#8a4a14">Test metrics → local file only</text>
+  <text x="1000" y="446" font-size="15" text-anchor="middle" font-family="Menlo, Consolas, monospace" fill="#8a4a14">test_metrics.json</text>
+  <text x="1000" y="466" font-size="14" text-anchor="middle" fill="#8a4a14">not sent to W&amp;B</text>
+  <text x="1000" y="508" font-size="14" text-anchor="middle" fill="#5b6472">runs cannot be sorted by test score</text>
+
+  <!-- test-set barrier between 3 and 4 -->
+  <line x1="1200" y1="40" x2="1200" y2="78" stroke="#d9534f" stroke-width="3" stroke-dasharray="10 8"/>
+  <line x1="1200" y1="222" x2="1200" y2="250" stroke="#d9534f" stroke-width="3" stroke-dasharray="10 8"/>
+  <line x1="1200" y1="310" x2="1200" y2="520" stroke="#d9534f" stroke-width="3" stroke-dasharray="10 8"/>
+  <text transform="translate(1195 150) rotate(90)" font-size="13" font-weight="700" text-anchor="middle" fill="#d9534f">VALIDATION ONLY</text>
+
+  <!-- arrow 3 -> 4 with lock label -->
+  <line x1="1184" y1="280" x2="1216" y2="280" stroke="#5b6472" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <!-- ===== Column 4: Selection & report ===== -->
+  <rect x="1220" y="20" width="360" height="520" rx="14" fill="#fbf6f0" stroke="#e5d3bf"/>
+  <text x="1240" y="58" font-size="24" font-weight="700" fill="#6b3d12">4  Select &amp; report</text>
+  <text x="1240" y="84" font-size="15" fill="#5b6472">no test score is used to choose</text>
+
+  <rect x="1240" y="104" width="320" height="84" rx="10" fill="#ffffff" stroke="#d6b48f"/>
+  <text x="1400" y="134" font-size="17" text-anchor="middle" font-weight="700" fill="#1f2937">① Select by validation AUC</text>
+  <text x="1400" y="158" font-size="15" text-anchor="middle" fill="#5b6472">best run per</text>
+  <text x="1400" y="178" font-size="15" text-anchor="middle" fill="#5b6472">(dataset, model, fold)</text>
+  <line x1="1400" y1="190" x2="1400" y2="216" stroke="#8a929e" stroke-width="2" marker-end="url(#arrow-small)"/>
+
+  <rect x="1240" y="220" width="320" height="64" rx="10" fill="#ffffff" stroke="#d6b48f"/>
+  <text x="1400" y="248" font-size="17" text-anchor="middle" font-weight="700" fill="#1f2937">② Then read test metrics</text>
+  <text x="1400" y="272" font-size="15" text-anchor="middle" fill="#5b6472">of the selected runs only</text>
+  <line x1="1400" y1="286" x2="1400" y2="312" stroke="#8a929e" stroke-width="2" marker-end="url(#arrow-small)"/>
+
+  <rect x="1240" y="316" width="320" height="160" rx="10" fill="#ffffff" stroke="#d6b48f"/>
+  <text x="1400" y="346" font-size="17" text-anchor="middle" font-weight="700" fill="#1f2937">③ Report mean ± std (5 folds)</text>
+  <g font-size="16" font-weight="700" text-anchor="middle" fill="#1f2937">
+    <rect x="1262" y="362" width="132" height="40" rx="8" fill="#f7efe6"/><text x="1328" y="388">AUC</text>
+    <rect x="1406" y="362" width="132" height="40" rx="8" fill="#f7efe6"/><text x="1472" y="388">ACC</text>
+    <rect x="1262" y="412" width="132" height="40" rx="8" fill="#f7efe6"/><text x="1328" y="438">RMSE</text>
+    <rect x="1406" y="412" width="132" height="40" rx="8" fill="#f7efe6"/><text x="1472" y="438">DOA</text>
+  </g>
+  <text x="1400" y="508" font-size="14" text-anchor="middle" fill="#5b6472">summary.csv + selected_runs.csv</text>
+</svg>

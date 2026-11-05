@@ -13,6 +13,10 @@ Agreement (DOA).
 **Documentation:** <https://pycd.io> · **Paper:** *pyCD: A Unified Benchmark for Reliable
 Evaluation of Cognitive Diagnosis Models*, NeurIPS 2026 Datasets and Benchmarks Track
 
+<p align="center">
+  <img src="docs/_static/pycd_overview.svg" alt="pyCD pipeline: data, models, tuning on validation data, selection and reporting" width="100%">
+</p>
+
 ## Features
 
 - **12 models**: DINA, IRT and MIRT (psychometric); NeuralCDM, KaNCD, KSCD and KAN2CD
