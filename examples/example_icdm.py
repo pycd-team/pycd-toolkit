@@ -28,6 +28,8 @@ if __name__ == "__main__":
     
     # wandb logging
     parser.add_argument('--use_wandb', type=int, default=1, help='Use wandb for tracking')
+    parser.add_argument('--eval_ckpt', type=str, default=None,
+                        help='Path to a model.pth: skip training and evaluate these weights on the test set (use the same hyper-parameters as the run that produced it)')
     parser.add_argument('--log_test', type=int, default=0,
                         help='1: also send test metrics to W&B. Keep 0 while tuning; test metrics are always saved to test_metrics.json')
     # Save path

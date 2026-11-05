@@ -83,6 +83,13 @@ def process_common_args(args_or_dict, model_name=None):
 def main(params):
     params = process_common_args(params, params.get('model_name', None))
 
+    # --eval_ckpt: skip training, load the given weights and evaluate on the test set.
+    eval_ckpt = params.get('eval_ckpt')
+    if eval_ckpt:
+        if not os.path.isfile(eval_ckpt):
+            raise FileNotFoundError(f"--eval_ckpt not found: {eval_ckpt}")
+        params['use_wandb'] = 0  # evaluation only; nothing is sent to W&B
+
     wandb = None
     if params.get('use_wandb', 0) == 1:
         wandb = init_wandb_run(params)
@@ -295,15 +302,27 @@ def main(params):
             wandb_instance=wandb
         )
 
-    best_valid_auc, best_epoch = trainer.fit(
-        train_loader,
-        valid_loader,
-        metrics_fn=lambda m,t, p,pa: auc(m,t, p,pa),
-        epochs=params['epochs'],
-        extra_params=params,
-    )
+    if eval_ckpt:
+        # The model must be built with the same hyper-parameters as the run that
+        # produced the checkpoint (see its config.txt or selected_runs.csv);
+        # strict loading fails loudly otherwise.
+        print(f"Evaluation only: loading weights from {eval_ckpt}")
+        state = torch.load(eval_ckpt, map_location=params['device'], weights_only=True)
+        model.load_state_dict(state)
+        model.to(params['device'])
+        best_valid_auc = trainer.eval_epoch(valid_loader, lambda m, t, p, pa: auc(m, t, p, pa))
+        best_epoch = None
+        print(f"Validation AUC of loaded checkpoint (fold {fold}): {best_valid_auc:.4f}")
+    else:
+        best_valid_auc, best_epoch = trainer.fit(
+            train_loader,
+            valid_loader,
+            metrics_fn=lambda m,t, p,pa: auc(m,t, p,pa),
+            epochs=params['epochs'],
+            extra_params=params,
+        )
 
-    if not os.path.exists(ckpt_path):
+    if not eval_ckpt and not os.path.exists(ckpt_path):
         # print(f"Warning: Model file not found at {ckpt_path}, saving current model...")
         torch.save(model.state_dict(), ckpt_path)
         print(f"Model saved to: {ckpt_path}")
@@ -334,6 +353,7 @@ def main(params):
             'best_valid_auc': float(best_valid_auc) if best_valid_auc is not None else None,
             'best_epoch': best_epoch,
             'wandb_run_id': wandb.run.id if wandb else None,
+            'source_ckpt': os.path.abspath(eval_ckpt or ckpt_path),
         }, f, indent=2)
     test_line = (f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, "
                  f"Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")

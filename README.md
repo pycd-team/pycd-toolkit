@@ -115,6 +115,20 @@ Test results must never be used to choose a model. pyCD enforces this in three s
    folds of the selected runs' test metrics; `selection/selected_runs.csv` lists the runs
    and hyper-parameters behind every number.
 
+To re-evaluate a saved checkpoint without training, pass its path with the same
+hyper-parameters as the original run (from its `config.txt` or `selected_runs.csv`):
+
+```bash
+cd examples
+python example_neuralcdm.py --dataset assist2009 --fold 0 --use_wandb 0 \
+    --hidden_dims1 512 --hidden_dims2 256 \
+    --eval_ckpt model_save/neuralcdm/<run>/model.pth
+```
+
+This skips training, loads the weights strictly, prints the validation AUC and test metrics
+of the checkpoint, and writes them to a new run directory (`test_metrics.json` records the
+source checkpoint). Nothing is sent to W&B.
+
 Every run also prints its test metrics in the terminal. When W&B is enabled the line is
 printed after the W&B run has finished, so it does not end up in the W&B run logs. Pass
 `--log_test 1` only if you do want the test metrics in W&B (never while tuning).

@@ -26,6 +26,19 @@ Every model has an `example_<model>.py` script with its default hyper-parameters
 Run `python example_<model>.py --help` to list them. `--use_wandb 1` (the default for
 most scripts) logs the run to Weights & Biases.
 
+### Evaluate a saved checkpoint
+
+To evaluate saved weights without training, pass `--eval_ckpt` together with the same
+hyper-parameters as the run that produced them (listed in its `config.txt`):
+
+```bash
+python example_neuralcdm.py --dataset math1 --fold 0 --use_wandb 0 \
+    --eval_ckpt model_save/neuralcdm/<run_name>/model.pth
+```
+
+The script loads the weights strictly (a hyper-parameter mismatch raises an error), prints
+the checkpoint's validation AUC and test metrics, and saves them to a new run directory.
+
 ## 2. Use another dataset
 
 Download the raw data (see {doc}`../datasets/overview`), place it under
