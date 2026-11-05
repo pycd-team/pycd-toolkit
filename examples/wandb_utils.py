@@ -158,29 +158,6 @@ def collect_hyperparams(params, model_params):
     return hyperparams
 
 
-def cleanup_experiment_dir(exp_dir):
-    """
-    Clean up experiment directory, keeping only: config.txt, params.json,
-    model.pth, test_predictions.txt and test_metrics.json.
-    """
-    required_files = {'config.txt', 'params.json', 'model.pth', 'test_predictions.txt', 'test_metrics.json'}
-    
-    for filename in os.listdir(exp_dir):
-        if filename not in required_files:
-            file_path = os.path.join(exp_dir, filename)
-            try:
-                if os.path.isfile(file_path):
-                    os.remove(file_path)
-                    print(f"Removed file: {file_path}")
-                elif os.path.isdir(file_path):
-                    import shutil
-                    shutil.rmtree(file_path)
-                    print(f"Removed directory: {file_path}")
-            except Exception as e:
-                print(f"Failed to remove {file_path}: {e}")
-    
-    # print(f"Cleanup completed. Experiment directory contains only: {list(required_files)}")
-
 
 def save_test_predictions(test_loader, model, exp_dir, device='cuda'):
     """
