@@ -259,6 +259,41 @@ def _write_csv(path, rows):
                              for k, v in row.items()})
 
 
+def run_selection(project, datasets=None, models=None, protocol='per_fold', path_map=None):
+    """Fetch runs, select by validation AUC, then attach test metrics.
+
+    Returns a dict with ``records`` (eligible runs), ``excluded``, ``selected``
+    (with test metrics), ``missing`` (selected runs without test metrics) and
+    ``summary`` (mean/std over folds). Used by ``main`` and by
+    ``selection_report.ipynb``.
+    """
+    records, excluded = fetch_records(project, datasets, models)
+    if protocol == 'per_fold':
+        selected = select_per_fold(records)
+    elif protocol == 'mean_over_folds':
+        selected = select_mean_over_folds(records)
+    else:
+        raise ValueError(f'unknown protocol: {protocol}')
+    # Test metrics are read only after selection is final.
+    selected = attach_test_metrics(selected, path_map)
+    missing = [r for r in selected if r['test_source'] == 'missing']
+    return {'records': records, 'excluded': excluded, 'selected': selected,
+            'missing': missing, 'summary': summarize(selected)}
+
+
+def write_outputs(result, out_dir, project, protocol, path_map=None):
+    """Write selected_runs.csv, summary.csv, excluded_runs.csv and selection_meta.json."""
+    os.makedirs(out_dir, exist_ok=True)
+    _write_csv(os.path.join(out_dir, 'selected_runs.csv'), result['selected'])
+    _write_csv(os.path.join(out_dir, 'summary.csv'), result['summary'])
+    _write_csv(os.path.join(out_dir, 'excluded_runs.csv'), result['excluded'])
+    with open(os.path.join(out_dir, 'selection_meta.json'), 'w') as f:
+        json.dump({'project': project, 'protocol': protocol,
+                   'n_eligible': len(result['records']), 'n_excluded': len(result['excluded']),
+                   'n_selected': len(result['selected']), 'n_missing_test': len(result['missing']),
+                   'path_map': ['='.join(p) for p in (path_map or [])]}, f, indent=2)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project', required=True, help='W&B path, e.g. entity/pycd-experiments')
@@ -273,32 +308,17 @@ def main():
 
     datasets = set(args.datasets.split(',')) if args.datasets else None
     models = set(args.models.split(',')) if args.models else None
-    records, excluded = fetch_records(args.project, datasets, models)
-    if args.protocol == 'per_fold':
-        selected = select_per_fold(records)
-    else:
-        selected = select_mean_over_folds(records)
-    selected = attach_test_metrics(selected, path_map)
-    missing = [r for r in selected if r['test_source'] == 'missing']
+    result = run_selection(args.project, datasets, models, args.protocol, path_map)
+    missing = result['missing']
     if missing:
         print(f'[warn] {len(missing)} selected runs have no test metrics '
               f'(test_metrics.json not found; check --path_map): '
               + ', '.join(r['run_id'] for r in missing))
-    summary = summarize(selected)
+    write_outputs(result, args.out_dir, args.project, args.protocol, path_map)
 
-    os.makedirs(args.out_dir, exist_ok=True)
-    _write_csv(os.path.join(args.out_dir, 'selected_runs.csv'), selected)
-    _write_csv(os.path.join(args.out_dir, 'summary.csv'), summary)
-    _write_csv(os.path.join(args.out_dir, 'excluded_runs.csv'), excluded)
-    with open(os.path.join(args.out_dir, 'selection_meta.json'), 'w') as f:
-        json.dump({'project': args.project, 'protocol': args.protocol,
-                   'n_eligible': len(records), 'n_excluded': len(excluded),
-                   'n_selected': len(selected), 'n_missing_test': len(missing),
-                   'path_map': args.path_map}, f, indent=2)
-
-    print(f'eligible runs: {len(records)}, excluded: {len(excluded)}, selected: {len(selected)} '
-          f'(protocol={args.protocol})')
-    for row in summary:
+    print(f"eligible runs: {len(result['records'])}, excluded: {len(result['excluded'])}, "
+          f"selected: {len(result['selected'])} (protocol={args.protocol})")
+    for row in result['summary']:
         print(f"{row['dataset']:>12} {row['model']:>10}  folds={row['n_folds']}  "
               f"valid={row.get('valid_auc_mean', float('nan')):.4f}  "
               f"test_auc={row.get('test_auc_mean', float('nan')):.4f}±{row.get('test_auc_std', float('nan')):.4f}")

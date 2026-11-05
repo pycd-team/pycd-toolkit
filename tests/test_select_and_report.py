@@ -97,3 +97,18 @@ def test_path_map_and_missing_and_legacy_sources(tmp_path):
                                  path_map=[('/train/machine', str(tmp_path / 'moved'))])
     assert [r['test_source'] for r in out] == ['local', 'missing', 'wandb']
     assert out[0]['test_auc'] == 0.75 and out[1]['test_auc'] is None and out[2]['test_auc'] == 0.77
+
+
+def test_run_selection_and_write_outputs(tmp_path, monkeypatch):
+    runs = [_run('a', 0, 0.80, 0.99), _run('b', 0, 0.81, 0.70), _run('c', 1, 0.79, 0.72),
+            _run('d', 1, 0.5, 0.9, state='crashed')]
+    records = _records(runs)
+    excluded = [exc for rec, exc in runs if rec is None]
+    monkeypatch.setattr(sr, 'fetch_records', lambda project, datasets=None, models=None: (records, excluded))
+    result = sr.run_selection('e/p', protocol='per_fold')
+    assert [r['run_id'] for r in result['selected']] == ['b', 'c']
+    assert len(result['excluded']) == 1 and result['missing'] == []
+    assert abs(result['summary'][0]['test_auc_mean'] - 0.71) < 1e-9
+    sr.write_outputs(result, str(tmp_path), 'e/p', 'per_fold')
+    for name in ('selected_runs.csv', 'summary.csv', 'excluded_runs.csv', 'selection_meta.json'):
+        assert (tmp_path / name).is_file()
