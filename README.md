@@ -113,7 +113,7 @@ Test results are never used to choose a model:
 
 3. **Report.** `selection/summary.csv` holds the mean and standard deviation over the 5
    folds; `selection/selected_runs.csv` lists the runs and hyper-parameters behind every
-   number.
+   number. For tables and plots, open `selection_report.ipynb`, which runs the same selection.
 
 To re-evaluate a saved checkpoint without training, run
 `python predict.py --exp_dir model_save/<model>/<run>`. Details:

@@ -21,6 +21,15 @@ python select_and_report.py --project <entity>/<project> \
 
 Run it on the machine that holds `examples/model_save/` (or pass `--path_map`).
 
+## Notebook
+
+`examples/selection_report.ipynb` runs the same selection (it calls `run_selection` and
+`write_outputs` from the script) and shows the results interactively: one mean ± std table
+per metric, the selected runs with their hyper-parameters, the spread across folds, and
+checks for excluded runs, missing test metrics and incomplete folds. Set `FROM_CSV = True`
+to view an existing output directory without W&B access. It needs `jupyter`, `pandas` and
+`matplotlib`. The selection rule itself is maintained only in the script.
+
 ## Eligible runs
 
 Only runs in state `finished` that have a validation score are considered. Runs created before `best_valid_auc` was logged are scored by the maximum of
