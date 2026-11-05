@@ -335,11 +335,13 @@ def main(params):
             'best_epoch': best_epoch,
             'wandb_run_id': wandb.run.id if wandb else None,
         }, f, indent=2)
-    if log_test or not wandb:
-        print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
-    else:
-        print(f"Fold {fold}: test metrics written to {test_metrics_path} "
-              f"(not sent to W&B; pass --log_test 1 to send them)")
+    test_line = (f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, "
+                 f"Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
+    # W&B captures stdout into the run logs, so without --log_test the line is
+    # printed only after the W&B run has finished (see the end of main).
+    defer_test_print = bool(wandb) and not log_test
+    if not defer_test_print:
+        print(test_line)
 
     save_test_predictions(test_loader, model, exp_dir, params['device'])
 
@@ -383,5 +385,9 @@ def main(params):
 
     if wandb:
         finish_run(wandb)
+
+    if defer_test_print:
+        print(test_line)
+        print(f"Test metrics saved to {test_metrics_path} (not sent to W&B; pass --log_test 1 to send them)")
 
     return final_results

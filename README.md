@@ -115,8 +115,9 @@ Test results must never be used to choose a model. pyCD enforces this in three s
    folds of the selected runs' test metrics; `selection/selected_runs.csv` lists the runs
    and hyper-parameters behind every number.
 
-For a single run outside a sweep, the test metrics are also printed in the terminal
-(`--use_wandb 0`), or sent to W&B with `--log_test 1`.
+Every run also prints its test metrics in the terminal. When W&B is enabled the line is
+printed after the W&B run has finished, so it does not end up in the W&B run logs. Pass
+`--log_test 1` only if you do want the test metrics in W&B (never while tuning).
 
 ## Project structure
 
