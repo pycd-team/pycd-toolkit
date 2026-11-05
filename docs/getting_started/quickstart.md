@@ -28,16 +28,17 @@ most scripts) logs the run to Weights & Biases.
 
 ### Evaluate a saved checkpoint
 
-To evaluate saved weights without training, pass `--eval_ckpt` together with the same
-hyper-parameters as the run that produced them (listed in its `config.txt`):
+`predict.py` evaluates saved weights without training. It rebuilds the model from the
+arguments the run saved in `params.json`:
 
 ```bash
-python example_neuralcdm.py --dataset math1 --fold 0 --use_wandb 0 \
-    --eval_ckpt model_save/neuralcdm/<run_name>/model.pth
+python predict.py --exp_dir model_save/neuralcdm/<run_name>
 ```
 
-The script loads the weights strictly (a hyper-parameter mismatch raises an error), prints
-the checkpoint's validation AUC and test metrics, and saves them to a new run directory.
+For runs trained before `params.json` was saved, take the arguments from W&B instead:
+`python predict.py --wandb_run <entity>/<project>/<run_id> --ckpt <path/to/model.pth>`.
+The weights are loaded strictly; the checkpoint's validation AUC and test metrics are
+printed and saved to a new run directory. Nothing is sent to W&B.
 
 ## 2. Use another dataset
 

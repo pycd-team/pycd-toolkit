@@ -80,14 +80,29 @@ def process_common_args(args_or_dict, model_name=None):
         args_dict['student_n'] = len(id_mapping.get("uid", {}))
     return args_dict
 
+def _json_safe(params):
+    """Keep only JSON-serialisable run arguments (used for params.json)."""
+    safe = {}
+    for k, v in params.items():
+        try:
+            json.dumps(v)
+        except (TypeError, ValueError):
+            continue
+        safe[k] = v
+    return safe
+
+
 def main(params):
     params = process_common_args(params, params.get('model_name', None))
+    # Arguments of this run, saved as params.json so predict.py can rebuild the model.
+    run_args = _json_safe({k: v for k, v in params.items() if k != 'eval_ckpt'})
 
-    # --eval_ckpt: skip training, load the given weights and evaluate on the test set.
+    # eval_ckpt (set by predict.py): skip training, load the given weights and
+    # evaluate them on the test set.
     eval_ckpt = params.get('eval_ckpt')
     if eval_ckpt:
         if not os.path.isfile(eval_ckpt):
-            raise FileNotFoundError(f"--eval_ckpt not found: {eval_ckpt}")
+            raise FileNotFoundError(f"checkpoint not found: {eval_ckpt}")
         params['use_wandb'] = 0  # evaluation only; nothing is sent to W&B
 
     wandb = None
@@ -276,6 +291,8 @@ def main(params):
         seed=params['seed']
     )
     save_experiment_config(exp_dir, model_name, dataset_name, model_params)
+    with open(os.path.join(exp_dir, 'params.json'), 'w') as f:
+        json.dump(run_args, f, indent=2, sort_keys=True)
     ckpt_path = os.path.join(exp_dir, 'model.pth')
     print(f"Model save to: {ckpt_path}")
     
@@ -303,9 +320,8 @@ def main(params):
         )
 
     if eval_ckpt:
-        # The model must be built with the same hyper-parameters as the run that
-        # produced the checkpoint (see its config.txt or selected_runs.csv);
-        # strict loading fails loudly otherwise.
+        # The model is built from the original run's arguments (predict.py reads
+        # them from params.json or W&B); strict loading fails on any mismatch.
         print(f"Evaluation only: loading weights from {eval_ckpt}")
         state = torch.load(eval_ckpt, map_location=params['device'], weights_only=True)
         model.load_state_dict(state)

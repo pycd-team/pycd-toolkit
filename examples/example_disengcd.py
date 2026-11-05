@@ -26,8 +26,6 @@ if __name__ == "__main__":
     parser.add_argument('--weight_decay', type=float, default=0.001, help='weight decay')
     parser.add_argument('--alr', type=float, default=0.0003, help='learning rate for architecture parameters')
     parser.add_argument('--use_wandb', type=int, default=1, help='whether to use wandb')
-    parser.add_argument('--eval_ckpt', type=str, default=None,
-                        help='Path to a model.pth: skip training and evaluate these weights on the test set (use the same hyper-parameters as the run that produced it)')
     parser.add_argument('--log_test', type=int, default=0,
                         help='1: also send test metrics to W&B. Keep 0 while tuning; test metrics are always saved to test_metrics.json')
     parser.add_argument('--save_dir', type=str, default=None)
