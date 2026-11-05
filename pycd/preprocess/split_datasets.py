@@ -414,6 +414,9 @@ def create_q_matrix_file(df, id_maps, save_path):
                 else:
                     print(f"Warning: Concept ID {kc} is not in the mapping, skipping")
             
+            # Sorted so the file does not depend on set iteration order (hash seed).
+            mapped_kcs.sort(key=int)
+
             if not mapped_kcs:
                 print(f"Warning: Question ID {q_orig} has no valid concept ID, using default concept ID 0")
                 f.write(f"{q_idx},[0]\n")

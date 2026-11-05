@@ -80,8 +80,30 @@ def process_common_args(args_or_dict, model_name=None):
         args_dict['student_n'] = len(id_mapping.get("uid", {}))
     return args_dict
 
+def _json_safe(params):
+    """Keep only JSON-serialisable run arguments (used for params.json)."""
+    safe = {}
+    for k, v in params.items():
+        try:
+            json.dumps(v)
+        except (TypeError, ValueError):
+            continue
+        safe[k] = v
+    return safe
+
+
 def main(params):
     params = process_common_args(params, params.get('model_name', None))
+    # Arguments of this run, saved as params.json so predict.py can rebuild the model.
+    run_args = _json_safe({k: v for k, v in params.items() if k != 'eval_ckpt'})
+
+    # eval_ckpt (set by predict.py): skip training, load the given weights and
+    # evaluate them on the test set.
+    eval_ckpt = params.get('eval_ckpt')
+    if eval_ckpt:
+        if not os.path.isfile(eval_ckpt):
+            raise FileNotFoundError(f"checkpoint not found: {eval_ckpt}")
+        params['use_wandb'] = 0  # evaluation only; nothing is sent to W&B
 
     wandb = None
     if params.get('use_wandb', 0) == 1:
@@ -269,6 +291,8 @@ def main(params):
         seed=params['seed']
     )
     save_experiment_config(exp_dir, model_name, dataset_name, model_params)
+    with open(os.path.join(exp_dir, 'params.json'), 'w') as f:
+        json.dump(run_args, f, indent=2, sort_keys=True)
     ckpt_path = os.path.join(exp_dir, 'model.pth')
     print(f"Model save to: {ckpt_path}")
     
@@ -295,15 +319,26 @@ def main(params):
             wandb_instance=wandb
         )
 
-    best_valid_auc, best_epoch = trainer.fit(
-        train_loader,
-        valid_loader,
-        metrics_fn=lambda m,t, p,pa: auc(m,t, p,pa),
-        epochs=params['epochs'],
-        extra_params=params,
-    )
+    if eval_ckpt:
+        # The model is built from the original run's arguments (predict.py reads
+        # them from params.json or W&B); strict loading fails on any mismatch.
+        print(f"Evaluation only: loading weights from {eval_ckpt}")
+        state = torch.load(eval_ckpt, map_location=params['device'], weights_only=True)
+        model.load_state_dict(state)
+        model.to(params['device'])
+        best_valid_auc = trainer.eval_epoch(valid_loader, lambda m, t, p, pa: auc(m, t, p, pa))
+        best_epoch = None
+        print(f"Validation AUC of loaded checkpoint (fold {fold}): {best_valid_auc:.4f}")
+    else:
+        best_valid_auc, best_epoch = trainer.fit(
+            train_loader,
+            valid_loader,
+            metrics_fn=lambda m,t, p,pa: auc(m,t, p,pa),
+            epochs=params['epochs'],
+            extra_params=params,
+        )
 
-    if not os.path.exists(ckpt_path):
+    if not eval_ckpt and not os.path.exists(ckpt_path):
         # print(f"Warning: Model file not found at {ckpt_path}, saving current model...")
         torch.save(model.state_dict(), ckpt_path)
         print(f"Model saved to: {ckpt_path}")
@@ -318,7 +353,31 @@ def main(params):
     test_auc, test_acc, test_rmse = test_metrics['auc'], test_metrics['acc'], test_metrics['rmse']
     test_doa = doa(model, q_matrix, test_csv)
 
-    print(f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
+    # Test metrics are always written locally. They are sent to W&B (and printed,
+    # which W&B would capture in the run logs) only with --log_test 1, so runs
+    # cannot be compared by test score during tuning. select_and_report.py reads
+    # this file for the runs it selects by validation AUC.
+    log_test = bool(int(params.get('log_test', 0) or 0))
+    test_metrics_path = os.path.join(exp_dir, 'test_metrics.json')
+    with open(test_metrics_path, 'w') as f:
+        json.dump({
+            'fold': fold,
+            'test_auc': float(test_auc),
+            'test_acc': float(test_acc),
+            'test_rmse': float(test_rmse),
+            'test_doa': float(test_doa),
+            'best_valid_auc': float(best_valid_auc) if best_valid_auc is not None else None,
+            'best_epoch': best_epoch,
+            'wandb_run_id': wandb.run.id if wandb else None,
+            'source_ckpt': os.path.abspath(eval_ckpt or ckpt_path),
+        }, f, indent=2)
+    test_line = (f"Fold {fold} Test AUC: {test_auc:.4f}, Test Accuracy: {test_acc:.4f}, "
+                 f"Test RMSE: {test_rmse:.4f}, Test DOA: {test_doa:.4f}")
+    # W&B captures stdout into the run logs, so without --log_test the line is
+    # printed only after the W&B run has finished (see the end of main).
+    defer_test_print = bool(wandb) and not log_test
+    if not defer_test_print:
+        print(test_line)
 
     save_test_predictions(test_loader, model, exp_dir, params['device'])
 
@@ -344,13 +403,16 @@ def main(params):
         else:
             print(f"error: cannot save model file")
                 
-        log_metrics(wandb, {
-            'test_auc': test_auc,
-            'test_acc': test_acc,
-            'test_rmse': test_rmse,
-            'test_doa': test_doa,
-            'ckpt_path': ckpt_path
-        })
+        # Where select_and_report.py finds this run's local test_metrics.json.
+        wandb.run.summary['exp_dir'] = exp_dir
+        wandb.run.summary['ckpt_path'] = ckpt_path
+        if log_test:
+            log_metrics(wandb, {
+                'test_auc': test_auc,
+                'test_acc': test_acc,
+                'test_rmse': test_rmse,
+                'test_doa': test_doa,
+            })
         # Selection key for sweeps and select_and_report.py (see wandb_utils.WandbTrainer).
         wandb.run.summary['best_valid_auc'] = best_valid_auc
         wandb.run.summary['best_epoch'] = best_epoch
@@ -359,5 +421,9 @@ def main(params):
 
     if wandb:
         finish_run(wandb)
+
+    if defer_test_print:
+        print(test_line)
+        print(f"Test metrics saved to {test_metrics_path} (not sent to W&B; pass --log_test 1 to send them)")
 
     return final_results

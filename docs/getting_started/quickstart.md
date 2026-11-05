@@ -26,6 +26,20 @@ Every model has an `example_<model>.py` script with its default hyper-parameters
 Run `python example_<model>.py --help` to list them. `--use_wandb 1` (the default for
 most scripts) logs the run to Weights & Biases.
 
+### Evaluate a saved checkpoint
+
+`predict.py` evaluates saved weights without training. It rebuilds the model from the
+arguments the run saved in `params.json`:
+
+```bash
+python predict.py --exp_dir model_save/neuralcdm/<run_name>
+```
+
+For runs trained before `params.json` was saved, take the arguments from W&B instead:
+`python predict.py --wandb_run <entity>/<project>/<run_id> --ckpt <path/to/model.pth>`.
+The weights are loaded strictly; the checkpoint's validation AUC and test metrics are
+printed and saved to a new run directory. Nothing is sent to W&B.
+
 ## 2. Use another dataset
 
 Download the raw data (see {doc}`../datasets/overview`), place it under

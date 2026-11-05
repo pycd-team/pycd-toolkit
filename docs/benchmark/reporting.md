@@ -17,13 +17,23 @@ python select_and_report.py --project <entity>/<project> \
 | `--models` | Comma-separated model filter |
 | `--protocol` | `per_fold` (default) or `mean_over_folds` |
 | `--out_dir` | Output directory (default `selection`) |
+| `--path_map` | `OLD=NEW` prefix replacement for the runs' `exp_dir` if `model_save/` was moved; repeatable |
+
+Run it on the machine that holds `examples/model_save/` (or pass `--path_map`).
 
 ## Eligible runs
 
-Only runs in state `finished` that have both a validation score and `test_auc` are
-considered. Runs created before `best_valid_auc` was logged are scored by the maximum of
+Only runs in state `finished` that have a validation score are considered. Runs created before `best_valid_auc` was logged are scored by the maximum of
 their per-epoch `val_metric` / `valid_auc` / `val_auc` history; the summary value of those
 keys is the last epoch, not the tested checkpoint, and is never used.
+
+## Test metrics
+
+Test metrics are attached only **after** selection, so they cannot influence it. For each
+selected run the script reads `<exp_dir>/test_metrics.json`, written by the training script.
+Older runs that sent `test_auc` to W&B fall back to the W&B summary. The `test_source`
+column of `selected_runs.csv` says which was used (`local`, `wandb` or `missing`); runs with
+missing test metrics are reported in a warning and left out of the means.
 
 ## Outputs
 

@@ -17,8 +17,14 @@ best validation AUC is restored and evaluated once on the test set. Each run log
 - `valid_auc`: validation AUC of the current epoch;
 - `best_valid_auc`: best validation AUC so far, i.e. the score of the checkpoint that is
   tested;
-- `test_auc`, `test_acc`, `test_rmse`, `test_doa`: test metrics of that checkpoint,
-  computed from a single inference pass.
+- `exp_dir`: the run's local output directory.
+
+The test metrics of that checkpoint (`test_auc`, `test_acc`, `test_rmse`, `test_doa`,
+computed from a single inference pass) are written to `<exp_dir>/test_metrics.json`. They
+are **not** sent to W&B unless the run is started with `--log_test 1`, and all sweep
+configurations set `log_test: 0`. Runs therefore cannot be compared by test score in the
+W&B UI while tuning. The test metrics are still printed in the terminal, after the W&B
+run has finished so that they are not captured in its logs.
 
 ## Metrics
 

@@ -62,3 +62,38 @@ def test_mean_over_folds_picks_one_config_for_all_folds():
     summary = sr.summarize(selected)
     assert summary[0]['n_folds'] == 2
     assert abs(summary[0]['test_auc_mean'] - 0.70) < 1e-12
+
+
+def _local_run(run_id, fold, valid, exp_dir):
+    config = {'dataset': 'd', 'model_name': 'irt', 'fold': fold, 'seed': 42, 'lr': 1e-3}
+    summary = {'best_valid_auc': valid, 'exp_dir': exp_dir}
+    return sr.normalize_run(run_id, run_id, 'finished', '2026-01-01', config, summary)
+
+
+def _write_test_metrics(exp_dir, auc):
+    import json
+    os.makedirs(exp_dir, exist_ok=True)
+    with open(os.path.join(exp_dir, 'test_metrics.json'), 'w') as f:
+        json.dump({'test_auc': auc, 'test_acc': 0.7, 'test_rmse': 0.4, 'test_doa': 0.6}, f)
+
+
+def test_runs_without_test_in_wandb_are_eligible_and_read_locally(tmp_path):
+    a, b = str(tmp_path / 'a'), str(tmp_path / 'b')
+    _write_test_metrics(a, 0.99)
+    _write_test_metrics(b, 0.70)
+    recs = _records([_local_run('a', 0, 0.80, a), _local_run('b', 0, 0.81, b)])
+    assert all(r['test_auc'] is None for r in recs)  # nothing from W&B
+    selected = sr.attach_test_metrics(sr.select_per_fold(recs))
+    assert [r['run_id'] for r in selected] == ['b']
+    assert selected[0]['test_auc'] == 0.70 and selected[0]['test_source'] == 'local'
+
+
+def test_path_map_and_missing_and_legacy_sources(tmp_path):
+    _write_test_metrics(str(tmp_path / 'moved' / 'x'), 0.75)
+    moved, _ = _local_run('x', 0, 0.8, '/train/machine/x')
+    missing, _ = _local_run('y', 1, 0.8, '/nowhere/y')
+    legacy, _ = _run('z', 2, 0.8, 0.77)
+    out = sr.attach_test_metrics([moved, missing, legacy],
+                                 path_map=[('/train/machine', str(tmp_path / 'moved'))])
+    assert [r['test_source'] for r in out] == ['local', 'missing', 'wandb']
+    assert out[0]['test_auc'] == 0.75 and out[1]['test_auc'] is None and out[2]['test_auc'] == 0.77
