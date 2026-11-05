@@ -25,5 +25,10 @@ preferred-citation:
   type: conference-paper
   title: "pyCD: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models"
   authors: *authors
-  collection-title: "The Fortieth Annual Conference on Neural Information Processing Systems Evaluations & Datasets Track"
+  collection-title: "Proceedings of the 40th Annual Conference on Neural Information Processing Systems"
+  conference:
+    name: "NeurIPS 2026"
+    city: "Sydney"
+    country: "AU"
   year: 2026
+  month: 12
