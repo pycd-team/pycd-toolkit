@@ -26,14 +26,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Educational data processing tool - from raw CSV to standard dataset')
     parser.add_argument('--dataset_name', type=str, required=True, help='Dataset name')
     parser.add_argument('--min_seq_len', type=int, default=15, help='Min sequence length (default: 15)')
-    parser.add_argument('--split_mode', type=int,  default=1, help='Processing strategy for multiple answers to the same question: 1=keep the first interaction, 2=average acc of a student on the question, 3=average acc + all students acc on the question')
-    parser.add_argument('--time_info', type=int, default=0, help='Whether to consider time information: 0=no, (1,2,4 week)=yes')
     parser.add_argument('--test_ratio', type=float, default=0.2, help='Test set ratio')
     parser.add_argument('--n_folds', type=int, default=5, help='Number of cross-validation folds')
     parser.add_argument('--seed', type=int, default=42, help='Random seed')
     args = parser.parse_args()
     print(args)
 
-    dname, writef = process_raw_data(args.dataset_name, dname2paths, args.split_mode, args.time_info, args.test_ratio, args.min_seq_len)
+    dname, writef = process_raw_data(args.dataset_name, dname2paths, args.test_ratio, args.min_seq_len)
     
-    split_dataset(dname, writef, args.dataset_name, configf, args.min_seq_len, args.split_mode, args.time_info, args.test_ratio, args.n_folds, args.seed)
+    split_dataset(dname, writef, args.dataset_name, configf, args.min_seq_len, args.test_ratio, args.n_folds, args.seed)

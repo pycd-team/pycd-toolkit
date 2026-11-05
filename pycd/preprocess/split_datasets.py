@@ -526,7 +526,7 @@ def calculate_statistics_cv(train_valid_df, test_df, item_df, n_folds):
     return stats
 
 
-def write_config_cv(config_path, dataset_name, stats, id_maps, data_path, n_folds=5, split_mode=1, time_info=0, min_seq_len=15):
+def write_config_cv(config_path, dataset_name, stats, id_maps, data_path, n_folds=5, min_seq_len=15):
     """
     Write configuration information for cross-validation dataset to configuration file
     
@@ -537,7 +537,6 @@ def write_config_cv(config_path, dataset_name, stats, id_maps, data_path, n_fold
         id_maps: ID mapping information
         data_path: Data saving path
         n_folds: Number of cross-validation folds
-        split_mode: Data set splitting mode
     """
     folds = list(range(0, n_folds))
     config = {
@@ -551,8 +550,6 @@ def write_config_cv(config_path, dataset_name, stats, id_maps, data_path, n_fold
         "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
         "min_seq_len": min_seq_len,
-        "split_mode": split_mode,
-        "time_info": time_info,
         "folds": folds
     }
     
@@ -576,7 +573,7 @@ def write_config_cv(config_path, dataset_name, stats, id_maps, data_path, n_fold
     
     print(f"Dataset configuration information saved to {config_path}")
 
-def main(dname, fname, dataset_name, config_path, min_seq_len=15, split_mode=1, time_info=0, test_ratio=0.2, n_folds=5, random_seed=42):
+def main(dname, fname, dataset_name, config_path, min_seq_len=15, test_ratio=0.2, n_folds=5, random_seed=42):
     """
     Main function to process dataset
     """
@@ -619,12 +616,7 @@ def main(dname, fname, dataset_name, config_path, min_seq_len=15, split_mode=1, 
     stats = calculate_statistics_cv(train_valid_df, test_df, item_df, n_folds)
     
     # 8. 写入配置文件
-    write_config_cv(config_path, dataset_name, stats, id_maps, dname, n_folds, split_mode, time_info, min_seq_len)
+    write_config_cv(config_path, dataset_name, stats, id_maps, dname, n_folds, min_seq_len)
     
     
     print(f"\nData processing completed! Dataset {dataset_name} has been saved to {dname}")
-
-# 主函数调用示例
-if __name__ == "__main__":
-   
-    main(data_dir, input_file, dataset_name, config_file, min_seq_len, split_mode, test_ratio, n_folds, random_seed)

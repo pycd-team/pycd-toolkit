@@ -2,33 +2,16 @@
 
 ```bash
 cd examples
-python data_preprocess.py --dataset_name assist2009 --min_seq_len 15 --split_mode 1 --time_info 0
+python data_preprocess.py --dataset_name assist2009 --min_seq_len 15
 ```
+
+When a student answers the same exercise more than once, only the first attempt is kept,
+as in most cognitive diagnosis work.
 
 ## Options
 
-`--split_mode`
-: How to handle a student answering the same exercise more than once. Most CD models keep
-  only the first attempt.
-
-  - `1` (default): keep the first interaction.
-  - `2`: use the student's average accuracy on the exercise as the label.
-  - `3`: use a weighted average of the student's accuracy on the exercise and the
-    exercise's global accuracy.
-
-  Math1 and Math2 contain one response per student and exercise, so only `split_mode=1`
-  applies.
-
-`--time_info`
-: Whether to split a student's sequence by time. Existing CD models ignore time; with
-  this option, a gap between two interactions longer than the threshold starts a new
-  student.
-
-  - `0` (default): ignore time.
-  - `1`, `2`, `4`: split on gaps longer than 1, 2 or 4 weeks.
-
 `--min_seq_len` (default `15`)
-: Students (or split sequences) with fewer interactions are removed.
+: Students with fewer interactions are removed.
 
 `--test_ratio` (default `0.2`)
 : Fraction of each student's interactions held out as the test set.

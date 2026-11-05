@@ -22,8 +22,7 @@ Place each raw dataset under `data/<dataset_name>/` with the file name expected 
 ## Statistics
 
 Statistics of preprocessed datasets are written to `configs/data_config.json` by the
-preprocessing script. With the default options (`split_mode=1`, `time_info=0`,
-`min_seq_len=15`):
+preprocessing script. With the default options (`min_seq_len=15`, `test_ratio=0.2`):
 
 | Dataset | Students | Exercises | Concepts | Interactions |
 |---|---:|---:|---:|---:|

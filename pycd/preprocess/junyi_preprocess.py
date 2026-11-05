@@ -5,7 +5,7 @@ import random
 import hashlib
 from collections import defaultdict
 from tqdm import tqdm
-from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str, split_sequences_by_time_gap, improved_smart_sequence_merge
+from .utils import set_seed, sta_infos, write_txt, replace_text, format_list2str
 
 KEYS = ["user_id", "topic", "exercise_id"]
 
@@ -32,21 +32,17 @@ def load_q2c(qname):
 def process_data(
     read_file: str,
     write_file: str,
-    mode: int = 1,
-    time_gap_weeks: int = 0,
     dq2c: dict = None,
     seed: int = 42,
     test_ratio: float = 0.2,
     min_seq_len: int = 15,
     sample_size: int = 5000
 ):
-    """Process CSV data and output to TXT file, supports three different processing modes
+    """Process CSV data and output to TXT file, keeping each student's first attempt per exercise
 
     Args:
         read_file (str): Path to input CSV file
         write_file (str): Path to output TXT file
-        mode (int): Processing mode (1, 2, or 3)
-        time_gap_weeks (int): Time gap threshold (weeks), will split sequences when greater than 0
         seed (int): Random seed
         test_ratio (float): Test set ratio, default 0.2 (20%)
         min_seq_len (int): Minimum length requirement for sequence merging, default 15
@@ -122,19 +118,14 @@ def process_data(
     orig_order = df["user_id"].astype(str).unique().tolist()
 
     # -------------------
-    # 2. Mode 1: Keep only the first attempt per user per question
+    # 2. Keep only the first attempt per user per question
     # -------------------
-    if mode == 1:
-        df2 = df.sort_values(by=["user_id", "index"])
-        processed_df = df2.drop_duplicates(
-            subset=["user_id", "exercise_id"],
-            keep="first",
-            ignore_index=True
-        )
-    elif mode in [2, 3]:
-        raise NotImplementedError(f"Mode {mode} is not implemented, please use mode 1")
-    else:
-        raise ValueError(f"Unsupported processing mode: {mode}")
+    df2 = df.sort_values(by=["user_id", "index"])
+    processed_df = df2.drop_duplicates(
+        subset=["user_id", "exercise_id"],
+        keep="first",
+        ignore_index=True
+    )
 
     # Filter out students with sequence length < min_seq_len
     student_seq_lens = processed_df.groupby('user_id').size()
@@ -197,23 +188,6 @@ def process_data(
     #         for k, v in user_test_problems.items()
     #     }
     #     json.dump(out, f, indent=2)
-
-    # -------------------
-    # 4. Time-interval split & merge (optional)
-    # -------------------
-    if time_gap_weeks > 0:
-        before_cnt = processed_df["user_id"].nunique()
-        processed_df, _ = split_sequences_by_time_gap(
-            processed_df, time_gap_weeks, "user_id", "time_done"
-        )
-        processed_df, _ = improved_smart_sequence_merge(
-            processed_df, time_gap_weeks, min_seq_len, "user_id", "time_done"
-        )
-        after_cnt = processed_df["user_id"].nunique()
-        print(
-            f"Before splitting: {before_cnt}, After splitting: {after_cnt}; "
-            f"Test samples still {processed_df['is_test'].sum()}"
-        )
 
     # Ensure test marks are not lost
     assert processed_df["is_test"].sum() > 0, "Error: Test set mark lost!"
@@ -280,22 +254,16 @@ def process_data(
 def read_data_from_csv(
     read_file: str,
     write_file: str,
-    split_mode: int,
-    time_gap_weeks: int = 0,
     dq2c: dict = None,
     test_ratio: float = 0.2,
     min_seq_len: int = 15,
     seed: int = 42,
     
 ):
-    """Main entry: Call process_data based on split_mode"""
-    if split_mode not in [1, 2, 3]:
-        raise ValueError(f"Unsupported processing mode: {split_mode}")
+    """Main entry: preprocess the raw CSV file into the intermediate TXT format."""
     process_data(
         read_file,
         write_file,
-        mode=split_mode,
-        time_gap_weeks=time_gap_weeks,
         dq2c=dq2c,
         seed=seed,
         test_ratio=test_ratio,

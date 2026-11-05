@@ -30,14 +30,15 @@ def load_q2c_py(fname):
     return dq2c
 
 
-def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_ratio=0.2, min_seq_len=15):
+def process_raw_data(dataset_name, dname2paths, test_ratio=0.2, min_seq_len=15):
     """
     Process raw data according to dataset name
 
     Args:
         dataset_name: Name of the dataset
         dname2paths: Dictionary mapping dataset names to paths
-        split_mode: Processing strategy mode (1, 2, 3)
+        test_ratio: Fraction of each student's interactions held out for testing
+        min_seq_len: Students with fewer interactions are removed
 
     Returns:
         tuple: (data directory, intermediate TXT file path)
@@ -54,14 +55,10 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_
     print(f"Saved TXT file path: {writef}")
 
     # Call different processing functions according to different datasets
-    # Special handling for math1 and math2
-    if dataset_name in ["math1", "math2"] and split_mode != 1:
-        raise ValueError(f"Unsupported processing mode, all student problem answer records only once: {split_mode}")
-        
     # Call different processing functions according to different datasets
     if dataset_name == "assist2009":
         from .assist2009_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode)  # Pass split_mode as parameter
+        read_data_from_csv(readf, writef)
         
     elif dataset_name == "math1":
         from .math1_preprocess import read_data_from_txt
@@ -77,18 +74,18 @@ def process_raw_data(dataset_name, dname2paths, split_mode=1, time_info=0, test_
 
     elif dataset_name == "assist2012":
         from .assist2012_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info)  
+        read_data_from_csv(readf, writef)
 
     elif dataset_name == "junyi":
         dq2c = load_q2c(readf.replace("junyi_ProblemLog_original.csv","junyi_Exercise_table.csv"))
         from .junyi_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, dq2c, test_ratio, min_seq_len)  
+        read_data_from_csv(readf, writef, dq2c=dq2c, test_ratio=test_ratio, min_seq_len=min_seq_len)
 
     elif dataset_name == "peiyou":
         fname = readf.split("/")[-1]
         dq2c = load_q2c_py(readf.replace(fname,"questions.json"))
         from .peiyou_preprocess import read_data_from_csv
-        read_data_from_csv(readf, writef, split_mode, time_info, test_ratio, min_seq_len, dq2c) 
+        read_data_from_csv(readf, writef, test_ratio=test_ratio, min_seq_len=min_seq_len, dq2c=dq2c)
     
     else:
         raise ValueError(f"Unknown dataset: {dataset_name}")
