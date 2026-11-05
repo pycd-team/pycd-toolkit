@@ -17,7 +17,7 @@ from pycd.data.utils import batch_convert_to_rcd_json
 from wandb_utils import (
     init_wandb_run, log_metrics, 
     log_model, finish_run, collect_hyperparams, WandbTrainer,
-    save_test_predictions, cleanup_experiment_dir
+    save_test_predictions
 )
 
 
@@ -416,8 +416,6 @@ def main(params):
         # Selection key for sweeps and select_and_report.py (see wandb_utils.WandbTrainer).
         wandb.run.summary['best_valid_auc'] = best_valid_auc
         wandb.run.summary['best_epoch'] = best_epoch
-
-    cleanup_experiment_dir(exp_dir)
 
     if wandb:
         finish_run(wandb)
