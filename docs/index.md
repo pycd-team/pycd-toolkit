@@ -8,7 +8,7 @@ metrics, pyCD evaluates the knowledge-concept (KC) level mastery estimates of ea
 with the Degree of Agreement (DOA).
 
 pyCD accompanies the paper *pyCD: A Unified Benchmark for Reliable Evaluation of
-Cognitive Diagnosis Models* (NeurIPS 2026, Datasets and Benchmarks Track); see
+Cognitive Diagnosis Models* (NeurIPS 2026, Evaluations & Datasets Track); see
 {doc}`citation`.
 
 ```{image} _static/pycd_overview.png

@@ -7,8 +7,8 @@ If you use pyCD in your research, please cite:
   title     = {{pyCD}: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models},
   author    = {Bai, Youheng and Li, Xueyi and Cheng, Tengteng and Hou, Mingliang and
                Guo, Teng and Zheng, Jiaqi and Liu, Zitao},
-  booktitle = {Advances in Neural Information Processing Systems (NeurIPS),
-               Track on Datasets and Benchmarks},
+  booktitle = {The Fortieth Annual Conference on Neural Information Processing Systems
+               Evaluations \& Datasets Track},
   year      = {2026}
 }
 ```

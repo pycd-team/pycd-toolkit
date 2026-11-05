@@ -25,5 +25,5 @@ preferred-citation:
   type: conference-paper
   title: "pyCD: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models"
   authors: *authors
-  collection-title: "Advances in Neural Information Processing Systems (NeurIPS), Track on Datasets and Benchmarks"
+  collection-title: "The Fortieth Annual Conference on Neural Information Processing Systems Evaluations & Datasets Track"
   year: 2026
