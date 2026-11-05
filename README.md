@@ -1,6 +1,6 @@
 # pyCD: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models
 
-[![Documentation](https://readthedocs.org/projects/pycd/badge/?version=latest)](https://pycd.io)
+[![Documentation](https://img.shields.io/badge/docs-pycd.io-blue.svg)](https://pycd.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 pyCD is a benchmark and PyTorch library for **cognitive diagnosis (CD)** models in
@@ -10,8 +10,8 @@ can be compared fairly across datasets. Besides response-prediction metrics, it 
 the knowledge-concept (KC) level mastery estimates of each model with the Degree of
 Agreement (DOA).
 
-**Documentation:** <https://pycd.io> · **Paper:** *pyCD: A Unified Benchmark for Reliable
-Evaluation of Cognitive Diagnosis Models*, NeurIPS 2026 Evaluations & Datasets Track
+**Paper:** *pyCD: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models*,
+NeurIPS 2026 Evaluations & Datasets Track
 
 <p align="center">
   <img src="docs/_static/pycd_overview.png" alt="pyCD pipeline: data, models, tuning on validation data, selection and reporting" width="100%">
