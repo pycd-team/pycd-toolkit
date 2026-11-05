@@ -8,7 +8,7 @@ If you use pyCD in your research, please cite:
   author    = {Bai, Youheng and Li, Xueyi and Cheng, Tengteng and Hou, Mingliang and
                Guo, Teng and Zheng, Jiaqi and Liu, Zitao},
   booktitle = {The Fortieth Annual Conference on Neural Information Processing Systems
-               Datasets and Benchmarks Track},
+               Evaluations \& Datasets Track},
   year      = {2026}
 }
 ```

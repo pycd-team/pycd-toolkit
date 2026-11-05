@@ -11,7 +11,7 @@ the knowledge-concept (KC) level mastery estimates of each model with the Degree
 Agreement (DOA).
 
 **Documentation:** <https://pycd.io> · **Paper:** *pyCD: A Unified Benchmark for Reliable
-Evaluation of Cognitive Diagnosis Models*, NeurIPS 2026 Datasets and Benchmarks Track
+Evaluation of Cognitive Diagnosis Models*, NeurIPS 2026 Evaluations & Datasets Track
 
 <p align="center">
   <img src="docs/_static/pycd_overview.png" alt="pyCD pipeline: data, models, tuning on validation data, selection and reporting" width="100%">
@@ -150,7 +150,7 @@ If you use pyCD in your research, please cite:
   author    = {Bai, Youheng and Li, Xueyi and Cheng, Tengteng and Hou, Mingliang and
                Guo, Teng and Zheng, Jiaqi and Liu, Zitao},
   booktitle = {The Fortieth Annual Conference on Neural Information Processing Systems
-               Datasets and Benchmarks Track},
+               Evaluations \& Datasets Track},
   year      = {2026}
 }
 ```
