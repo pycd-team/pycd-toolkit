@@ -33,7 +33,7 @@ Download the raw data (see {doc}`../datasets/overview`), place it under
 
 ```bash
 cd examples
-python data_preprocess.py --dataset_name assist2009 --min_seq_len 15 --split_mode 1 --time_info 0
+python data_preprocess.py --dataset_name assist2009 --min_seq_len 15
 python example_neuralcdm.py --dataset assist2009 --use_wandb 0
 ```
 

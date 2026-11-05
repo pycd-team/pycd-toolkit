@@ -11,8 +11,6 @@
         "id_mapping_file": "id_mapping.json",
         "que_kc_file": "que_kc_lookup.txt",
         "min_seq_len": 15,
-        "split_mode": 1,
-        "time_info": 0,
         "folds": [
             0,
             1,
@@ -32,8 +30,6 @@
         "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
         "min_seq_len": 15,
-        "split_mode": 1,
-        "time_info": 0,
         "folds": [
             0,
             1,
@@ -53,8 +49,6 @@
         "q_matrix_file": "q_matrix.csv",
         "id_mapping_file": "id_mapping.json",
         "min_seq_len": 15,
-        "split_mode": 1,
-        "time_info": 0,
         "folds": [
             0,
             1,
