@@ -9,7 +9,19 @@ parameters:
     values: ["kan2cd"]
   dataset:
     values: ["xes"]
-  # The KAN layer settings (grid_size, spline_order, ...) are fixed in the model.
+  # KAN layer hyperparameters
+  grid_size:
+    values: [3, 5, 7, 9]
+  spline_order:
+    values: [2, 3, 4]
+  scale_noise:
+    values: [0.05, 0.1, 0.15, 0.2]
+  scale_base:
+    values: [0.5, 1.0, 1.5, 2.0]
+  scale_spline:
+    values: [0.5, 1.0, 1.5, 2.0]
+  grid_eps:
+    values: [0.01, 0.02, 0.03, 0.05]
   lr:
     values: [1e-3, 2e-3, 5e-3, 1e-2]
   batch_size:

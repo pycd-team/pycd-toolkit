@@ -156,10 +156,19 @@ def create_model(args, concept_count, exercise_count, user_count):
     elif model_name == 'kan2cd':
         from pycd.models.kan2cd import KAN2CD
 
+        kan_params = {
+            'grid_size': getattr(args, 'grid_size', 5),
+            'spline_order': getattr(args, 'spline_order', 3),
+            'scale_noise': getattr(args, 'scale_noise', 0.1),
+            'scale_base': getattr(args, 'scale_base', 1.0),
+            'scale_spline': getattr(args, 'scale_spline', 1.0),
+            'grid_eps': getattr(args, 'grid_eps', 0.02),
+        }
         model = KAN2CD(
             n_students=user_count,
             n_exercises=exercise_count,
-            n_concepts=concept_count
+            n_concepts=concept_count,
+            **kan_params
         )
 
         model_params = {

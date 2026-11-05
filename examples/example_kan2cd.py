@@ -7,8 +7,15 @@ if __name__ == '__main__':
     # Dataset parameters
     parser.add_argument('--dataset', type=str, default='assist2009')
 
-    # Training parameters. The KAN layers use the fixed defaults of
-    # pycd.models.kan2cd.QKAN (grid_size=5, spline_order=3, ...).
+    # KAN layer hyperparameters
+    parser.add_argument('--grid_size', type=int, default=5, help='Grid size for KAN layers')
+    parser.add_argument('--spline_order', type=int, default=3, help='Spline order for KAN layers')
+    parser.add_argument('--scale_noise', type=float, default=0.1, help='Noise scale in KAN initialization')
+    parser.add_argument('--scale_base', type=float, default=1.0, help='Scale of the base weights')
+    parser.add_argument('--scale_spline', type=float, default=1.0, help='Scale of the spline weights')
+    parser.add_argument('--grid_eps', type=float, default=0.02, help='Grid epsilon for KAN layers')
+
+    # Training parameters
     parser.add_argument('--lr', type=float, default=0.002)
     parser.add_argument('--batch_size', type=int, default=256)
     parser.add_argument('--epochs', type=int, default=30)

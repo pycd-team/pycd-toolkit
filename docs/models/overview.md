@@ -22,7 +22,6 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 RMCD needs a heterogeneous user–exercise–concept graph. `wandb_train_test.py` builds it
 from the training split of the current fold with `pycd.data.rmcd_graph.build_rmcd_graph`;
 callers of `create_model` outside that script must pass it as `args.rmcd_graph`.
-KAN2CD uses fixed KAN layer settings (grid size 5, spline order 3).
 
 ## References
 
