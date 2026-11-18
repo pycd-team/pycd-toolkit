@@ -10,9 +10,6 @@ can be compared fairly across datasets. Besides response-prediction metrics, it 
 the knowledge-concept (KC) level mastery estimates of each model with the Degree of
 Agreement (DOA).
 
-**Paper:** *pyCD: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models*,
-NeurIPS 2026 Evaluations & Datasets Track
-
 <p align="center">
   <img src="docs/_static/pycd_overview.png" alt="pyCD pipeline: data, models, tuning on validation data, selection and reporting" width="100%">
 </p>
@@ -86,7 +83,7 @@ the runs with the best validation AUC (see the
 [evaluation protocol](https://pycd.io/en/latest/benchmark/protocol.html)).
 
 <!-- TODO(release): replace with the Google Drive link of the uploaded results. -->
-**Results download: link will be added with the release.**
+**Best Hyper Results download:** [Google Drive](https://drive.google.com/drive/folders/1pHaUYYRAs8ik28h6p9lCmSPBmKQn9Oz_?usp=sharing)
 
 ## Benchmark workflow
 
