@@ -1,4 +1,4 @@
-# pyCD: A Unified Benchmark for Reliable Evaluation of Cognitive Diagnosis Models
+# pyCD
 
 [![Documentation](https://img.shields.io/badge/docs-pycd.io-blue.svg)](https://pycd.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -48,7 +48,7 @@ python example_neuralcdm.py --dataset math1 --fold 0 --use_wandb 0
 ```
 
 For other datasets, download the raw data from
-[Google Drive](https://drive.google.com/drive/folders/1DvJBvYTXmnjl6IeavQ0at1S5FSmTXfDL?usp=sharing),
+[Google Drive](https://drive.google.com/drive/folders/1XM5M2XhZ3mXNH89RRqY0TfkoRufQEdOy?usp=sharing),
 place it under `data/<dataset>/`, and preprocess it:
 
 ```bash
@@ -83,7 +83,7 @@ the runs with the best validation AUC (see the
 [evaluation protocol](https://pycd.io/en/latest/benchmark/protocol.html)).
 
 <!-- TODO(release): replace with the Google Drive link of the uploaded results. -->
-**Best Hyper Results download:** [Google Drive](https://drive.google.com/drive/folders/1pHaUYYRAs8ik28h6p9lCmSPBmKQn9Oz_?usp=sharing)
+**Best Hyper Results download:** [Google Drive](https://drive.google.com/drive/folders/105MG59zkEiRyiidJQiAfnj8CqKEi_75M?usp=sharing)
 
 ## Benchmark workflow
 
