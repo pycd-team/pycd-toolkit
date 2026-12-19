@@ -12,3 +12,5 @@ Data
 
 .. automodule:: pycd.data.rmcd_graph
    :members:
+
+.. automodule:: pycd.data.embeddings

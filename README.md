@@ -16,10 +16,10 @@ Agreement (DOA).
 
 ## Features
 
-- **12 models**: DINA, IRT and MIRT (psychometric); NeuralCDM, KaNCD, KSCD and KAN2CD
-  (neural); RCD, ORCDF, ICDM, DisenGCD and RMCD (graph-based).
-- **7 datasets** with preprocessing scripts and a unified format: FrcSub, Math1, Math2,
-  ASSISTments 2009, ASSISTments 2012, Junyi and XES3G5M.
+- Psychometric, neural and graph-based [cognitive diagnosis models](#models).
+- **10 datasets** including 7 with preprocessing scripts (FrcSub, Math1, Math2,
+  ASSISTments 2009, ASSISTments 2012, Junyi and XES3G5M) and 3 with fixed splits
+  and embeddings (Grade3, MidMath and Math50k).
 - **Metrics**: AUC, accuracy, RMSE and degree of agreement (DOA).
 - **Reproducible protocol**: 5-fold cross-validation with a shared test set,
   hyper-parameter search with W&B sweeps, and run selection by validation AUC only.
@@ -29,8 +29,8 @@ Agreement (DOA).
 Requires Python ≥ 3.8 and PyTorch ≥ 1.7.
 
 ```bash
-git clone https://github.com/lycyhrc/PYCD.git
-cd PYCD
+git clone https://github.com/pycd-team/pycd-toolkit.git
+cd pycd-toolkit
 pip install -e .
 ```
 
@@ -47,7 +47,7 @@ cd examples
 python example_neuralcdm.py --dataset math1 --fold 0 --use_wandb 0
 ```
 
-For other datasets, download the raw data from
+For datasets that require preprocessing, download the raw data from
 [Google Drive](https://drive.google.com/drive/folders/1XM5M2XhZ3mXNH89RRqY0TfkoRufQEdOy?usp=sharing),
 place it under `data/<dataset>/`, and preprocess it:
 
@@ -82,12 +82,31 @@ Results are reported as the mean and standard deviation over 5 folds of the test
 the runs with the best validation AUC (see the
 [evaluation protocol](https://pycd.io/en/latest/benchmark/protocol.html)).
 
-<!-- TODO(release): replace with the Google Drive link of the uploaded results. -->
-**Best Hyper Results download:** [Google Drive](https://drive.google.com/drive/folders/105MG59zkEiRyiidJQiAfnj8CqKEi_75M?usp=sharing)
+Download [**Best Hyper Results** from Google Drive](https://drive.google.com/drive/folders/105MG59zkEiRyiidJQiAfnj8CqKEi_75M?usp=sharing).
+
+## Math datasets with fixed splits
+
+Download one [math dataset bundle on Google Drive](https://drive.google.com/drive/folders/1yx3BLDg3Fu8QhKaLLwA0VBVRcsTrWJT4?usp=sharing)
+per dataset. Pick `Grade3.zip` (G3), `MidMath.zip` (G4–5) or `Math50k.zip` (G7).
+Extract it at the repository root.
+Each [data bundle](docs/datasets/overview.md#math-datasets-with-fixed-splits) includes
+the fixed folds and the embeddings. Skip preprocessing.
+
+Save the model CSV from **Best Hyper Results** in `params/`. Run from the
+repository root to train offline from scratch, with no pretrained weights.
+
+```bash
+unzip Grade3.zip
+
+```
+
+Append `--fold 0` for a single fold. The [reproduction guide](docs/reproduction.md)
+describes the CSV columns, training settings and outputs. The historical tables
+use parameters selected by per-fold test AUC. Use validation AUC for new benchmarks.
 
 ## Benchmark workflow
 
-Test results are never used to choose a model:
+The benchmark selects models using validation AUC only.
 
 1. **Tune on validation data.** Every model has a W&B sweep in `examples/seedwandb/`
    whose objective is `best_valid_auc`. Test metrics are written to
@@ -121,7 +140,7 @@ To re-evaluate a saved checkpoint without training, run
 ## Project structure
 
 ```text
-PYCD/
+pycd-toolkit/
 ├── pycd/                 # Core package
 │   ├── models/           # Model implementations and create_model factory
 │   ├── data/             # Datasets, data loaders and graph construction

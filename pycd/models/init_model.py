@@ -1,6 +1,17 @@
 # pycd/models/init_model.py
 import torch
 
+
+def _math_training(args, model, options):
+    model_params = dict(options, lr=args.lr, batch_size=args.batch_size,
+                        epochs=args.epochs, fold=args.fold)
+    if hasattr(args, 'tf32'):
+        model_params['tf32'] = args.tf32
+    model_params['lr_schedule'] = getattr(args, 'lr_schedule', 'val_auc')
+    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+    return model, model_params, optimizer
+
+
 def create_model(args, concept_count, exercise_count, user_count):
     """
     Create the corresponding model instance and parameters based on the model name.

@@ -19,6 +19,8 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 | `icdm` | {class}`~pycd.models.icdm.ICDM` | Graph | `graph` |
 | `rmcd` | {class}`~pycd.models.rmcd.RMCD` | Graph | `pyg` |
 
+## RMCD
+
 RMCD needs a heterogeneous user–exercise–concept graph. `wandb_train_test.py` builds it
 from the training split of the current fold with `pycd.data.rmcd_graph.build_rmcd_graph`;
 callers of `create_model` outside that script must pass it as `args.rmcd_graph`.

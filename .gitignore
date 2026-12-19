@@ -47,3 +47,10 @@ examples/sweep_creation_output.txt
 examples/all_sweeps/
 start_sweep_*.sh
 tmp*
+
+# Frozen model inputs and local checkpoint exports
+*_embeddings.npz
+Grade3.zip
+MidMath.zip
+Math50k.zip
+*.pth
