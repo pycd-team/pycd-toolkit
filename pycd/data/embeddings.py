@@ -46,9 +46,11 @@ def check_math_data(data_dir, model_name):
 
 
 def load_embeddings(data_dir, model_name, n_exercises, n_concepts):
-    """Load numeric arrays in the concept order of the selected dataset."""
+    """Load numeric arrays using the concept order of each embedding graph."""
     path = embedding_path(data_dir, model_name)
     rows = {"question": n_exercises, "concept": n_concepts}
+    if model_name == "h2cd":
+        rows["step"] = None
 
     def array(name):
         if name not in archive:
@@ -72,4 +74,20 @@ def load_embeddings(data_dir, model_name, n_exercises, n_concepts):
                     f"{values.shape}, {values.dtype}"
                 )
             result[name] = torch.from_numpy(values)
+
+        if model_name == "h2cd":
+            for prefix, bound in (("kc", n_concepts), ("step", len(result["step"]))):
+                row, col = array(prefix + "_row"), array(prefix + "_col")
+                for key, indices, size in (("row", row, bound), ("col", col, n_exercises)):
+                    name = f"{prefix}_{key}"
+                    if (
+                        indices.ndim != 1
+                        or indices.dtype != np.int64
+                        or not indices.size
+                        or indices.shape != row.shape
+                        or indices.min() < 0
+                        or indices.max() >= size
+                    ):
+                        raise ValueError(f"{path}: invalid graph indices in {name}")
+                    result[name] = torch.from_numpy(indices)
     return result

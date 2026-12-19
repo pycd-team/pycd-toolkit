@@ -13,6 +13,7 @@ from .models import (
     RCD,
     DisenGCD,
     ORCDF,
+    H2CD,
     KAN2CD,
 )
 from .train import Trainer, Trainer4DisenGCD
@@ -27,6 +28,7 @@ __all__ = [
     "BaseCDModel",
     "NeuralCDM", "IRT", "MIRT", "DINA", "KaNCD", "KSCD",
     "RCD", "ICDM", "DisenGCD", "ORCDF", "KAN2CD", "RMCD",
+    "H2CD",
     "Trainer", "Trainer4DisenGCD",
     "accuracy", "auc", "rmse", "doa",
 ]

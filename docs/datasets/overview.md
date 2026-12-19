@@ -52,6 +52,11 @@ The archives contain fixed numeric inputs, with no trained model parameters.
 Each model reads its own `<model>_embeddings.npz` file. Extract the entire
 archive so that all inputs remain aligned with the split files.
 
+`h2cd_embeddings.npz` contains `question`, `concept` and `step` matrices.
+The integer arrays `kc_row`, `kc_col`, `step_row` and `step_col` give the
+concept–question and step–question incidences in the original graph order.
+Rebuilding them from the output Q-matrix changes the graph.
+
 ## Statistics
 
 Statistics of preprocessed datasets are written to `configs/data_config.json` by the

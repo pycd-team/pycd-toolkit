@@ -16,6 +16,7 @@ from .kscd import KSCD
 from .rcd import RCD
 from .disengcd import DisenGCD
 from .orcdf import ORCDF
+from .h2cd import H2CD
 from .kan2cd import KAN2CD
 
 _LAZY_MODELS = {
@@ -37,6 +38,7 @@ __all__ = [
     "DisenGCD",
     "ORCDF",
     "KAN2CD",
+    "H2CD",
     "RMCD",
 ]
 

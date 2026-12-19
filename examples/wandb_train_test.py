@@ -299,7 +299,7 @@ def _run(params):
         wandb.config.update(hyperparams)
         print(f"record hyperparams to wandb: {', '.join(hyperparams.keys())}")
 
-    if params['model_name'] == 'disengcd':
+    if params['model_name'] == 'disengcd' or params.get('lr_schedule') == 'constant':
         scheduler = None
     else:
         scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(

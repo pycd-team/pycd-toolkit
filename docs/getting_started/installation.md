@@ -19,6 +19,8 @@ Install PyTorch first if you need a specific CUDA build; see
 The {doc}`math datasets with fixed splits <../datasets/overview>` require a
 separate download. Their embedding files are outside the package.
 
+H2CD requires a PyTorch release with `Tensor.scatter_reduce`.
+
 ## Optional dependencies
 
 Some models and scripts need extra packages. Install them as extras:

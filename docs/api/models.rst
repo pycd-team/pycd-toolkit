@@ -29,4 +29,6 @@ Models
 
 .. automodule:: pycd.models.rmcd
 
+.. automodule:: pycd.models.h2cd
+
 .. automodule:: pycd.models.checkpoint_compat
