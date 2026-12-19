@@ -74,6 +74,7 @@ python example_neuralcdm.py --dataset assist2009 --use_wandb 0
 | DisenGCD | Yang et al., NeurIPS 2024 |
 | KAN2CD | Yang et al., IJCAI 2025 |
 | RMCD | Qu et al., IJCAI 2026 |
+| H2CD | [Question and student–question hypergraphs](docs/models/overview.md#h2cd) |
 
 Full references and model options: [Models](https://pycd.io/en/latest/models/overview.html).
 
@@ -101,6 +102,8 @@ unzip Grade3.zip
 python examples/reproduce_math.py --model sacd --dataset Grade3 \
     --params_csv params/sacd.csv --out_dir examples/model_save/reproduction
 
+python examples/reproduce_math.py --model h2cd --dataset Grade3 \
+    --params_csv params/h2cd.csv --out_dir examples/model_save/reproduction
 ```
 
 Append `--fold 0` for a single fold. The [reproduction guide](docs/reproduction.md)

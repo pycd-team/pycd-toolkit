@@ -56,6 +56,21 @@ The `tf32` column controls CUDA matrix multiplication for the run. Hardware,
 PyTorch version and GPU reduction order can affect predictions and the selected
 epoch even when the random seed is fixed.
 
+### H2CD
+
+Use `h2cd.csv` with `feature_dim`, `layers`, `sq_layers` and `graph_dropout`.
+The CSV default `constant` keeps the fold's learning rate throughout training.
+The published configurations disable TF32.
+
+H2CD constructs the student–question graph for each minibatch. Keep the batch
+size and evaluation order fixed when comparing results. Sparse matrix products
+can require extra memory during backpropagation.
+
+```bash
+python examples/reproduce_math.py --model h2cd --dataset Math50k \
+    --params_csv params/h2cd.csv --out_dir examples/model_save/reproduction
+```
+
 ## Historical checkpoint reproduction
 
 The `reproduction/legacy` directory holds optional tools for reproducing existing paper

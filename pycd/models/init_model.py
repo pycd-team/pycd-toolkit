@@ -242,6 +242,19 @@ def create_model(args, concept_count, exercise_count, user_count):
         }
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
+    elif model_name == 'h2cd':
+        from pycd.data.embeddings import load_embeddings
+        from pycd.models.h2cd import H2CD
+
+        features = load_embeddings(args.data_dir, model_name, exercise_count, concept_count)
+        options = dict(
+            emb_dim=args.emb_dim, feature_dim=args.feature_dim,
+            layers=args.layers, sq_layers=args.sq_layers,
+            graph_dropout=args.graph_dropout,
+        )
+        model = H2CD(user_count, features, device=args.device, **options)
+        return _math_training(args, model, options)
+
     elif model_name == 'rcd':  # Mingliang Hou, 2025-05-25, add the rcd model import.
         from pycd.models.rcd import RCD
         from pycd.data.graph_utils import construct_local_map,ensure_rcd_graph_files
