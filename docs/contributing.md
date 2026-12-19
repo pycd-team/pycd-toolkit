@@ -1,12 +1,12 @@
 # Contributing
 
-Issues and pull requests are welcome at <https://github.com/lycyhrc/PYCD>.
+Issues and pull requests are welcome at <https://github.com/pycd-team/pycd-toolkit>.
 
 ## Development setup
 
 ```bash
-git clone https://github.com/lycyhrc/PYCD.git
-cd PYCD
+git clone https://github.com/pycd-team/pycd-toolkit.git
+cd pycd-toolkit
 pip install -e ".[test]"
 pytest
 ```

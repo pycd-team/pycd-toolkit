@@ -5,8 +5,8 @@ pyCD requires Python 3.8 or later and PyTorch 1.7 or later.
 ## From source
 
 ```bash
-git clone https://github.com/lycyhrc/PYCD.git
-cd PYCD
+git clone https://github.com/pycd-team/pycd-toolkit.git
+cd pycd-toolkit
 pip install -e .
 ```
 
@@ -15,6 +15,9 @@ PyTorch, NumPy, pandas, scikit-learn, SciPy, tqdm, PyYAML and joblib.
 
 Install PyTorch first if you need a specific CUDA build; see
 [pytorch.org](https://pytorch.org/get-started/locally/).
+
+The {doc}`math datasets with fixed splits <../datasets/overview>` require a
+separate download. Their embedding files are outside the package.
 
 ## Optional dependencies
 

@@ -1,4 +1,62 @@
-# Historical checkpoint reproduction
+# Reproduction
+
+## Training from per-fold parameters
+
+Install pyCD from a checkout. Extract a {doc}`math dataset bundle <datasets/overview>`
+at the repository root and place the matching CSV from
+[Best Hyper Results](https://drive.google.com/drive/folders/105MG59zkEiRyiidJQiAfnj8CqKEi_75M?usp=sharing)
+in `params/`. For Math50k, extract `Math50k.zip` before running the commands below.
+
+The commands also accept `--dataset Grade3` and `--dataset MidMath` after extraction.
+Use `--fold 0` to run just one fold or `--device cpu` to use the CPU. Reproduction
+runs offline and starts each fold from its seed. Each run saves its own checkpoint
+and `params.json` locally. Re-evaluate it with `python examples/predict.py --exp_dir <run>`.
+The original dataset and its frozen embeddings must remain available.
+
+Under `<out_dir>/<model>/<dataset>/`, `folds.csv` records the best validation epoch
+and test metrics for each fold. `summary.csv` reports the five-fold means and sample
+standard deviations (divisor 4). A single-fold run writes `fold_<index>.csv`.
+
+### CSV format
+
+Each model has one row per dataset and fold (0–4). Use the exact column names below.
+The loader ignores extra columns such as metrics and checkpoint paths.
+
+Every CSV includes `dataset`, `fold`, `seed`, `lr`, `batch_size`, `epochs`, `emb_dim`
+and `tf32` along with the model-specific columns listed below.
+
+The Best Hyper Results tables contain the runs with the highest test AUC for each
+fold. For new benchmarks, select hyperparameters using validation AUC as described
+in {doc}`benchmark/protocol`.
+
+### Training settings
+
+The optional `lr_schedule` column sets the learning rate policy for each fold.
+When the column is absent, the loader uses the model's CSV default.
+The examples and sweeps default to `val_auc`, which monitors validation AUC
+with a plateau scheduler in max mode (patience 3, factor 0.5).
+Every schedule uses validation AUC to save the best checkpoint and stops
+after five epochs without improvement.
+
+### SACD
+
+Use `sacd.csv` with `hidden_dims1`, `hidden_dims2`, `dropout1`, `dropout2`,
+`gamma_concept`, `gamma_question`, `lambda_align` and `regularization_weight`.
+The CSV default `train_loss` passes mean training loss to the max-mode
+plateau scheduler. The published configurations enable TF32.
+
+```bash
+python examples/reproduce_math.py --model sacd --dataset Math50k \
+    --params_csv params/sacd.csv --out_dir examples/model_save/reproduction
+```
+
+### Numerical precision
+
+The `tf32` column controls CUDA matrix multiplication for the run. Hardware,
+PyTorch version and GPU reduction order can affect predictions and the selected
+epoch even when the random seed is fixed.
+
+## Historical checkpoint reproduction
 
 The `reproduction/legacy` directory holds optional tools for reproducing existing paper
 checkpoints of ICDM and DisenGCD. They are **not** part of the installed `pycd` package and

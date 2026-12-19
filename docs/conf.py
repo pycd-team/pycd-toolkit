@@ -57,7 +57,7 @@ html_theme = "furo"
 html_title = "pyCD"
 html_static_path = ["_static"]
 html_theme_options = {
-    "source_repository": "https://github.com/lycyhrc/PYCD",
+    "source_repository": "https://github.com/pycd-team/pycd-toolkit",
     "source_branch": "main",
     "source_directory": "docs/",
 }

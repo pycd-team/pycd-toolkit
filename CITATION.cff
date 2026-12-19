@@ -17,7 +17,7 @@ authors: &authors
     given-names: Jiaqi
   - family-names: Liu
     given-names: Zitao
-repository-code: "https://github.com/lycyhrc/PYCD"
+repository-code: "https://github.com/pycd-team/pycd-toolkit"
 url: "https://pycd.io"
 license: MIT
 version: 0.1.0

@@ -1,8 +1,10 @@
 # Datasets
 
 Only the small **Math1** dataset is included in the repository (under `data/math1/`) so
-that the {doc}`../getting_started/quickstart` runs out of the box. All other datasets must
-be downloaded and preprocessed.
+that the {doc}`../getting_started/quickstart` runs out of the box. The three math datasets with fixed splits are
+ready to use after extraction. For the remaining datasets use the raw files below.
+
+## Raw datasets
 
 **Download:** [Google Drive](https://drive.google.com/drive/folders/1DvJBvYTXmnjl6IeavQ0at1S5FSmTXfDL?usp=sharing)
 
@@ -18,6 +20,39 @@ Place each raw dataset under `data/<dataset_name>/` with the file name expected 
 | `math2` | `data/math2/math2.txt` |
 | `frcsub` | `data/frcsub/frcsub.txt` |
 | `peiyou` (XES3G5M) | `data/peiyou/grade3_students_b_200.csv` (and `questions.json`) |
+
+## Math datasets with fixed splits
+
+Download from [Google Drive](https://drive.google.com/drive/folders/1yx3BLDg3Fu8QhKaLLwA0VBVRcsTrWJT4?usp=sharing).
+Choose one archive per dataset. Models use the same split files and separate embeddings.
+
+| Dataset (case-sensitive) | Grade | Students | Exercises | Concepts | Train + validation | Test | Archive |
+|---|---|---:|---:|---:|---:|---:|---|
+| `Grade3` | G3 | 534 | 8,027 | 844 | 19,823 | 5,043 | `Grade3.zip` |
+| `MidMath` | G4–5 | 962 | 20,460 | 1,483 | 40,674 | 10,262 | `MidMath.zip` |
+| `Math50k` | G7 | 701 | 17,944 | 931 | 24,291 | 6,127 | `Math50k.zip` |
+
+Extract the archive at the repository root, e.g. `unzip MidMath.zip`.
+Each archive already contains the `data/<dataset>/` prefix. If you download all
+three and `SHA256SUMS`, run `sha256sum -c SHA256SUMS` in the download directory.
+
+```text
+data/MidMath/
+├── train_valid.csv
+├── test.csv
+├── id_mapping.json
+├── q_matrix.csv
+└── <model>_embeddings.npz
+```
+
+Keep these files together. The CSV rows and integer IDs define the five folds
+and the shared test set. Reprocessing or sorting can change predictions.
+The archives contain fixed numeric inputs, with no trained model parameters.
+
+`sacd_embeddings.npz` contains normalized `question` and `concept` matrices.
+
+Each model reads its own `<model>_embeddings.npz` file. Extract the entire
+archive so that all inputs remain aligned with the split files.
 
 ## Statistics
 

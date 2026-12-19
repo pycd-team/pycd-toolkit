@@ -11,10 +11,10 @@ setup(
     long_description=(here / "README.md").read_text(encoding="utf-8"),
     long_description_content_type="text/markdown",
     author="Youheng Bai, Xueyi Li, Tengteng Cheng, Mingliang Hou, Teng Guo, Jiaqi Zheng, Zitao Liu",
-    url="https://github.com/lycyhrc/PYCD",
+    url="https://github.com/pycd-team/pycd-toolkit",
     project_urls={
         "Documentation": "https://pycd.io",
-        "Source": "https://github.com/lycyhrc/PYCD",
+        "Source": "https://github.com/pycd-team/pycd-toolkit",
     },
     license="MIT",
     packages=find_packages(include=("pycd", "pycd.*")),

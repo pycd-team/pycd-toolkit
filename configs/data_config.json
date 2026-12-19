@@ -56,5 +56,59 @@
             3,
             4
         ]
+    },
+    "Grade3": {
+        "data_path": "../data/Grade3",
+        "num_users": 534,
+        "num_questions": 8027,
+        "num_concepts": 844,
+        "num_interactions": 24866,
+        "train_valid_file": "train_valid.csv",
+        "test_file": "test.csv",
+        "q_matrix_file": "q_matrix.csv",
+        "id_mapping_file": "id_mapping.json",
+        "folds": [
+            0,
+            1,
+            2,
+            3,
+            4
+        ]
+    },
+    "MidMath": {
+        "data_path": "../data/MidMath",
+        "num_users": 962,
+        "num_questions": 20460,
+        "num_concepts": 1483,
+        "num_interactions": 50936,
+        "train_valid_file": "train_valid.csv",
+        "test_file": "test.csv",
+        "q_matrix_file": "q_matrix.csv",
+        "id_mapping_file": "id_mapping.json",
+        "folds": [
+            0,
+            1,
+            2,
+            3,
+            4
+        ]
+    },
+    "Math50k": {
+        "data_path": "../data/Math50k",
+        "num_users": 701,
+        "num_questions": 17944,
+        "num_concepts": 931,
+        "num_interactions": 30418,
+        "train_valid_file": "train_valid.csv",
+        "test_file": "test.csv",
+        "q_matrix_file": "q_matrix.csv",
+        "id_mapping_file": "id_mapping.json",
+        "folds": [
+            0,
+            1,
+            2,
+            3,
+            4
+        ]
     }
 }

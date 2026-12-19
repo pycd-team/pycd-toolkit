@@ -10,6 +10,7 @@ from .models import (
     DINA,
     KaNCD,
     KSCD,
+    SACD,
     RCD,
     DisenGCD,
     ORCDF,
@@ -25,7 +26,7 @@ _OPTIONAL_EXPORTS = {
 
 __all__ = [
     "BaseCDModel",
-    "NeuralCDM", "IRT", "MIRT", "DINA", "KaNCD", "KSCD",
+    "NeuralCDM", "IRT", "MIRT", "DINA", "KaNCD", "KSCD", "SACD",
     "RCD", "ICDM", "DisenGCD", "ORCDF", "KAN2CD", "RMCD",
     "Trainer", "Trainer4DisenGCD",
     "accuracy", "auc", "rmse", "doa",

@@ -19,6 +19,7 @@ from wandb_utils import (
     log_model, finish_run, collect_hyperparams, WandbTrainer,
     save_test_predictions
 )
+from math_config import MATH_MODELS
 
 
 def process_common_args(args_or_dict, model_name=None):
@@ -70,6 +71,11 @@ def process_common_args(args_or_dict, model_name=None):
     if 'fold' not in args_dict:
         args_dict['fold'] = 0
 
+    if model in MATH_MODELS:
+        schedule = args_dict.setdefault('lr_schedule', 'val_auc')
+        if schedule not in MATH_MODELS[model].schedules:
+            raise ValueError(f"Invalid lr_schedule for {model}: {schedule!r}")
+
     if model_name == 'rcd':
         mapping_path = os.path.join(os.path.dirname(__file__), '..', 'data', args_dict['dataset'], 'id_mapping.json')
         with open(mapping_path, 'r', encoding='utf-8') as f:
@@ -94,6 +100,21 @@ def _json_safe(params):
 
 def main(params):
     params = process_common_args(params, params.get('model_name', None))
+    if params['model_name'] not in MATH_MODELS:
+        return _run(params)
+
+    from pycd.data.embeddings import check_math_data
+    check_math_data(params['data_dir'], params['model_name'])
+    # Precision belongs to the individual run, including predict.py replays.
+    previous = torch.backends.cuda.matmul.allow_tf32
+    try:
+        torch.backends.cuda.matmul.allow_tf32 = bool(int(params.get('tf32', 0)))
+        return _run(params)
+    finally:
+        torch.backends.cuda.matmul.allow_tf32 = previous
+
+
+def _run(params):
     # Arguments of this run, saved as params.json so predict.py can rebuild the model.
     run_args = _json_safe({k: v for k, v in params.items() if k != 'eval_ckpt'})
 
@@ -113,7 +134,7 @@ def main(params):
     set_seed(params['seed'])
 
     data_dir = params['data_dir']
-    base_dir = params['base_dir']
+    base_dir = params.get('base_dir', os.path.dirname(data_dir))
     mapping_path = os.path.join(data_dir, 'id_mapping.json')
     q_matrix_path = os.path.join(data_dir, 'q_matrix.csv')
     train_valid_csv = os.path.join(data_dir, 'train_valid.csv')
@@ -135,7 +156,8 @@ def main(params):
     if wandb:
         print(f"Wandb tracking: enabled, project={wandb.run.project}, run={wandb.run.name}")
 
-    if params['model_name'] in ['dina', 'irt', 'mirt', 'neuralcdm', 'kancd', 'kscd']:
+    model_name = params['model_name']
+    if model_name in MATH_MODELS or model_name in ['dina', 'irt', 'mirt', 'neuralcdm', 'kancd', 'kscd']:
         train_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='train', fold=fold)
         valid_ds = CDMDataset(train_valid_csv, question2idx, q_matrix, fold_mode='valid', fold=fold)
         test_ds = CDMDataset(test_csv, question2idx, q_matrix, is_test=True)
@@ -278,7 +300,6 @@ def main(params):
         print(f"record hyperparams to wandb: {', '.join(hyperparams.keys())}")
 
     if params['model_name'] == 'disengcd':
-        # DisenGCD does not use a scheduler
         scheduler = None
     else:
         scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
@@ -286,7 +307,6 @@ def main(params):
 
     early_stop = EarlyStopping(patience=5, mode='max')
 
-    model_name = params['model_name']
     dataset_name = params['dataset']
     save_dir = params['save_dir']
     os.makedirs(save_dir, exist_ok=True)
@@ -357,6 +377,7 @@ def main(params):
         'auc': auc(m, t, p, pa),
         'acc': accuracy(m, t, p, pa),
         'rmse': rmse(m, t, p, pa),
+        'probabilities': p,
     })
     test_auc, test_acc, test_rmse = test_metrics['auc'], test_metrics['acc'], test_metrics['rmse']
     test_doa = doa(model, q_matrix, test_csv)
@@ -387,7 +408,10 @@ def main(params):
     if not defer_test_print:
         print(test_line)
 
-    save_test_predictions(test_loader, model, exp_dir, params['device'])
+    # Math models use the sequential CDMDataset loader. Reuse the
+    # measured probabilities to preserve batch membership and rounding.
+    probabilities = test_metrics['probabilities'] if model_name in MATH_MODELS else None
+    save_test_predictions(test_loader, model, exp_dir, params['device'], probabilities=probabilities)
 
     final_results = {
         'fold': fold,

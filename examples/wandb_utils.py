@@ -159,7 +159,7 @@ def collect_hyperparams(params, model_params):
 
 
 
-def save_test_predictions(test_loader, model, exp_dir, device='cuda'):
+def save_test_predictions(test_loader, model, exp_dir, device='cuda', probabilities=None):
     """
     Save test set predictions to test_predictions.txt.
 
@@ -168,7 +168,18 @@ def save_test_predictions(test_loader, model, exp_dir, device='cuda'):
         model: trained model
         exp_dir: experiment directory
         device: device
+        probabilities: optional probabilities in sequential CDMDataset order
     """
+    if probabilities is not None:
+        dataset = test_loader.dataset
+        return _write_test_predictions(exp_dir, {
+            'user_id': dataset.user_idxs,
+            'question_id': dataset.q_idxs,
+            'correct': dataset.labels,
+            'predict_correct': [int(p >= 0.5) for p in probabilities],
+            'predict_proba': probabilities,
+        })
+
     model.eval()
     predictions = []
 
@@ -219,7 +230,10 @@ def save_test_predictions(test_loader, model, exp_dir, device='cuda'):
                     'predict_proba': float(safe_item(probs[i]))
                 })
     
-    # Save as CSV
+    return _write_test_predictions(exp_dir, predictions)
+
+
+def _write_test_predictions(exp_dir, predictions):
     predictions_df = pd.DataFrame(predictions)
     predictions_path = os.path.join(exp_dir, 'test_predictions.txt')
     predictions_df.to_csv(predictions_path, index=False)
@@ -255,6 +269,8 @@ class WandbTrainer:
         """Wrap the original fit method to add wandb logging."""
         best_metric = None
         best_epoch = -1
+        params = extra_params if isinstance(extra_params, dict) else {}
+        schedule = params.get('lr_schedule', 'val_auc')
 
         for epoch in range(1, epochs + 1):
             # Train and evaluate using the underlying trainer
@@ -263,10 +279,9 @@ class WandbTrainer:
 
             current_lr = self.trainer.optimizer.param_groups[0]['lr']
 
-            # Step scheduler with validation metric (not training loss)
             if self.trainer.scheduler is not None:
                 try:
-                    self.trainer.scheduler.step(val_metric)
+                    self.trainer.scheduler.step(train_loss if schedule == 'train_loss' else val_metric)
                 except TypeError:
                     self.trainer.scheduler.step()
 

@@ -12,12 +12,24 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 | `neuralcdm` | {class}`~pycd.models.neuralcdm.NeuralCDM` | Neural | |
 | `kancd` | {class}`~pycd.models.kancd.KaNCD` | Neural | |
 | `kscd` | {class}`~pycd.models.kscd.KSCD` | Neural | |
+| `sacd` | {class}`~pycd.models.sacd.SACD` | Neural | Fixed question and concept embeddings |
 | `kan2cd` | {class}`~pycd.models.kan2cd.KAN2CD` | Neural | |
 | `orcdf` | {class}`~pycd.models.orcdf.ORCDF` | Graph | |
 | `rcd` | {class}`~pycd.models.rcd.RCD` | Graph | `graph` |
 | `disengcd` | {class}`~pycd.models.disengcd.DisenGCD` | Graph | `graph` |
 | `icdm` | {class}`~pycd.models.icdm.ICDM` | Graph | `graph` |
 | `rmcd` | {class}`~pycd.models.rmcd.RMCD` | Graph | `pyg` |
+
+## SACD
+
+**SACD** combines learned question and concept IDs with fixed text embeddings.
+Two Gaussian kernel losses align similarities across these representations.
+The concept loss uses all concepts. The question loss uses the current minibatch,
+including repeated questions. Training clips the gradient norm at 1.
+
+See {doc}`../reproduction` for the five-fold command.
+
+## RMCD
 
 RMCD needs a heterogeneous user–exercise–concept graph. `wandb_train_test.py` builds it
 from the training split of the current fold with `pycd.data.rmcd_graph.build_rmcd_graph`;

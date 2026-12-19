@@ -45,6 +45,13 @@ def process_raw_data(dataset_name, dname2paths, test_ratio=0.2, min_seq_len=15):
     """
     print(f"Start processing dataset: {dataset_name}")
     
+    from pycd.data.embeddings import MATH_DATASETS, MATH_DATA_URL
+    if dataset_name in MATH_DATASETS:
+        raise ValueError(
+            f"{dataset_name} already contains fixed folds. Download {dataset_name}.zip "
+            f"from {MATH_DATA_URL}, extract it at the repository root and train directly."
+        )
+
     if dataset_name not in dname2paths:
         raise ValueError(f"Unknown dataset: {dataset_name}")
         
