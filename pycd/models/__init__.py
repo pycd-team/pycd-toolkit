@@ -13,6 +13,7 @@ from .mirt import MIRT
 from .dina import DINA
 from .kancd import KaNCD
 from .kscd import KSCD
+from .sacd import SACD
 from .rcd import RCD
 from .disengcd import DisenGCD
 from .orcdf import ORCDF
@@ -32,6 +33,7 @@ __all__ = [
     "DINA",
     "KaNCD",
     "KSCD",
+    "SACD",
     "RCD",
     "ICDM",
     "DisenGCD",

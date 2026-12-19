@@ -13,5 +13,18 @@ class MathConfig(NamedTuple):
 
 
 MATH_MODELS = {
+    "sacd": MathConfig(
+        csv_schedule="train_loss",
+        fields=dict(
+            hidden_dims1=int,
+            hidden_dims2=int,
+            dropout1=float,
+            dropout2=float,
+            gamma_concept=float,
+            gamma_question=float,
+            lambda_align=float,
+            regularization_weight=float,
+        ),
+    ),
 
 }

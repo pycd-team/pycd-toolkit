@@ -269,6 +269,9 @@ class WandbTrainer:
         """Wrap the original fit method to add wandb logging."""
         best_metric = None
         best_epoch = -1
+        params = extra_params if isinstance(extra_params, dict) else {}
+        schedule = params.get('lr_schedule', 'val_auc')
+
         for epoch in range(1, epochs + 1):
             # Train and evaluate using the underlying trainer
             train_loss = self.trainer.train_epoch(train_loader, extra_inputs)
@@ -278,7 +281,7 @@ class WandbTrainer:
 
             if self.trainer.scheduler is not None:
                 try:
-                    self.trainer.scheduler.step(val_metric)
+                    self.trainer.scheduler.step(train_loss if schedule == 'train_loss' else val_metric)
                 except TypeError:
                     self.trainer.scheduler.step()
 

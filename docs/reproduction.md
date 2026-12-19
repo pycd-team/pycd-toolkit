@@ -38,6 +38,18 @@ with a plateau scheduler in max mode (patience 3, factor 0.5).
 Every schedule uses validation AUC to save the best checkpoint and stops
 after five epochs without improvement.
 
+### SACD
+
+Use `sacd.csv` with `hidden_dims1`, `hidden_dims2`, `dropout1`, `dropout2`,
+`gamma_concept`, `gamma_question`, `lambda_align` and `regularization_weight`.
+The CSV default `train_loss` passes mean training loss to the max-mode
+plateau scheduler. The published configurations enable TF32.
+
+```bash
+python examples/reproduce_math.py --model sacd --dataset Math50k \
+    --params_csv params/sacd.csv --out_dir examples/model_save/reproduction
+```
+
 ### Numerical precision
 
 The `tf32` column controls CUDA matrix multiplication for the run. Hardware,

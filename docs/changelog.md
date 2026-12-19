@@ -4,6 +4,7 @@
 
 - First public release of the pyCD benchmark.
 - Preprocessing for 7 datasets and fixed splits for Grade3, MidMath and Math50k.
+- Offline SACD training with per-fold CSV configurations.
 - Model selection by best validation AUC (`examples/select_and_report.py`).
 - Data utilities moved from the repository-level `data` package to `pycd.data`.
 - Only the Math1 sample dataset is versioned; other datasets are downloaded separately.

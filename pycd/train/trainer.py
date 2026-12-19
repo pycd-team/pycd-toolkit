@@ -70,6 +70,9 @@ class Trainer:
                 preds = self.model(*batch[:-1])
             loss = self.model.loss(preds, batch[-1])
             loss.backward()
+            max_norm = getattr(self.model, 'max_grad_norm', None)
+            if max_norm is not None:
+                torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm)
             self.optimizer.step()
             if hasattr(self.model, 'apply_clipper'): #rcd & orcdf
                 self.model.apply_clipper()

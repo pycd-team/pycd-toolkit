@@ -164,6 +164,23 @@ def create_model(args, concept_count, exercise_count, user_count):
         
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
+    elif model_name == 'sacd':
+        from pycd.data.embeddings import load_embeddings
+        from pycd.models.sacd import SACD
+
+        features = load_embeddings(args.data_dir, model_name, exercise_count, concept_count)
+        options = dict(
+            emb_dim=args.emb_dim,
+            hidden_dims=(args.hidden_dims1, args.hidden_dims2),
+            dropout=(args.dropout1, args.dropout2),
+            gamma_concept=args.gamma_concept,
+            gamma_question=args.gamma_question,
+            lambda_align=args.lambda_align,
+            regularization_weight=args.regularization_weight,
+        )
+        model = SACD(user_count, features, **options).to(args.device)
+        return _math_training(args, model, options)
+
     elif model_name == 'kan2cd':
         from pycd.models.kan2cd import KAN2CD
 

@@ -67,6 +67,7 @@ python example_neuralcdm.py --dataset assist2009 --use_wandb 0
 | NeuralCDM | Wang et al., AAAI 2020 |
 | KaNCD | Wang et al., IEEE TKDE 2022 |
 | KSCD | Ma et al., CIKM 2022 |
+| SACD | [Question and concept alignment](docs/models/overview.md#sacd) |
 | RCD | Gao et al., SIGIR 2021 |
 | ICDM | Liu et al., WWW 2024 |
 | ORCDF | Qian et al., KDD 2024 |
@@ -97,6 +98,8 @@ repository root to train offline from scratch, with no pretrained weights.
 
 ```bash
 unzip Grade3.zip
+python examples/reproduce_math.py --model sacd --dataset Grade3 \
+    --params_csv params/sacd.csv --out_dir examples/model_save/reproduction
 
 ```
 

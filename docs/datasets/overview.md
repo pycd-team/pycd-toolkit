@@ -49,6 +49,8 @@ Keep these files together. The CSV rows and integer IDs define the five folds
 and the shared test set. Reprocessing or sorting can change predictions.
 The archives contain fixed numeric inputs, with no trained model parameters.
 
+`sacd_embeddings.npz` contains normalized `question` and `concept` matrices.
+
 Each model reads its own `<model>_embeddings.npz` file. Extract the entire
 archive so that all inputs remain aligned with the split files.
 
