@@ -40,6 +40,7 @@ saved_model/
 examples/model_save/
 examples/results/
 examples/selection/
+/selection/
 examples/analysis/output/
 examples/all_start.sh
 examples/run_agents.sh

@@ -13,7 +13,8 @@ pip install -e .
 `pip install -e .` installs the core package (`pycd`) and its required dependencies:
 PyTorch, NumPy, pandas, scikit-learn, SciPy, tqdm, PyYAML and joblib.
 
-Install PyTorch first if you need a specific CUDA build; see
+The example scripts, local grid search and HTML reports run without W&B.
+Install PyTorch first if you need a specific CUDA build. See
 [pytorch.org](https://pytorch.org/get-started/locally/).
 
 The {doc}`math datasets with fixed splits <../datasets/overview>` require a
@@ -29,7 +30,7 @@ Some models and scripts need extra packages. Install them as extras:
 |---|---|---|
 | `graph` | `dgl`, `networkx` | ICDM, RCD, DisenGCD |
 | `pyg` | `torch_geometric` | RMCD |
-| `wandb` | `wandb` | Hyper-parameter sweeps and experiment tracking |
+| `wandb` | `wandb` | Opt-in W&B tracking and hosted sweeps |
 | `analysis` | `matplotlib` | Scripts under `examples/analysis` |
 | `test` | `pytest` | Running the test suite |
 

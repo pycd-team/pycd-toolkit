@@ -21,20 +21,23 @@ Agreement (DOA).
   ASSISTments 2009, ASSISTments 2012, Junyi and XES3G5M) and 3 with fixed splits
   and embeddings (Grade3, MidMath and Math50k).
 - **Metrics**: AUC, accuracy, RMSE and degree of agreement (DOA).
-- **Reproducible protocol**: 5-fold cross-validation with a shared test set,
-  hyper-parameter search with W&B sweeps, and run selection by validation AUC only.
+- **Local experiments** save per-epoch metrics, checkpoints and test predictions.
+  Compare runs in a standalone HTML report or use the CSV files in a notebook.
+- **Five-fold evaluation** uses a shared test set and selects checkpoints by
+  validation AUC. Run a local grid or opt into [W&B sweeps](docs/benchmark/sweeps.md).
 
 ## Quickstart
 
-Follow the three steps in the same Bash session. **Step 1 is a complete local
-train–test run.** Steps 2 and 3 are optional. The examples use NeuralCDM and the
-Math1 data included in the repository.
+**pyCD runs locally by default.** NeuralCDM and the Math1 sample are ready to
+use after installation. Training, parameter selection and the HTML report work
+offline without an account. Run the commands below in one Bash session.
 
-### 1. Train and test locally
+### 1. Install pyCD
 
-Start with Python 3.12 on Linux. The commands below install a CPU build of
-PyTorch. For GPU training, install a [compatible PyTorch build](https://pytorch.org/get-started/locally/)
-in place of the CPU command.
+Start with Python 3.12 on Linux. The example uses CPU PyTorch. For GPU training,
+install a [compatible PyTorch build](https://pytorch.org/get-started/locally/)
+in place of the CPU command. To try a development branch, add `--branch <branch>`
+to `git clone`.
 
 ```bash
 git clone https://github.com/pycd-team/pycd-toolkit.git
@@ -44,68 +47,84 @@ source .venv/bin/activate
 python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -e .
 python -m pip check
-python examples/example_neuralcdm.py --dataset math1 --fold 0 --use_wandb 0
 ```
 
-Look for `Fold 0 Test AUC`. The script restores the checkpoint with the best
-validation AUC before testing. The run directory printed by `Model save to`
-contains `params.json`, `model.pth`, `test_metrics.json` and `test_predictions.txt`.
+### 2. Train, test and open the report
 
-To repeat just the test on a fresh checkout, run the following commands.
-If you have trained more than once, set `RUN_DIR` to the desired run directory.
+```bash
+python examples/example_neuralcdm.py
+python examples/select_and_report.py --out_dir examples/selection
+```
+
+The first command trains on Math1, restores the checkpoint with the highest
+validation AUC on fold 0 and prints `Fold 0 Test AUC` with the test metrics.
+The second reads completed runs in `examples/model_save/`.
+
+Open **`examples/selection/report.html`** in a browser. The curves show
+validation AUC, training loss and learning rate. The file contains its data
+and works without a web server. A single fold shows one test score per metric.
+
+To repeat the test without retraining, use the checkpoint from the first run.
+If you have multiple runs, set `RUN_DIR` to the directory you want to evaluate.
 
 ```bash
 RUN_DIR=$(dirname "$(find examples/model_save/neuralcdm -name model.pth -print -quit)")
 python examples/predict.py --exp_dir "$RUN_DIR"
 ```
 
-### 2. Track one run with W&B
+### 3. Compare two learning rates across five folds
 
-From the repository root, install the optional [Weights & Biases](https://wandb.ai)
-integration and try local logging without an account. The offline setting applies
-only to this command.
+This optional grid runs ten training jobs in sequence and builds a separate
+report. Use a new output directory for each grid.
+
+```bash
+python examples/local_benchmark.py --model neuralcdm --dataset math1 \
+    --grid '{"lr":[0.001,0.005],"seed":[42],"hidden_dims1":[128],"hidden_dims2":[64],"dropout1":[0.0],"dropout2":[0.0]}' \
+    --out_dir examples/results/math1
+```
+
+Open **`examples/results/math1/report.html`**. Select a fold to compare the
+two learning rates and inspect the selected epoch. By default, the highest
+validation AUC wins in each fold. Only the selected runs contribute test scores.
+
+| File in `examples/results/math1/` | Contents |
+|---|---|
+| `summary.csv` | Mean and sample standard deviation across folds |
+| `selected_runs.csv` | Selected parameters, epoch and scores per fold |
+| `runs/` | Each run's parameters, epoch history, validation result, checkpoint, test metrics and predictions |
+
+To rebuild the report from these runs, run
+
+```bash
+python examples/select_and_report.py --runs_dir examples/results/math1/runs \
+    --out_dir examples/results/math1 --require_complete
+```
+
+For further analysis, open [selection_report.ipynb](examples/selection_report.ipynb)
+in `examples/`, set `FROM_CSV = True` and `OUT_DIR = "results/math1"`, and run all
+cells. See the [reporting guide](docs/benchmark/reporting.md) for dependencies,
+older run directories and alternative selection protocols.
+
+## Optional W&B tracking and sweeps
+
+Every model example uses local logging unless you pass `--use_wandb 1`.
+To try [Weights & Biases](https://wandb.ai) locally, run
 
 ```bash
 python -m pip install -e ".[wandb]"
 WANDB_MODE=offline WANDB_PROJECT=pycd-quickstart python examples/example_neuralcdm.py \
-    --dataset math1 --fold 0 --use_wandb 1 --log_test 0
+    --use_wandb 1 --log_test 0
 ```
 
-Check `wandb/offline-run-*/` and the `wandb_run_id` in the new `test_metrics.json`.
-W&B records `best_valid_auc`, `best_epoch` and the checkpoint path. Test scores
-stay local. To track a standalone run online, log in as in step 3 and omit
-`WANDB_MODE=offline`.
+The SDK writes to `wandb/offline-run-*/`. pyCD still saves the same local files.
+Test results stay local by default. For online logging, log in with
+`wandb login --verify` and omit `WANDB_MODE=offline`.
 
-### 3. Run a five-fold W&B sweep and report the results
-
-This step requires an online W&B account. Log in at the prompt and enter your
-username or a team where you can create projects. Use a fresh project to keep
-earlier runs out of the report. The scripts use W&B's saved login.
-
-```bash
-wandb login --verify
-read -r -p 'W&B username or team: ' WANDB_ENTITY
-export WANDB_ENTITY
-export WANDB_PROJECT="pycd-math1-$(date +%Y%m%d-%H%M%S)"
-cd examples
-bash start_sweep.sh && bash run_agents.sh
-python select_and_report.py --project "$WANDB_ENTITY/$WANDB_PROJECT" \
-    --protocol per_fold --require_complete --out_dir selection
-```
-
-The launcher creates one sweep for each fold (0–4). By default, the agents run
-in sequence with **one trial per fold**. This checks the workflow. For a larger
-search, set `RUN_CAP` before creating the sweeps. Wait for the agents to finish
-and run selection on the machine that holds `model_save/`.
-
-Selection ranks runs by validation AUC, then reads the selected runs' local test
-metrics. `selection/selected_runs.csv` lists the five runs and their parameters.
-`selection/summary.csv` gives the mean and standard deviation across folds.
-`--require_complete` stops the report if any fold or test metric is missing.
-
-See the [sweep settings](docs/benchmark/sweeps.md), [evaluation protocol](docs/benchmark/protocol.md)
-and [reporting guide](docs/benchmark/reporting.md) for larger experiments.
-The remaining commands in this README start at the repository root.
+The [W&B sweep guide](docs/benchmark/sweeps.md) covers hosted Bayesian search,
+login, budgets and agents. To select runs from W&B, pass
+`--project entity/project` to `examples/select_and_report.py` on the machine
+that holds the local test files. See the [evaluation protocol](docs/benchmark/protocol.md)
+for the selection rules.
 
 ## Other datasets and dependencies
 
@@ -116,7 +135,7 @@ and place it under `data/<dataset>/`. For example, to prepare ASSISTments 2009, 
 ```bash
 cd examples
 python data_preprocess.py --dataset_name assist2009 --min_seq_len 15
-python example_neuralcdm.py --dataset assist2009 --use_wandb 0
+python example_neuralcdm.py --dataset assist2009
 ```
 
 The package requires Python ≥ 3.8 and PyTorch ≥ 1.7. See [Installation](docs/getting_started/installation.md)

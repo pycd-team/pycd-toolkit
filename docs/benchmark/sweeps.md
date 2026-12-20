@@ -1,4 +1,6 @@
-# Hyper-parameter sweeps
+# Optional W&B sweeps
+
+For a local five-fold grid and an offline HTML report, see {doc}`reporting`.
 
 The default experiment runs NeuralCDM on the bundled Math1 data. It creates
 one [W&B sweep](https://docs.wandb.ai/models/sweeps) per fold, with a budget
@@ -83,7 +85,8 @@ run state in W&B. If a run directory moved, use `--path_map` as described in
 To check tracking locally, run a single experiment with
 `WANDB_MODE=offline python example_neuralcdm.py --use_wandb 1 --log_test 0`.
 The SDK stores the run under `wandb/offline-run-*/`. Sweep coordination and
-`select_and_report.py` require a connection to the W&B service.
+`select_and_report.py --project` require a connection to the W&B service.
+Omit `--project` to use the local training files and generate `selection/report.html`.
 
 To inspect configurations before creating anything online, run
 `python generate_sweeps.py --run_cap 1`. This writes the YAML files and an

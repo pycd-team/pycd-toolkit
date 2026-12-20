@@ -6,6 +6,14 @@ import pandas as pd
 from pycd.train.trainer import Trainer
 
 
+def add_tracking_args(parser):
+    """All example scripts save local records. Tracking is opt-in."""
+    parser.add_argument("--use_wandb", type=int, choices=(0, 1), default=0,
+                        help="Set to 1 to also track this run in W&B (default: local only).")
+    parser.add_argument("--log_test", type=int, choices=(0, 1), default=0,
+                        help="Set to 1 to send test metrics to W&B. Keep 0 while tuning.")
+
+
 def require_wandb():
     """Keep the SDK optional until a user asks for tracking or sweeps."""
     try:
@@ -241,10 +249,7 @@ def _write_test_predictions(exp_dir, predictions):
     return predictions_path
 
 class WandbTrainer:
-    """
-    Wraps the Trainer class to add wandb logging; all training logic
-    delegates to the underlying Trainer implementation.
-    """
+    """Record training history locally and optionally mirror metrics to W&B."""
     def __init__(self, model, optimizer, scheduler=None, device='cpu',
              early_stop=None, ckpt_path=None, wandb_instance=None,
              trainer_class=None):
@@ -264,8 +269,9 @@ class WandbTrainer:
         """Proxy undefined attributes/methods to the internal trainer instance."""
         return getattr(self.trainer, name)
 
-    def fit(self, train_loader, val_loader, metrics_fn, epochs=10, extra_inputs=None,extra_params=None):
-        """Wrap the original fit method to add wandb logging."""
+    def fit(self, train_loader, val_loader, metrics_fn, epochs=10, extra_inputs=None, extra_params=None,
+            history_path=None):
+        """Train and log the same epoch metrics for both output modes."""
         best_metric = None
         best_epoch = -1
         params = extra_params if isinstance(extra_params, dict) else {}
@@ -292,20 +298,20 @@ class WandbTrainer:
                 if self.trainer.ckpt_path:
                     torch.save(self.trainer.model.state_dict(), self.trainer.ckpt_path)
 
-            # Log to wandb without affecting training.
-            # `best_valid_auc` is the sweep objective and the model-selection key:
-            # it is the validation AUC of the checkpoint that is restored and tested.
-            # `val_metric` is kept for backward compatibility with older dashboards.
+            # Persist the same training and validation metrics with or without W&B.
+            metrics = {
+                'epoch': epoch,
+                'train_loss': float(train_loss),
+                'valid_auc': float(val_metric),
+                'best_valid_auc': float(best_metric),
+                'best_epoch': best_epoch,
+                'lr': float(current_lr),
+            }
+            if history_path is not None:
+                with open(history_path, 'a', encoding='utf-8') as history:
+                    history.write(json.dumps(metrics) + '\n')
             if self.wandb:
-                self.log_metrics({
-                    'epoch': epoch,
-                    'train_loss': train_loss,
-                    'valid_auc': val_metric,
-                    'val_metric': val_metric,
-                    'best_valid_auc': best_metric,
-                    'best_epoch': best_epoch,
-                    'lr': current_lr
-                })
+                self.log_metrics(dict(metrics, val_metric=val_metric))
                 self.wandb.run.summary['best_valid_auc'] = best_metric
                 self.wandb.run.summary['best_epoch'] = best_epoch
 

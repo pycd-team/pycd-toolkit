@@ -1,14 +1,15 @@
 #!/usr/bin/env python
 """Select runs by validation AUC and report their test metrics.
 
+Read local training runs by default, or use --project to query W&B.
 Test metrics are never used for selection. The rule is fixed in code so the
 reported numbers do not depend on how runs are sorted in the W&B UI:
 
-1. Only runs in state ``finished`` with a validation score are eligible.
-   Everything else is listed in the exclusion file.
+1. Only completed training runs with a validation score are eligible.
+   Local runs publish validation.json on completion. W&B runs must be finished.
 2. The validation score is the best validation AUC over epochs, i.e. the score
    of the checkpoint that was restored and tested. It is read from the
-   ``best_valid_auc`` summary key; for older runs that did not log it, it is
+   ``best_valid_auc`` key. For older W&B runs that did not log it, it is
    recovered as the maximum of the per-epoch ``val_metric`` / ``valid_auc`` /
    ``val_auc`` history (the summary value of those keys is the *last* epoch,
    which is not the tested checkpoint, so it is never used).
@@ -26,6 +27,10 @@ and state it in the paper:
 
 In both cases the reported std is the spread across folds, not across seeds.
 
+By default, local selection reads only params.json and validation.json.
+For runs predating validation.json, --include_legacy extracts best_valid_auc
+and best_epoch from a combined file. It ignores all test values during ranking.
+
 Test metrics are attached only after selection. By default training runs do
 not send test metrics to W&B (``--log_test 0``); they are written to
 ``<exp_dir>/test_metrics.json`` on the training machine, and the run's
@@ -35,7 +40,7 @@ logged ``test_auc`` to W&B fall back to the W&B summary. The source of each
 run's test metrics is written to the ``test_source`` column.
 
 Usage:
-    python select_and_report.py --project <entity>/<project> \
+    python select_and_report.py [--runs_dir model_save | --project <entity>/<project>] \
         [--datasets assist2009,math1] [--models irt,mirt] \
         [--protocol per_fold|mean_over_folds] [--out_dir selection] \
         [--path_map /old/prefix=/new/prefix]
@@ -45,6 +50,7 @@ import json
 import math
 import os
 from collections import defaultdict
+from pathlib import Path
 
 VALID_SUMMARY_KEY = 'best_valid_auc'
 VALID_HISTORY_KEYS = ('valid_auc', 'val_metric', 'val_auc')
@@ -58,7 +64,7 @@ NON_HPARAM_KEYS = {
 
 
 def _is_number(x):
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and not math.isnan(x)
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
 def valid_score(summary, history=None):
@@ -137,8 +143,13 @@ def attach_test_metrics(selected, path_map=None):
         if rec.get('exp_dir'):
             path = os.path.join(_map_path(rec['exp_dir'], path_map), 'test_metrics.json')
             if os.path.isfile(path):
-                with open(path) as f:
-                    local = json.load(f)
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        local = json.load(f)
+                except (OSError, ValueError) as exc:
+                    raise ValueError(f"Cannot read {path}: {exc}") from exc
+                if not isinstance(local, dict) or local.get('fold', rec['fold']) != rec['fold']:
+                    raise ValueError(f"Invalid test record or mismatched fold in {path}")
         if local is not None:
             for key in TEST_KEYS:
                 rec[key] = local.get(key)
@@ -220,6 +231,56 @@ def summarize(selected):
     return rows
 
 
+def local_records(directory, datasets=None, models=None, include_legacy=False):
+    """Scan validation records. The optional legacy reader extracts two validation fields."""
+    root = Path(directory).resolve()
+    if not root.is_dir():
+        raise ValueError(f"Local run directory does not exist: {root}")
+    records, excluded = [], []
+    for params in sorted(root.rglob("params.json")):
+        folder = params.parent
+        run_id = str(folder.relative_to(root)) if folder != root else root.name
+        try:
+            config = json.loads(params.read_text(encoding="utf-8"))
+            if not isinstance(config, dict):
+                raise ValueError("invalid params.json")
+            if datasets and config.get("dataset") not in datasets:
+                continue
+            if models and config.get("model_name") not in models:
+                continue
+            marker = folder / "validation.json"
+            if marker.is_file():
+                val = json.loads(marker.read_text(encoding="utf-8"))
+            elif include_legacy and (folder / "model.pth").is_file() and not (folder / "history.jsonl").exists():
+                # Historical training runs stored validation and test values together.
+                # Never pass that combined dictionary to the ranking functions.
+                combined = json.loads((folder / "test_metrics.json").read_text(encoding="utf-8"))
+                if not isinstance(combined, dict) or combined.get("fold") != config.get("fold"):
+                    raise ValueError("invalid historical record")
+                val = {key: combined.get(key) for key in ("best_valid_auc", "best_epoch")}
+            else:
+                raise ValueError("no validation.json (incomplete, replay or older run)")
+            if not isinstance(val, dict) or type(val.get("best_epoch")) is not int or val["best_epoch"] < 1:
+                raise ValueError("missing best training epoch")
+            if type(config.get("fold")) is not int or config["fold"] not in range(5):
+                raise ValueError("invalid fold")
+            if not isinstance(val.get("created_at", ""), str):
+                raise ValueError("invalid creation time")
+            if any(not isinstance(config.get(key), str) for key in ("model_name", "dataset")):
+                raise ValueError("invalid model or dataset")
+            summary = dict(best_valid_auc=val.get("best_valid_auc"), best_epoch=val["best_epoch"],
+                           exp_dir=str(folder), ckpt_path=str(folder / "model.pth"))
+            rec, exc = normalize_run(run_id, folder.name, "finished", val.get("created_at"),
+                                     config, summary)
+            if rec is None:
+                excluded.append(exc)
+            else:
+                records.append(rec)
+        except (OSError, ValueError) as error:
+            excluded.append(dict(run_id=run_id, reason=str(error)))
+    return records, excluded
+
+
 def fetch_records(project, datasets=None, models=None):
     from wandb_utils import require_wandb
     api = require_wandb().Api()
@@ -259,7 +320,8 @@ def _write_csv(path, rows):
                              for k, v in row.items()})
 
 
-def run_selection(project, datasets=None, models=None, protocol='per_fold', path_map=None):
+def run_selection(project=None, datasets=None, models=None, protocol='per_fold', path_map=None,
+                  runs_dir=None, include_legacy=False):
     """Fetch runs, select by validation AUC, then attach test metrics.
 
     Returns a dict with ``records`` (eligible runs), ``excluded``, ``selected``
@@ -267,7 +329,13 @@ def run_selection(project, datasets=None, models=None, protocol='per_fold', path
     ``summary`` (mean/std over folds). Used by ``main`` and by
     ``selection_report.ipynb``.
     """
-    records, excluded = fetch_records(project, datasets, models)
+    if project is None:
+        runs_dir = runs_dir or Path(__file__).resolve().parent / 'model_save'
+        records, excluded = local_records(runs_dir, datasets, models, include_legacy)
+    else:
+        if runs_dir is not None or include_legacy:
+            raise ValueError("Choose one source, --runs_dir or --project")
+        records, excluded = fetch_records(project, datasets, models)
     if protocol == 'per_fold':
         selected = select_per_fold(records)
     elif protocol == 'mean_over_folds':
@@ -275,23 +343,30 @@ def run_selection(project, datasets=None, models=None, protocol='per_fold', path
     else:
         raise ValueError(f'unknown protocol: {protocol}')
     # Test metrics are read only after selection is final.
-    selected = attach_test_metrics(selected, path_map)
+    selected = attach_test_metrics(selected, path_map if project else None)
     missing = [r for r in selected if r['test_source'] == 'missing']
-    return {'records': records, 'excluded': excluded, 'selected': selected,
+    return {'runs_dir': str(Path(runs_dir).resolve()) if runs_dir else None,
+            'records': records, 'excluded': excluded, 'selected': selected,
             'missing': missing, 'summary': summarize(selected)}
 
 
 def write_outputs(result, out_dir, project, protocol, path_map=None):
-    """Write selected_runs.csv, summary.csv, excluded_runs.csv and selection_meta.json."""
+    """Write the selection tables, metadata and a standalone report for local runs."""
+    if not result['selected']:
+        raise ValueError("No runs selected. Check the input directory or project and the protocol.")
     os.makedirs(out_dir, exist_ok=True)
     _write_csv(os.path.join(out_dir, 'selected_runs.csv'), result['selected'])
     _write_csv(os.path.join(out_dir, 'summary.csv'), result['summary'])
     _write_csv(os.path.join(out_dir, 'excluded_runs.csv'), result['excluded'])
     with open(os.path.join(out_dir, 'selection_meta.json'), 'w') as f:
-        json.dump({'project': project, 'protocol': protocol,
+        json.dump({'project': project, 'runs_dir': result.get('runs_dir'), 'protocol': protocol,
                    'n_eligible': len(result['records']), 'n_excluded': len(result['excluded']),
                    'n_selected': len(result['selected']), 'n_missing_test': len(result['missing']),
                    'path_map': ['='.join(p) for p in (path_map or [])]}, f, indent=2)
+
+    if project is None:
+        from local_report import write_report
+        write_report(result, protocol, Path(out_dir) / "report.html")
 
 
 def check_complete(result):
@@ -303,16 +378,20 @@ def check_complete(result):
             raise ValueError(f"Missing test metrics for {rec['run_id']}. "
                              "Check test_metrics.json or --path_map.")
     if not groups:
-        raise ValueError("No runs selected. Check the project and agent logs.")
+        raise ValueError("No runs selected. Check the run directory or project.")
     for (dataset, model), folds in groups.items():
         if folds != set(range(5)):
             raise ValueError(f"{dataset}/{model}: expected folds 0 to 4, got {sorted(folds, key=str)}. "
-                             "Check for failed or unfinished runs in W&B.")
+                             "Check for failed or unfinished runs.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--project', required=True, help='W&B path, e.g. entity/pycd-experiments')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--runs_dir', help='Local experiment directory (default: examples/model_save)')
+    source.add_argument('--project', help='W&B path, e.g. entity/pycd-experiments')
+    parser.add_argument('--include_legacy', action='store_true',
+                        help='Extract validation fields from older combined test_metrics.json files')
     parser.add_argument('--datasets', default=None, help='comma-separated filter')
     parser.add_argument('--models', default=None, help='comma-separated filter (model_name)')
     parser.add_argument('--protocol', choices=['per_fold', 'mean_over_folds'], default='per_fold')
@@ -326,12 +405,15 @@ def main():
 
     datasets = set(args.datasets.split(',')) if args.datasets else None
     models = set(args.models.split(',')) if args.models else None
-    result = run_selection(args.project, datasets, models, args.protocol, path_map)
-    if args.require_complete:
-        try:
+    try:
+        result = run_selection(args.project, datasets, models, args.protocol, path_map,
+                               args.runs_dir, args.include_legacy)
+        if args.require_complete:
             check_complete(result)
-        except ValueError as exc:
-            parser.error(str(exc))
+        if not result['selected']:
+            parser.error("No eligible runs. Check --runs_dir or --project. For older local runs try --include_legacy.")
+    except ValueError as exc:
+        parser.error(str(exc))
     missing = result['missing']
     if missing:
         print(f'[warn] {len(missing)} selected runs have no test metrics '
@@ -345,7 +427,10 @@ def main():
         print(f"{row['dataset']:>12} {row['model']:>10}  folds={row['n_folds']}  "
               f"valid={row.get('valid_auc_mean', float('nan')):.4f}  "
               f"test_auc={row.get('test_auc_mean', float('nan')):.4f}±{row.get('test_auc_std', float('nan')):.4f}")
-    print(f'written to {args.out_dir}/')
+    if args.project is None:
+        print(f"Open {(Path(args.out_dir) / 'report.html').resolve()} in a browser.")
+    else:
+        print(f'written to {args.out_dir}/')
 
 
 if __name__ == '__main__':

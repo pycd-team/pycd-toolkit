@@ -26,6 +26,19 @@ def test_tracking_is_optional_but_an_explicit_request_cannot_fail_silently(monke
         init_wandb_run({"use_wandb": 1})
 
 
+@pytest.mark.parametrize("script", sorted(EXAMPLES.glob("example_*.py")), ids=lambda p: p.stem)
+def test_examples_default_to_local_logging(script, monkeypatch):
+    import wandb_train_test
+
+    train = Mock()
+    monkeypatch.setitem(sys.modules, "wandb", None)
+    monkeypatch.setattr(wandb_train_test, "main", train)
+    monkeypatch.setattr(sys, "argv", [str(script)])
+    runpy.run_path(str(script), run_name="__main__")
+    params = train.call_args.args[0]
+    assert params["use_wandb"] == params["log_test"] == 0
+
+
 def test_run_project(monkeypatch):
     sdk = Mock()
     monkeypatch.setitem(sys.modules, "wandb", sdk)

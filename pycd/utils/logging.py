@@ -1,8 +1,9 @@
 # pycd/utils/logging.py
 import datetime
 import logging
-import sys
 import os
+
+
 def init_logger(level: int = logging.INFO, log_file: str = None):
     """
     Initialize the global logger.
@@ -35,8 +36,6 @@ def get_experiment_dir(base_dir, model_name, dataset_name, params=None, seed=Non
     Returns:
         str: experiment directory path
     """
-    import datetime
-
     timestamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
 
     dirname = f"{model_name}_{dataset_name}"
@@ -80,10 +79,15 @@ def get_experiment_dir(base_dir, model_name, dataset_name, params=None, seed=Non
 
     dirname += f"_{timestamp}"
 
-    exp_dir = os.path.join(base_dir, dirname)
-    os.makedirs(exp_dir, exist_ok=True)
-    
-    return exp_dir
+    # Repeated or concurrent runs can start in the same second.
+    suffix = 0
+    while True:
+        exp_dir = os.path.join(base_dir, dirname if not suffix else f"{dirname}_{suffix}")
+        try:
+            os.makedirs(exp_dir)
+            return exp_dir
+        except FileExistsError:
+            suffix += 1
     
 def save_experiment_config(exp_dir, model_name, dataset_name, model_params):
     """

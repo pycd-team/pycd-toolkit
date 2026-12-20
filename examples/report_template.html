@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>pyCD · Experiment report</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page:#f5f7fb; --panel:#fff; --ink:#14213c; --dim:#546582; --line:#dfe5f0;
+  --a:#2655ce; --tint:#ecf2ff; --b:#b45216; --rule:#91a3c0; --soft:#f4f6fb;
+  --ok:#087664; --shadow:0 2px 5px #19315f06,0 6px 18px #19315f03;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --page:#0e1422; --panel:#172133; --ink:#edf2ff; --dim:#afbed8; --line:#2c3b54;
+    --a:#87acff; --tint:#203660; --b:#ffb578; --rule:#7486a6; --soft:#1d2b42;
+    --ok:#6ad8bd; --shadow:none;
+  }
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {
+  margin:0; color:var(--ink); background:var(--page);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+main,header>div {width:min(93%,1220px);margin:auto}
+header {background:var(--panel);border-bottom:1px solid var(--line)}
+.row,.brand,.head,.tabs,.key,.range,#local,header button {display:flex;align-items:center;gap:12px}
+.row,.head,.range {justify-content:space-between;flex-wrap:wrap}
+header>div {min-height:60px}
+.brand {font-size:22px;letter-spacing:-1px;font-weight:740;gap:9px}
+.brand svg {color:var(--a)}
+.brand span {font-size:14px;color:var(--dim);letter-spacing:0;border-left:1px solid var(--line);padding-left:18px;margin-left:10px;font-weight:500}
+#local {gap:7px;color:var(--dim);font-size:13px;margin-right:8px}
+#local::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+button,select {color:inherit;font:inherit;background:var(--panel);cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+select {max-width:100%;font-size:13px;text-overflow:ellipsis}
+button:hover,select:hover {border-color:var(--a)}
+button:focus-visible,select:focus-visible {outline:2px solid var(--a);outline-offset:2px}
+header button {font-size:13px;gap:7px}
+header button svg {width:16px;height:16px}
+h1,h2,p {margin:0}
+h1 {font-size:clamp(26px,3.4vw,36px);letter-spacing:-1.35px;font-weight:690;overflow-wrap:anywhere;line-height:1.23}
+h1 span {font-weight:430;color:var(--dim);letter-spacing:-.7px}
+h1 span::before {content:"/";display:inline-block;color:var(--rule);font-weight:300;margin:0 .42em}
+h2 {font-size:16px;letter-spacing:-.15px;font-weight:650}
+small,footer,.key,#subtitle,.caption {color:var(--dim);font-size:13px}
+.intro {padding:26px 0 22px}
+#subtitle {display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:9px}
+#subtitle span {display:inline-flex;align-items:center;gap:6px}
+#subtitle svg {width:15px;height:15px}
+#notice {margin-bottom:16px;color:var(--b)}
+.panel,.stat {background:var(--panel);border:1px solid var(--line);border-radius:15px;min-width:0;box-shadow:var(--shadow)}
+#scores,.columns {display:grid;gap:16px}
+#scores {grid-template-columns:repeat(4,minmax(0,1fr))}
+.stat {padding:17px 21px 14px}
+.stat small {font-weight:580}
+.stat small span {margin-left:5px}
+.stat .value {display:flex;align-items:baseline;gap:2px 9px;flex-wrap:wrap;margin:6px 0}
+.stat strong {font-size:clamp(23px,2.3vw,31px);letter-spacing:-.85px;font-weight:640;line-height:1.2}
+.stat:first-child strong {color:var(--a)}
+.value span {font-size:14px;color:var(--dim)}
+.range {color:var(--dim);font-size:11px;gap:0}
+.rail {margin:6px 5px 0;width:calc(100% - 10px);height:18px;position:relative}
+.rail::before {content:"";position:absolute;top:8px;width:100%;background:var(--line);height:2px}
+.rail i {position:absolute;top:9px;transform:translate(-50%,-50%);border-radius:50%;width:7px;height:7px;background:var(--rule)}
+.rail i.active {box-shadow:0 0 0 4px var(--tint);background:var(--a);width:9px;height:9px;z-index:1}
+.columns {margin:16px 0;grid-template-columns:minmax(408px,41fr) minmax(0,59fr)}
+.head {margin:19px 21px 16px}
+#foldPanel {display:flex;flex-direction:column}
+.table {width:100%;overflow-x:auto}
+table {border-spacing:0;width:100%;font-size:13px}
+th,td {text-align:right;border-bottom:1px solid var(--line);padding:11px 8px;overflow-wrap:anywhere}
+th {font-size:12px;font-weight:530;color:var(--dim);background:var(--soft)}
+td:first-child,th:first-child {text-align:left;padding-left:21px}
+td:last-child,th:last-child {padding-right:21px}
+#foldPanel table {white-space:nowrap}
+#folds tr {cursor:pointer}
+#folds tr:hover {background:var(--soft)}
+#folds tr.active {color:var(--a);font-weight:650;background:var(--tint)}
+#folds tr.active td:first-child {box-shadow:inset 3px 0 var(--a)}
+#folds td {height:49px;padding-block:3px}
+#folds button {background:transparent;font-weight:inherit;padding:7px 5px 7px 0;border:none}
+#folds button::before {content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border:1px solid var(--rule);border-radius:50%}
+#folds .active button::before {background:var(--a);border-color:var(--a)}
+#protocol {margin:auto 0 0;padding:15px 21px;color:var(--dim);font-size:12px;line-height:1.6}
+#single {margin:0 21px}
+#single div {display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+#single dt {color:var(--dim)}
+#single dd {margin:0;font-size:15px;font-weight:600}
+#single div:first-child dd {color:var(--a)}
+.tabs {padding:3px;gap:0;flex-wrap:wrap;background:var(--soft);border-radius:9px;max-width:100%}
+.tabs button {border:0;background:transparent;border-radius:7px;font-size:12px;padding:6px 10px;color:var(--dim);font-weight:540}
+.tabs button:hover {color:var(--a)}
+.tabs button[aria-pressed=true] {color:var(--a);background:var(--panel);box-shadow:0 1px 4px #132a5620;font-weight:600}
+.key {flex-wrap:wrap;margin:0 21px;gap:7px 19px}
+.key span {display:inline-flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+.key span::before {content:"";width:20px;border-top:3px solid var(--a)}
+.key span:nth-child(2)::before {border-top:2px dashed var(--b)}
+#compare {margin-left:auto;font-size:12px;padding:4px 7px}
+#plot {position:relative;margin:5px 18px 0;touch-action:pan-y}
+#svg {display:block;width:100%;height:252px;cursor:crosshair}
+#tip {position:absolute;pointer-events:none;background:var(--ink);color:var(--panel);font-size:12px;line-height:1.75;padding:8px 12px;border-radius:9px;white-space:pre;max-width:95%}
+.caption {margin:13px 21px 0;border-top:1px solid var(--line);padding:13px 0;font-size:12px}
+.caption b {color:var(--a);font-weight:620}
+#params td:nth-child(2) {color:var(--a);font-weight:590}
+#params tr:last-child td {border-bottom:0}
+#params th:first-child {width:40%}
+#params tbody tr:hover {background:var(--soft)}
+#params table {table-layout:fixed}
+#params small {font-size:12px}
+#shared {padding:15px 21px 18px;border-top:1px solid var(--line)}
+#shared h3 {font-size:13px;font-weight:550;margin:0 0 10px;color:var(--dim)}
+#common {display:flex;gap:8px;flex-wrap:wrap}
+#common span {padding:5px 9px;background:var(--soft);border-radius:6px;font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);overflow-wrap:anywhere}
+#common b {color:var(--ink);margin-left:8px}
+footer {padding:17px 1px 30px;font-size:12px}
+@media(max-width:1050px) {
+  .columns {grid-template-columns:1fr}
+  #folds td {height:43px}
+  #single {display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+  #single div {flex-direction:column;align-items:start;gap:6px;padding-top:0}
+  #single dt {font-size:12px}
+  .stat {padding:15px}
+}
+@media(max-width:800px) {
+  #scores {grid-template-columns:1fr 1fr;gap:11px}
+  #local {display:none}
+  #scores .stat {padding:14px 15px 11px}
+  .columns {margin:12px 0;gap:12px}
+  .intro {padding:19px 0 17px}
+  .head {margin:16px 15px 12px}
+  #single,.caption,.key {margin-inline:15px}
+  #shared,#protocol {padding-inline:15px}
+  td:first-child,th:first-child {padding-left:15px}
+  td:last-child,th:last-child {padding-right:15px}
+  #plot {margin-inline:9px}
+  .tabs button {padding:7px 9px}
+  #svg {height:230px}
+}
+@media(max-width:540px) {
+  .brand span {display:none}
+  header>div {min-height:55px}
+  header .row {gap:6px}
+  header button {padding:6px 8px;font-size:12px}
+  #single {grid-template-columns:repeat(2,1fr)}
+  #single div:first-child {display:none}
+  .stat .value {gap:0 5px}
+  .value span {font-size:12px}
+  .stat strong {font-size:22px}
+  td,th {padding-inline:4px;font-size:12px}
+  #params table {font-size:12px}
+  #folds button::before {display:none}
+  #foldPanel th {white-space:normal;font-size:11px}
+  #foldPanel td:first-child,#foldPanel th:first-child {padding-left:10px}
+  #foldPanel td:last-child,#foldPanel th:last-child {padding-right:10px}
+  .head small,.key {font-size:12px}
+  #compare {margin-left:0}
+  #subtitle {gap:4px 12px}
+  .tabs button {padding-inline:7px}
+  #scores .stat {padding:11px 12px}
+}
+@media(pointer:coarse) {button,select,.tabs button,#compare {min-height:44px}}
+@media print {
+  :root {color-scheme:light;--page:white;--panel:white;--ink:#11213b;--dim:#415977;--line:#d4dbe4;--a:#2154bc;--b:#9b4218;--soft:#edf1fc;--tint:#e6eeff}
+  .panel,.stat {break-inside:avoid;box-shadow:none}
+  header .row,#dataset,#tip,#compare,.tabs button[aria-pressed=false],#foldHelp {display:none}
+  .columns {grid-template-columns:1fr}
+  #scores {grid-template-columns:repeat(4,1fr)}
+  #svg {height:190px}
+  #folds td {height:28px}
+  main,header>div {width:100%}
+}
+</style>
+</head>
+<body>
+<header><div class="row">
+  <div class="brand">
+    <svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="currentColor"/>
+      <path d="M8 22v-6m8 6V9m8 13V13" fill="none" stroke="var(--panel)" stroke-width="3.6" stroke-linecap="round"/>
+    </svg>
+    pyCD<span id="type"></span>
+  </div>
+  <div class="row">
+    <span id="local"></span>
+    <button id="language"></button>
+    <button id="print">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+        <path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM16 11.5h2"/>
+      </svg><span id="printLabel"></span>
+    </button>
+  </div>
+</div></header>
+<main>
+  <div class="intro row">
+    <div>
+      <h1 id="title"></h1>
+      <div id="subtitle">
+        <span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1.5 1.5h5v5h-5zM9.5 1.5h5v5h-5zM1.5 9.5h5v5h-5zM9.5 9.5h5v5h-5z"/></svg><bdi id="foldCount"></bdi></span>
+        <span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M1 5l7-3 7 3-7 3zM1 8l7 3 7-3M1 11l7 3 7-3"/></svg><bdi id="runCount"></bdi></span>
+        <span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="8" r="3.5"/><path d="m8 8 6-6"/></svg><bdi id="selection"></bdi></span>
+      </div>
+    </div>
+    <select id="dataset" aria-label="Dataset and model"></select>
+  </div>
+  <div id="notice" role="status" hidden></div>
+  <section id="scores" aria-label="Test results"></section>
+  <div class="columns">
+    <section class="panel" id="foldPanel">
+      <div class="head"><h2 id="foldTitle"></h2><small id="foldHelp"></small></div>
+      <dl id="single"></dl>
+      <div class="table" id="foldTable"><table><thead id="foldHead"></thead><tbody id="folds"></tbody></table></div>
+      <p id="protocol"></p>
+    </section>
+    <section class="panel">
+      <div class="head"><h2 id="historyTitle"></h2><div class="tabs" id="metrics"></div></div>
+      <div class="key" id="legend"></div>
+      <div id="plot"><svg role="img" id="svg"></svg><div id="tip" hidden></div></div>
+      <p class="caption" id="best" aria-live="polite"></p>
+    </section>
+  </div>
+  <section class="panel" id="params">
+    <div class="head"><h2 id="parameterTitle"></h2><small id="parameterInfo"></small></div>
+    <div class="table" id="comparison"><table><thead id="paramHead"></thead><tbody id="paramBody"></tbody></table></div>
+    <div id="shared"><h3 id="sharedTitle"></h3><div id="common"></div></div>
+  </section>
+  <footer class="row"><span id="note"></span><span id="checks"></span></footer>
+</main>
+<script type="application/json" id="data">__REPORT_JSON__</script>
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+let zh = navigator.language.startsWith("zh");
+const t = (en, cn) => zh ? cn : en;
+const fmt = (x, n=4) => Number.isFinite(x) ? x.toFixed(n) : "—";
+const modelNames = {neuralcdm:"NeuralCDM", kancd:"KaNCD", disengcd:"DisenGCD"};
+const dataNames = {math1:"Math1", math2:"Math2", assist2009:"ASSIST2009", assist2012:"ASSIST2012"};
+const metrics = ["test_auc", "test_acc", "test_rmse", "test_doa"];
+const perFold = data.protocol === "per_fold";
+let group = data.groups[0], current = group.folds[0], compareIndex = 1, metric = 1;
+
+function names(summary) {
+  return [modelNames[summary.model] || summary.model.toUpperCase(), dataNames[summary.dataset] || summary.dataset];
+}
+function el(tag, text, parent) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function tableRow(parent, values, tag="td") {
+  const row = el("tr", "", parent);
+  values.forEach(value => el(tag, value, row));
+  return row;
+}
+function labels() {
+  return ["",t("Validation AUC","验证 AUC"),t("Train loss","训练损失"),t("Learning rate","学习率")];
+}
+function foldName(fold) { return t("Fold " + fold, "第 " + fold + " 折") }
+
+function drawScores() {
+  const {summary, folds} = group;
+  $("scores").replaceChildren();
+  for (const key of metrics) {
+    const title = t("Test ","测试 ") + key.slice(5).toUpperCase();
+    const panel = el("div", "", $("scores"));
+    panel.className = "stat";
+    const heading = el("small", title, panel);
+    const down = key === "test_rmse";
+    el("span", down ? "↓" : "↑", heading).title = down
+      ? t("Lower is better","越低越好") : t("Higher is better","越高越好");
+    const line = el("div", "", panel);
+    line.className = "value";
+    const values = folds.map(f => f[key]);
+    const complete = values.every(Number.isFinite);
+    el("strong", complete ? fmt(summary[key + "_mean"]) : "—", line);
+    if (!complete || folds.length === 1) continue;
+    el("span", "± " + fmt(summary[key + "_std"]), line);
+
+    // Each strip spans the observed minimum and maximum for this metric.
+    const low = Math.min(...values), high = Math.max(...values);
+    const range = el("div", "", panel);
+    range.className = "range";
+    range.setAttribute("role", "img");
+    range.setAttribute("aria-label", title + " · " + folds.map(f => foldName(f.fold) + " " + fmt(f[key])).join(", "));
+    const rail = el("div", "", range);
+    rail.className = "rail";
+    folds.forEach(f => {
+      const dot = el("i", "", rail);
+      dot.style.left = (low === high ? 50 : 100 * (f[key] - low) / (high - low)) + "%";
+      dot.title = foldName(f.fold) + " · " + fmt(f[key], 6);
+    });
+    el("span", fmt(low), range);
+    el("span", fmt(high), range);
+  }
+}
+
+function drawPage() {
+  const {summary, folds} = group;
+  const [model, dataset] = names(summary);
+  const count = folds.reduce((total, f) => total + f.trials.length, 0);
+  const single = folds.length === 1;
+  document.documentElement.lang = zh ? "zh-CN" : "en";
+  document.title = "pyCD · " + model + " · " + dataset;
+  $("type").textContent = t("Experiment report","实验报告");
+  $("language").textContent = t("中文","English");
+  $("printLabel").textContent = t("Print","打印");
+  $("local").textContent = t("Local data","本地数据");
+  $("title").textContent = model;
+  el("span", dataset, $("title"));
+  $("dataset").setAttribute("aria-label", t("Dataset and model","数据集与模型"));
+  $("foldCount").textContent = folds.length + t(" of 5 folds"," / 5 折");
+  $("runCount").textContent = count + t(count === 1 ? " run" : " runs"," 次训练");
+  $("selection").textContent = perFold ? t("Per-fold selection","逐折选参") : t("Shared configuration","跨折统一选参");
+  $("notice").hidden = folds.every(f => metrics.every(k => Number.isFinite(f[k])));
+  $("notice").textContent = t("Some test scores are unavailable. Check the selected runs’ test_metrics.json files.",
+                              "部分测试指标不可用，请检查入选模型的 test_metrics.json 文件。");
+  drawScores();
+
+  $("foldTitle").textContent = single ? t("Selected checkpoint","入选模型") : t("Fold results","各折结果");
+  $("foldHelp").textContent = single ? t("By validation AUC","按验证 AUC 选取") : t("Select a row to inspect","点击行查看曲线");
+  $("foldTable").hidden = single;
+  $("single").hidden = !single;
+  $("single").replaceChildren();
+  const cols = [t("Fold","折"),t("Best epoch","最佳轮"),t("Val AUC","验证 AUC"),t("Test AUC","测试 AUC"),t("Test ACC","测试 ACC")];
+  $("foldHead").replaceChildren();
+  tableRow($("foldHead"), cols, "th");
+  $("folds").replaceChildren();
+  folds.forEach(f => {
+    const values = [f.fold, f.trials[0].epoch, fmt(f.trials[0].valid), fmt(f.test_auc), fmt(f.test_acc)];
+    if (single) {
+      cols.forEach((label, i) => {
+        const row = el("div", "", $("single"));
+        el("dt", label, row);
+        el("dd", values[i], row);
+      });
+    } else {
+      const r = tableRow($("folds"), ["", ...values.slice(1)]);
+      const btn = el("button", f.fold, r.cells[0]);
+      btn.setAttribute("aria-label", foldName(f.fold));
+      r.onclick = () => { current = f; compareIndex = 1; drawTrial() };
+    }
+  });
+  $("protocol").textContent = perFold
+    ? t("Each fold uses its highest validation AUC. Only selected checkpoints contribute test scores.",
+        "每折按最高验证 AUC 选出模型，仅汇总入选模型的测试成绩。")
+    : t("All folds share the configuration with the highest mean validation AUC.",
+        "所有折使用平均验证 AUC 最高的同一组参数。");
+  $("metrics").replaceChildren();
+  labels().forEach((label, i) => {
+    if (i) el("button", label, $("metrics")).onclick = () => { metric = i; drawChart() };
+  });
+  $("note").textContent = single ? t("Test scores for one fold.","当前为单折测试结果。")
+    : t("Mean ± sample SD across the displayed folds. Each range spans the observed scores. Blue marks the active fold.",
+        "测试指标为所示各折的均值 ± 样本标准差。蓝点为当前折，横线两端为最小值和最大值。");
+  $("checks").textContent = t("All groups · " + data.excluded + " excluded · " + data.missing + " missing test files",
+                           "全部实验组　排除 " + data.excluded + " 次　缺少测试文件 " + data.missing + " 份");
+  drawTrial();
+}
+
+function drawTrial() {
+  const {trials, fold} = current;
+  [...$("folds").rows].forEach((r,i) => {
+    const active = group.folds[i] === current;
+    r.classList.toggle("active", active);
+    r.querySelector("button").setAttribute("aria-pressed", active);
+  });
+  document.querySelectorAll(".rail").forEach(rail => {
+    [...rail.children].forEach((dot, i) => dot.classList.toggle("active", group.folds[i] === current));
+  });
+  $("historyTitle").textContent = foldName(fold) + t(" · Training curves"," · 训练曲线");
+  const displayed = [trials[0],trials[compareIndex]].filter(Boolean);
+  const keys = [...new Set(displayed.flatMap(r => Object.keys(r.params)))].sort();
+  const differs = key => displayed.some(r => r.params[key] !== displayed[0].params[key]);
+  const distinct = keys.filter(differs);
+  const common = keys.filter(k => !differs(k));
+  const legend = displayed.map((r,i) => {
+    const text = i ? t("Candidate","候选") : t("Selected","入选");
+    return distinct.length === 1 ? text + " · " + distinct[0] + " " + (r.params[distinct[0]] ?? "—") : text;
+  });
+  $("legend").replaceChildren();
+  legend.forEach(label => el("span", label, $("legend")));
+  if (trials.length > 2) {
+    const select = el("select", "", $("legend"));
+    select.id = "compare";
+    select.setAttribute("aria-label", t("Comparison run","比较候选"));
+    trials.slice(1).forEach((r,i) => select.add(new Option(
+      t("Candidate ","候选 ") + (i+1) + " · " + t("Val AUC ","验证 AUC ") + fmt(r.valid), String(i+1))));
+    select.value = String(compareIndex);
+    select.onchange = () => { compareIndex = Number(select.value); drawTrial(); $("compare").focus() };
+  }
+
+  const compare = displayed.length === 2;
+  $("parameterTitle").textContent = compare ? t("Parameter comparison","参数对比") : t("Training parameters","训练参数");
+  $("parameterInfo").textContent = foldName(fold);
+  $("comparison").hidden = !compare;
+  $("paramHead").replaceChildren();
+  $("paramBody").replaceChildren();
+  if (compare) {
+    tableRow($("paramHead"), [t("Parameter","参数"),t("Selected","入选"),t("Candidate","候选")], "th");
+    for (const key of distinct) tableRow($("paramBody"), [key, ...displayed.map(r => r.params[key] ?? "—")]);
+    tableRow($("paramBody"), [t("Best validation AUC","最佳验证 AUC"), ...displayed.map(r => fmt(r.valid,6))]);
+    tableRow($("paramBody"), [t("Best epoch","最佳轮次"), ...displayed.map(r => r.epoch)]);
+  }
+  $("shared").hidden = !common.length;
+  $("sharedTitle").hidden = !compare;
+  $("sharedTitle").textContent = t("Shared parameters","共同参数");
+  $("common").replaceChildren();
+  for (const key of common) {
+    const tag = el("span", key, $("common"));
+    el("b", displayed[0].params[key], tag);
+  }
+  drawChart();
+}
+function drawChart() {
+  const trials = [current.trials[0], current.trials[compareIndex]].filter(Boolean);
+  const svg = $("svg"), tip = $("tip");
+  const w = svg.clientWidth, h = svg.clientHeight;
+  tip.hidden = true;
+  svg.replaceChildren();
+  svg.onpointermove = svg.onpointerdown = null;
+  [...$("metrics").children].forEach((b,i) => b.setAttribute("aria-pressed", i+1 === metric));
+  svg.setAttribute("aria-label", foldName(current.fold) + " · " + labels()[metric]);
+  const winner = trials[0];
+  $("best").textContent = t("Selected checkpoint  ·  ","入选模型　·　");
+  el("b", t("Epoch ","第 ") + winner.epoch + t(""," 轮"), $("best"));
+  $("best").append(t("  ·  Validation AUC ","　·　验证 AUC ") + fmt(winner.valid,6));
+
+  function shape(tag, attributes, text, parent=svg) {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attributes)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    parent.append(n);
+    return n;
+  }
+  function label(x,y,str,anchor="middle",fill="var(--dim)") {
+    return shape("text", {x, y, "font-size":11.5, fill, "text-anchor":anchor}, str);
+  }
+  function line(x1,y1,x2,y2,stroke,extra={}) {
+    return shape("line", {x1,y1,x2,y2,stroke,...extra});
+  }
+  const points = trials.map(r => r.history.filter(v => Number.isFinite(v[0]) && Number.isFinite(v[metric])));
+  const values = points.flat().map(r => r[metric]);
+  if (!values.length) {
+    label(w/2, h/2, t("No epoch history available","无逐轮记录"));
+    return;
+  }
+  const end = Math.max(...points.flat().map(r => r[0]));
+  const left = metric === 3 ? 68 : 56, right = w-17, top = 32, bottom = h-41;
+  const x = e => end === 1 ? (left+right)/2 : left + (right-left)*(e-1)/(end-1);
+  let min = Math.min(...values), max = Math.max(...values);
+  const pad = (max-min || Math.abs(max) || 0.1)*0.09;
+  min = Math.max(0,min-pad);
+  max = metric === 1 ? Math.min(1,max+pad) : max+pad;
+  const y = v => bottom - (bottom-top)*(v-min)/(max-min || 1);
+  const digits = Math.min(6,Math.max(2,Math.ceil(-Math.log10((max-min)/4))+1));
+  for (let i=0; i<=4; i++) {
+    const v = min + (max-min)*i/4;
+    const row = y(v);
+    line(left, row, right, row, "var(--line)", {"stroke-dasharray":i ? "3 4" : "none"});
+    label(left-10, row+4, metric === 3 ? v.toExponential(2) : fmt(v,digits), "end");
+  }
+  const step = Math.max(1, Math.ceil((end-1)*48/(right-left)));
+  label(x(1), bottom+18, 1);
+  for (let e=1+step; e<end; e+=step) {
+    if (x(end)-x(e)>28) label(x(e), bottom+18, e);
+  }
+  if (end > 1) label(x(end), bottom+18, end);
+  label((left+right)/2, h-2, t("Epoch","轮次"));
+
+  const colors = ["var(--a)", "var(--b)"];
+  const gradient = shape("linearGradient", {id:"fill",x1:"0%",x2:"0%",y1:"0%",y2:"100%"});
+  for (const [offset,opacity] of [[0,.14],[1,.008]]) {
+    shape("stop", {offset, "stop-color":colors[0], "stop-opacity":opacity}, undefined, gradient);
+  }
+  for (let i=points.length-1; i>=0; i--) {
+    const series = points[i];
+    if (!series.length) continue;
+    const path = series.map(p => [x(p[0]), y(p[metric])].join(",")).join(" ");
+    if (i === 0 && series.length > 1) {
+      const start = x(series[0][0]), finish = x(series[series.length-1][0]);
+      shape("polygon", {points:start+","+bottom+" "+path+" "+finish+","+bottom, fill:"url(#fill)"});
+    }
+    shape("polyline", {points:path, stroke:colors[i],"stroke-width":i ? 2 : 2.6,
+      "stroke-dasharray":i ? "6 5" : "none","stroke-linejoin":"round","stroke-linecap":"round",fill:"none"});
+    if (series.length === 1) shape("circle", {cx:x(series[0][0]),cy:y(series[0][metric]),r:3,fill:colors[i]});
+  }
+
+  const best = points[0].find(p => p[0] === winner.epoch);
+  if (best) {
+    const cx = x(best[0]), cy = y(best[metric]);
+    line(cx, top-3, cx, bottom, colors[0], {"stroke-dasharray":"3 4",opacity:0.55});
+    shape("circle", {cx,cy,r:10,fill:colors[0],opacity:0.14});
+    shape("circle", {cx,cy,r:5,stroke:"var(--panel)","stroke-width":2,fill:colors[0]});
+    const mid = Math.min(w-45, Math.max(cx,left+31));
+    shape("rect", {x:mid-40, y:3, rx:6, width:80, height:21, fill:"var(--tint)"});
+    label(mid, 17, t("Epoch ","第 ") + winner.epoch + t(""," 轮"), "middle", colors[0]).setAttribute("font-weight",600);
+  }
+
+  // Inspect both trials at the same epoch, including unequal early stopping times.
+  const cursor = line(left,top,left,bottom,"var(--rule)",{visibility:"hidden"});
+  const markers = points.map((_,i) => shape("circle",
+    {r:4, stroke:"var(--panel)","stroke-width":1.5,fill:colors[i],visibility:"hidden"}));
+  svg.onpointerdown = svg.onpointermove = ev => {
+    const pointer = ev.clientX - svg.getBoundingClientRect().left;
+    const ratio = Math.min(1, Math.max(0, (pointer-left)/(right-left)));
+    const e = 1 + Math.round(ratio*(end-1));
+    cursor.setAttribute("x1",x(e));
+    cursor.setAttribute("x2",x(e));
+    cursor.setAttribute("visibility","visible");
+    const rows = points.map((series,i) => {
+      const p = series.find(v => v[0] === e);
+      markers[i].setAttribute("visibility", p ? "visible" : "hidden");
+      if (p) {
+        markers[i].setAttribute("cx",x(e));
+        markers[i].setAttribute("cy",y(p[metric]));
+      }
+      const name = i ? t("Candidate  ","候选  ") : t("Selected  ","入选  ");
+      return name + (p ? (metric === 3 ? p[metric] : fmt(p[metric],6)) : "—");
+    });
+    tip.textContent = [t("Epoch ","轮次 ") + e, ...rows].join("\n");
+    tip.hidden = false;
+    const offset = x(e) > w*.58 ? -tip.offsetWidth-10 : 10;
+    tip.style.left = Math.max(0, Math.min(w-tip.offsetWidth,x(e)+offset)) + "px";
+    tip.style.top = top + "px";
+  };
+  svg.onpointerleave = () => {
+    tip.hidden = true;
+    for (const mark of [cursor,...markers]) mark.setAttribute("visibility","hidden");
+  };
+}
+
+data.groups.forEach((g,i) => $("dataset").add(new Option(names(g.summary).join(" / "),String(i))));
+$("dataset").hidden = data.groups.length < 2;
+$("dataset").onchange = e => {
+  group = data.groups[Number(e.target.value)];
+  current = group.folds[0];
+  compareIndex = 1;
+  drawPage();
+};
+$("language").onclick = () => { zh = !zh; drawPage() };
+$("print").onclick = () => window.print();
+window.addEventListener("beforeprint", drawChart);
+window.addEventListener("afterprint", drawChart);
+drawPage();
+new ResizeObserver(drawChart).observe($("plot"));
+</script>
+</body>
+</html>

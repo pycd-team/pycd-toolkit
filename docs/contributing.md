@@ -22,7 +22,9 @@ pytest
    keeps working without them.
 3. Add `examples/example_<name>.py` with default hyper-parameters and
    `examples/seedwandb/<name>.yaml` with the search space. The sweep metric must be
-   `best_valid_auc`, and `fold` and `seed` must be search parameters.
+   `best_valid_auc`, and `fold` and `seed` must be search parameters. Use
+   `add_tracking_args(parser)` from `wandb_utils` for local defaults. Enable
+   `use_wandb: {value: 1}` only in the sweep template.
 4. Add a test under `tests/` and a row to {doc}`models/overview`.
 
 ## Adding a dataset

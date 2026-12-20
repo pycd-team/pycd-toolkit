@@ -72,5 +72,5 @@ Run `python examples/example_<name>.py --help` for the full list. Common argumen
 | `--fold` | Cross-validation fold used for validation (0-4) |
 | `--lr`, `--batch_size`, `--epochs` | Optimiser settings |
 | `--seed` | Random seed |
-| `--use_wandb` | `1` to log to Weights & Biases |
+| `--use_wandb` | `0` saves locally (default). Set `1` to also track in Weights & Biases |
 | `--save_dir` | Output directory (default `examples/model_save/<model>/`) |
