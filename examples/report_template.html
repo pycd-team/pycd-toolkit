@@ -23,7 +23,7 @@
 [hidden] {display:none!important}
 body {
   margin:0; color:var(--ink); background:var(--page);
-  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
   font-variant-numeric:tabular-nums;
 }
 main,header>div {width:min(93%,1220px);margin:auto}
@@ -160,7 +160,7 @@ footer {padding:17px 1px 30px;font-size:12px}
   .head small,.key {font-size:12px}
   #compare {margin-left:0}
   #subtitle {gap:4px 12px}
-  .tabs button {padding-inline:7px}
+  .tabs button {padding-inline:clamp(4px, 5vw - 12px, 7px)}
   #scores .stat {padding:11px 12px}
 }
 @media(pointer:coarse) {button,select,.tabs button,#compare {min-height:44px}}
@@ -201,15 +201,14 @@ footer {padding:17px 1px 30px;font-size:12px}
       <rect width="32" height="32" rx="9" fill="currentColor"/>
       <path d="M8 22v-6m8 6V9m8 13V13" fill="none" stroke="var(--panel)" stroke-width="3.6" stroke-linecap="round"/>
     </svg>
-    pyCD<span id="type"></span>
+    pyCD<span>Experiment report</span>
   </div>
   <div class="row">
-    <span id="local"></span>
-    <button id="language"></button>
+    <span id="local">Local data</span>
     <button id="print">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
         <path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM16 11.5h2"/>
-      </svg><span id="printLabel"></span>
+      </svg>Print
     </button>
   </div>
 </div></header>
@@ -225,7 +224,7 @@ footer {padding:17px 1px 30px;font-size:12px}
     </div>
     <select id="dataset" aria-label="Dataset and model"></select>
   </div>
-  <div id="notice" role="status" hidden></div>
+  <div id="notice" role="status" hidden>Some test scores are unavailable. Check the test_metrics.json files for the selected runs.</div>
   <section id="scores" aria-label="Test results"></section>
   <div class="columns">
     <section class="panel" id="foldPanel">
@@ -244,7 +243,7 @@ footer {padding:17px 1px 30px;font-size:12px}
   <section class="panel" id="params">
     <div class="head"><h2 id="parameterTitle"></h2><small id="parameterInfo"></small></div>
     <div class="table" id="comparison"><table><thead id="paramHead"></thead><tbody id="paramBody"></tbody></table></div>
-    <div id="shared"><h3 id="sharedTitle"></h3><div id="common"></div></div>
+    <div id="shared"><h3 id="sharedTitle">Shared parameters</h3><div id="common"></div></div>
   </section>
   <footer class="row"><span id="note"></span><span id="checks"></span></footer>
 </main>
@@ -254,12 +253,11 @@ footer {padding:17px 1px 30px;font-size:12px}
 
 const $ = id => document.getElementById(id);
 const data = JSON.parse($("data").textContent);
-let zh = navigator.language.startsWith("zh");
-const t = (en, cn) => zh ? cn : en;
 const fmt = (x, n=4) => Number.isFinite(x) ? x.toFixed(n) : "—";
 const modelNames = {neuralcdm:"NeuralCDM", kancd:"KaNCD", disengcd:"DisenGCD"};
 const dataNames = {math1:"Math1", math2:"Math2", assist2009:"ASSIST2009", assist2012:"ASSIST2012"};
 const metrics = ["test_auc", "test_acc", "test_rmse", "test_doa"];
+const historyLabels = ["Epoch", "Validation AUC", "Training loss", "Learning rate"];
 const perFold = data.protocol === "per_fold";
 let group = data.groups[0], current = group.folds[0], compareIndex = 1, metric = 1;
 
@@ -277,22 +275,19 @@ function tableRow(parent, values, tag="td") {
   values.forEach(value => el(tag, value, row));
   return row;
 }
-function labels() {
-  return ["",t("Validation AUC","验证 AUC"),t("Train loss","训练损失"),t("Learning rate","学习率")];
-}
-function foldName(fold) { return t("Fold " + fold, "第 " + fold + " 折") }
+function foldName(fold) { return "Fold " + fold }
 
 function drawScores() {
   const {summary, folds} = group;
   $("scores").replaceChildren();
   for (const key of metrics) {
-    const title = t("Test ","测试 ") + key.slice(5).toUpperCase();
+    const title = "Test " + key.slice(5).toUpperCase();
     const panel = el("div", "", $("scores"));
     panel.className = "stat";
     const heading = el("small", title, panel);
     const down = key === "test_rmse";
     el("span", down ? "↓" : "↑", heading).title = down
-      ? t("Lower is better","越低越好") : t("Higher is better","越高越好");
+      ? "Lower is better" : "Higher is better";
     const line = el("div", "", panel);
     line.className = "value";
     const values = folds.map(f => f[key]);
@@ -324,29 +319,21 @@ function drawPage() {
   const [model, dataset] = names(summary);
   const count = folds.reduce((total, f) => total + f.trials.length, 0);
   const single = folds.length === 1;
-  document.documentElement.lang = zh ? "zh-CN" : "en";
   document.title = "pyCD · " + model + " · " + dataset;
-  $("type").textContent = t("Experiment report","实验报告");
-  $("language").textContent = t("中文","English");
-  $("printLabel").textContent = t("Print","打印");
-  $("local").textContent = t("Local data","本地数据");
   $("title").textContent = model;
   el("span", dataset, $("title"));
-  $("dataset").setAttribute("aria-label", t("Dataset and model","数据集与模型"));
-  $("foldCount").textContent = folds.length + t(" of 5 folds"," / 5 折");
-  $("runCount").textContent = count + t(count === 1 ? " run" : " runs"," 次训练");
-  $("selection").textContent = perFold ? t("Per-fold selection","逐折选参") : t("Shared configuration","跨折统一选参");
+  $("foldCount").textContent = folds.length + " of 5 folds";
+  $("runCount").textContent = count + (count === 1 ? " run" : " runs");
+  $("selection").textContent = perFold ? "Per-fold selection" : "Shared configuration";
   $("notice").hidden = folds.every(f => metrics.every(k => Number.isFinite(f[k])));
-  $("notice").textContent = t("Some test scores are unavailable. Check the selected runs’ test_metrics.json files.",
-                              "部分测试指标不可用，请检查入选模型的 test_metrics.json 文件。");
   drawScores();
 
-  $("foldTitle").textContent = single ? t("Selected checkpoint","入选模型") : t("Fold results","各折结果");
-  $("foldHelp").textContent = single ? t("By validation AUC","按验证 AUC 选取") : t("Select a row to inspect","点击行查看曲线");
+  $("foldTitle").textContent = single ? "Selected checkpoint" : "Fold results";
+  $("foldHelp").textContent = single ? "By validation AUC" : "Select a fold to view its curves";
   $("foldTable").hidden = single;
   $("single").hidden = !single;
   $("single").replaceChildren();
-  const cols = [t("Fold","折"),t("Best epoch","最佳轮"),t("Val AUC","验证 AUC"),t("Test AUC","测试 AUC"),t("Test ACC","测试 ACC")];
+  const cols = ["Fold", "Best epoch", "Validation AUC", "Test AUC", "Test ACC"];
   $("foldHead").replaceChildren();
   tableRow($("foldHead"), cols, "th");
   $("folds").replaceChildren();
@@ -366,19 +353,16 @@ function drawPage() {
     }
   });
   $("protocol").textContent = perFold
-    ? t("Each fold uses its highest validation AUC. Only selected checkpoints contribute test scores.",
-        "每折按最高验证 AUC 选出模型，仅汇总入选模型的测试成绩。")
-    : t("All folds share the configuration with the highest mean validation AUC.",
-        "所有折使用平均验证 AUC 最高的同一组参数。");
+    ? "Test scores for each fold come from the checkpoint with the highest validation AUC."
+    : "All folds use the configuration with the highest mean validation AUC.";
   $("metrics").replaceChildren();
-  labels().forEach((label, i) => {
+  historyLabels.forEach((label, i) => {
     if (i) el("button", label, $("metrics")).onclick = () => { metric = i; drawChart() };
   });
-  $("note").textContent = single ? t("Test scores for one fold.","当前为单折测试结果。")
-    : t("Mean ± sample SD across the displayed folds. Each range spans the observed scores. Blue marks the active fold.",
-        "测试指标为所示各折的均值 ± 样本标准差。蓝点为当前折，横线两端为最小值和最大值。");
-  $("checks").textContent = t("All groups · " + data.excluded + " excluded · " + data.missing + " missing test files",
-                           "全部实验组　排除 " + data.excluded + " 次　缺少测试文件 " + data.missing + " 份");
+  $("note").textContent = single ? "Test scores for one fold."
+    : "Mean ± sample SD across the displayed folds. Each line spans the observed range. Blue marks the selected fold.";
+  $("checks").textContent = "All groups · " + data.excluded + " excluded · " + data.missing
+    + (data.missing === 1 ? " missing test file" : " missing test files");
   drawTrial();
 }
 
@@ -392,14 +376,14 @@ function drawTrial() {
   document.querySelectorAll(".rail").forEach(rail => {
     [...rail.children].forEach((dot, i) => dot.classList.toggle("active", group.folds[i] === current));
   });
-  $("historyTitle").textContent = foldName(fold) + t(" · Training curves"," · 训练曲线");
+  $("historyTitle").textContent = foldName(fold) + " · Training curves";
   const displayed = [trials[0],trials[compareIndex]].filter(Boolean);
   const keys = [...new Set(displayed.flatMap(r => Object.keys(r.params)))].sort();
   const differs = key => displayed.some(r => r.params[key] !== displayed[0].params[key]);
   const distinct = keys.filter(differs);
   const common = keys.filter(k => !differs(k));
   const legend = displayed.map((r,i) => {
-    const text = i ? t("Candidate","候选") : t("Selected","入选");
+    const text = i ? "Candidate" : "Selected";
     return distinct.length === 1 ? text + " · " + distinct[0] + " " + (r.params[distinct[0]] ?? "—") : text;
   });
   $("legend").replaceChildren();
@@ -407,28 +391,27 @@ function drawTrial() {
   if (trials.length > 2) {
     const select = el("select", "", $("legend"));
     select.id = "compare";
-    select.setAttribute("aria-label", t("Comparison run","比较候选"));
+    select.setAttribute("aria-label", "Comparison run");
     trials.slice(1).forEach((r,i) => select.add(new Option(
-      t("Candidate ","候选 ") + (i+1) + " · " + t("Val AUC ","验证 AUC ") + fmt(r.valid), String(i+1))));
+      "Candidate " + (i+1) + " · Validation AUC " + fmt(r.valid), String(i+1))));
     select.value = String(compareIndex);
     select.onchange = () => { compareIndex = Number(select.value); drawTrial(); $("compare").focus() };
   }
 
   const compare = displayed.length === 2;
-  $("parameterTitle").textContent = compare ? t("Parameter comparison","参数对比") : t("Training parameters","训练参数");
+  $("parameterTitle").textContent = compare ? "Parameter comparison" : "Training parameters";
   $("parameterInfo").textContent = foldName(fold);
   $("comparison").hidden = !compare;
   $("paramHead").replaceChildren();
   $("paramBody").replaceChildren();
   if (compare) {
-    tableRow($("paramHead"), [t("Parameter","参数"),t("Selected","入选"),t("Candidate","候选")], "th");
+    tableRow($("paramHead"), ["Parameter", "Selected", "Candidate"], "th");
     for (const key of distinct) tableRow($("paramBody"), [key, ...displayed.map(r => r.params[key] ?? "—")]);
-    tableRow($("paramBody"), [t("Best validation AUC","最佳验证 AUC"), ...displayed.map(r => fmt(r.valid,6))]);
-    tableRow($("paramBody"), [t("Best epoch","最佳轮次"), ...displayed.map(r => r.epoch)]);
+    tableRow($("paramBody"), ["Best validation AUC", ...displayed.map(r => fmt(r.valid,6))]);
+    tableRow($("paramBody"), ["Best epoch", ...displayed.map(r => r.epoch)]);
   }
   $("shared").hidden = !common.length;
   $("sharedTitle").hidden = !compare;
-  $("sharedTitle").textContent = t("Shared parameters","共同参数");
   $("common").replaceChildren();
   for (const key of common) {
     const tag = el("span", key, $("common"));
@@ -447,11 +430,11 @@ function drawChart(printing=false) {
   svg.replaceChildren();
   svg.onpointermove = svg.onpointerdown = null;
   [...$("metrics").children].forEach((b,i) => b.setAttribute("aria-pressed", i+1 === metric));
-  svg.setAttribute("aria-label", foldName(current.fold) + " · " + labels()[metric]);
+  svg.setAttribute("aria-label", foldName(current.fold) + " · " + historyLabels[metric]);
   const winner = trials[0];
-  $("best").textContent = t("Selected checkpoint  ·  ","入选模型　·　");
-  el("b", t("Epoch ","第 ") + winner.epoch + t(""," 轮"), $("best"));
-  $("best").append(t("  ·  Validation AUC ","　·　验证 AUC ") + fmt(winner.valid,6));
+  $("best").textContent = "Selected checkpoint  ·  ";
+  el("b", "Epoch " + winner.epoch, $("best"));
+  $("best").append("  ·  Validation AUC\u00a0" + fmt(winner.valid,6));
 
   function shape(tag, attributes, text, parent=svg) {
     const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -469,7 +452,7 @@ function drawChart(printing=false) {
   const points = trials.map(r => r.history.filter(v => Number.isFinite(v[0]) && Number.isFinite(v[metric])));
   const values = points.flat().map(r => r[metric]);
   if (!values.length) {
-    label(w/2, h/2, t("No epoch history available","无逐轮记录"));
+    label(w/2, h/2, "No epoch history available");
     return;
   }
   const end = Math.max(...points.flat().map(r => r[0]));
@@ -493,7 +476,7 @@ function drawChart(printing=false) {
     if (x(end)-x(e)>28) label(x(e), bottom+18, e);
   }
   if (end > 1) label(x(end), bottom+18, end);
-  label((left+right)/2, h-2, t("Epoch","轮次"));
+  label((left+right)/2, h-2, historyLabels[0]);
 
   const colors = ["var(--a)", "var(--b)"];
   const gradient = shape("linearGradient", {id:"fill",x1:"0%",x2:"0%",y1:"0%",y2:"100%"});
@@ -521,7 +504,7 @@ function drawChart(printing=false) {
     shape("circle", {cx,cy,r:5,stroke:"var(--panel)","stroke-width":2,fill:colors[0]});
     const mid = Math.min(w-45, Math.max(cx,left+31));
     shape("rect", {x:mid-40, y:3, rx:6, width:80, height:21, fill:"var(--tint)"});
-    label(mid, 17, t("Epoch ","第 ") + winner.epoch + t(""," 轮"), "middle", colors[0]).setAttribute("font-weight",600);
+    label(mid, 17, "Epoch " + winner.epoch, "middle", colors[0]).setAttribute("font-weight",600);
   }
 
   // Inspect both trials at the same epoch, including unequal early stopping times.
@@ -542,10 +525,10 @@ function drawChart(printing=false) {
         markers[i].setAttribute("cx",x(e));
         markers[i].setAttribute("cy",y(p[metric]));
       }
-      const name = i ? t("Candidate  ","候选  ") : t("Selected  ","入选  ");
+      const name = i ? "Candidate  " : "Selected  ";
       return name + (p ? (metric === 3 ? p[metric] : fmt(p[metric],6)) : "—");
     });
-    tip.textContent = [t("Epoch ","轮次 ") + e, ...rows].join("\n");
+    tip.textContent = ["Epoch " + e, ...rows].join("\n");
     tip.hidden = false;
     const offset = x(e) > w*.58 ? -tip.offsetWidth-10 : 10;
     tip.style.left = Math.max(0, Math.min(w-tip.offsetWidth,x(e)+offset)) + "px";
@@ -565,7 +548,6 @@ $("dataset").onchange = e => {
   compareIndex = 1;
   drawPage();
 };
-$("language").onclick = () => { zh = !zh; drawPage() };
 $("print").onclick = () => window.print();
 window.addEventListener("beforeprint", () => drawChart(true));
 window.addEventListener("afterprint", () => drawChart());

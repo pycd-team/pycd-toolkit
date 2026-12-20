@@ -86,6 +86,17 @@ def test_html_escapes_labels_and_omits_paths(tmp_path):
     assert "__REPORT_JSON__" not in html and "default-src 'none'" in html
 
 
+def test_report_language_is_independent_of_browser_locale(tmp_path):
+    training(tmp_path, "run", 0.75)
+    result = sr.run_selection(runs_dir=tmp_path)
+    sr.write_outputs(result, tmp_path, None, "per_fold")
+    html = (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert '<html lang="en">' in html
+    assert "Experiment report" in html and "Validation AUC" in html
+    assert "navigator.language" not in html and 'id="language"' not in html
+    assert not any("\u4e00" <= char <= "\u9fff" for char in html)
+
+
 def test_benchmark_grid():
     assert list(benchmark.combinations({})) == [[]]
     assert list(benchmark.combinations({"lr": [0.1, 0.01], "seed": [42]})) == [
