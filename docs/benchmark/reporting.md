@@ -6,8 +6,8 @@ validation AUC according to the {doc}`protocol`, and writes the report.
 ```bash
 cd examples
 python select_and_report.py --project <entity>/<project> \
-    --datasets assist2009,math1 --models irt,mirt,neuralcdm \
-    --protocol per_fold --out_dir selection
+    --datasets math1 --models neuralcdm \
+    --protocol per_fold --require_complete --out_dir selection
 ```
 
 | Option | Description |
@@ -16,6 +16,7 @@ python select_and_report.py --project <entity>/<project> \
 | `--datasets` | Comma-separated dataset filter |
 | `--models` | Comma-separated model filter |
 | `--protocol` | `per_fold` (default) or `mean_over_folds` |
+| `--require_complete` | Stop before writing reports if selection is empty, a fold (0–4) is missing or a test metric is unavailable |
 | `--out_dir` | Output directory (default `selection`) |
 | `--path_map` | `OLD=NEW` prefix replacement for the runs' `exp_dir` if `model_save/` was moved; repeatable |
 
@@ -42,7 +43,7 @@ Test metrics are attached only **after** selection, so they cannot influence it.
 selected run the script reads `<exp_dir>/test_metrics.json`, written by the training script.
 Older runs that sent `test_auc` to W&B fall back to the W&B summary. The `test_source`
 column of `selected_runs.csv` says which was used (`local`, `wandb` or `missing`); runs with
-missing test metrics are reported in a warning and left out of the means.
+missing test metrics produce a warning by default. Use `--require_complete` for a full five-fold report.
 
 ## Outputs
 
@@ -51,4 +52,4 @@ missing test metrics are reported in a warning and left out of the means.
 | `selected_runs.csv` | The selected run for every (dataset, model, fold) |
 | `summary.csv` | Mean and standard deviation of the test metrics over folds |
 | `excluded_runs.csv` | Runs that were not eligible, with the reason |
-| `selection_meta.json` | Protocol, filters and time of the selection |
+| `selection_meta.json` | Project, protocol, run counts and any path mappings |

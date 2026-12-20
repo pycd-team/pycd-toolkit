@@ -154,7 +154,7 @@ def _run(params):
     init_logger()
     print(f"Training config: model={params['model_name']}, dataset={params['dataset']}, device={params['device']}, fold={fold}")
     if wandb:
-        print(f"Wandb tracking: enabled, project={wandb.run.project}, run={wandb.run.name}")
+        print(f"Wandb tracking: enabled, project={wandb.run.project}, run={wandb.run.name or wandb.run.id}")
 
     model_name = params['model_name']
     if model_name in MATH_MODELS or model_name in ['dina', 'irt', 'mirt', 'neuralcdm', 'kancd', 'kscd']:
@@ -294,9 +294,9 @@ def _run(params):
         model.extractor.get_flip_graph()
     
     if wandb:
-        from wandb_utils import collect_hyperparams
         hyperparams = collect_hyperparams(params, model_params)
-        wandb.config.update(hyperparams)
+        # The agent has already set and locked the sweep parameters.
+        wandb.config.update({k: v for k, v in hyperparams.items() if k not in wandb.config})
         print(f"record hyperparams to wandb: {', '.join(hyperparams.keys())}")
 
     if params['model_name'] == 'disengcd' or params.get('lr_schedule') == 'constant':

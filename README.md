@@ -24,38 +24,103 @@ Agreement (DOA).
 - **Reproducible protocol**: 5-fold cross-validation with a shared test set,
   hyper-parameter search with W&B sweeps, and run selection by validation AUC only.
 
-## Installation
+## Quickstart
 
-Requires Python ≥ 3.8 and PyTorch ≥ 1.7.
+Follow the three steps in the same Bash session. **Step 1 is a complete local
+train–test run.** Steps 2 and 3 are optional. The examples use NeuralCDM and the
+Math1 data included in the repository.
+
+### 1. Train and test locally
+
+Start with Python 3.12 on Linux. The commands below install a CPU build of
+PyTorch. For GPU training, install a [compatible PyTorch build](https://pytorch.org/get-started/locally/)
+in place of the CPU command.
 
 ```bash
 git clone https://github.com/pycd-team/pycd-toolkit.git
 cd pycd-toolkit
-pip install -e .
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e .
+python -m pip check
+python examples/example_neuralcdm.py --dataset math1 --fold 0 --use_wandb 0
 ```
 
-Optional extras: `graph` (DGL, for ICDM, RCD and DisenGCD), `pyg` (PyTorch Geometric, for
-RMCD), `wandb` (sweeps) and `analysis` (plots), e.g. `pip install -e ".[wandb]"`.
-See [Installation](https://pycd.io/en/latest/getting_started/installation.html).
+Look for `Fold 0 Test AUC`. The script restores the checkpoint with the best
+validation AUC before testing. The run directory printed by `Model save to`
+contains `params.json`, `model.pth`, `test_metrics.json` and `test_predictions.txt`.
 
-## Quickstart
-
-The repository ships with the small Math1 dataset, so you can train a model right away:
+To repeat just the test on a fresh checkout, run the following commands.
+If you have trained more than once, set `RUN_DIR` to the desired run directory.
 
 ```bash
-cd examples
-python example_neuralcdm.py --dataset math1 --fold 0 --use_wandb 0
+RUN_DIR=$(dirname "$(find examples/model_save/neuralcdm -name model.pth -print -quit)")
+python examples/predict.py --exp_dir "$RUN_DIR"
 ```
 
-For datasets that require preprocessing, download the raw data from
-[Google Drive](https://drive.google.com/drive/folders/1XM5M2XhZ3mXNH89RRqY0TfkoRufQEdOy?usp=sharing),
-place it under `data/<dataset>/`, and preprocess it:
+### 2. Track one run with W&B
+
+From the repository root, install the optional [Weights & Biases](https://wandb.ai)
+integration and try local logging without an account. The offline setting applies
+only to this command.
+
+```bash
+python -m pip install -e ".[wandb]"
+WANDB_MODE=offline WANDB_PROJECT=pycd-quickstart python examples/example_neuralcdm.py \
+    --dataset math1 --fold 0 --use_wandb 1 --log_test 0
+```
+
+Check `wandb/offline-run-*/` and the `wandb_run_id` in the new `test_metrics.json`.
+W&B records `best_valid_auc`, `best_epoch` and the checkpoint path. Test scores
+stay local. To track a standalone run online, log in as in step 3 and omit
+`WANDB_MODE=offline`.
+
+### 3. Run a five-fold W&B sweep and report the results
+
+This step requires an online W&B account. Log in at the prompt and enter your
+username or a team where you can create projects. Use a fresh project to keep
+earlier runs out of the report. The scripts use W&B's saved login.
+
+```bash
+wandb login --verify
+read -r -p 'W&B username or team: ' WANDB_ENTITY
+export WANDB_ENTITY
+export WANDB_PROJECT="pycd-math1-$(date +%Y%m%d-%H%M%S)"
+cd examples
+bash start_sweep.sh && bash run_agents.sh
+python select_and_report.py --project "$WANDB_ENTITY/$WANDB_PROJECT" \
+    --protocol per_fold --require_complete --out_dir selection
+```
+
+The launcher creates one sweep for each fold (0–4). By default, the agents run
+in sequence with **one trial per fold**. This checks the workflow. For a larger
+search, set `RUN_CAP` before creating the sweeps. Wait for the agents to finish
+and run selection on the machine that holds `model_save/`.
+
+Selection ranks runs by validation AUC, then reads the selected runs' local test
+metrics. `selection/selected_runs.csv` lists the five runs and their parameters.
+`selection/summary.csv` gives the mean and standard deviation across folds.
+`--require_complete` stops the report if any fold or test metric is missing.
+
+See the [sweep settings](docs/benchmark/sweeps.md), [evaluation protocol](docs/benchmark/protocol.md)
+and [reporting guide](docs/benchmark/reporting.md) for larger experiments.
+The remaining commands in this README start at the repository root.
+
+## Other datasets and dependencies
+
+For datasets that need preprocessing, download the raw data from
+[Google Drive](https://drive.google.com/drive/folders/1XM5M2XhZ3mXNH89RRqY0TfkoRufQEdOy?usp=sharing)
+and place it under `data/<dataset>/`. For example, to prepare ASSISTments 2009, run
 
 ```bash
 cd examples
 python data_preprocess.py --dataset_name assist2009 --min_seq_len 15
 python example_neuralcdm.py --dataset assist2009 --use_wandb 0
 ```
+
+The package requires Python ≥ 3.8 and PyTorch ≥ 1.7. See [Installation](docs/getting_started/installation.md)
+for the optional `graph`, `pyg`, `wandb` and `analysis` extras.
 
 ## Models
 
@@ -109,39 +174,6 @@ python examples/reproduce_math.py --model h2cd --dataset Grade3 \
 Append `--fold 0` for a single fold. The [reproduction guide](docs/reproduction.md)
 describes the CSV columns, training settings and outputs. The historical tables
 use parameters selected by per-fold test AUC. Use validation AUC for new benchmarks.
-
-## Benchmark workflow
-
-The benchmark selects models using validation AUC only.
-
-1. **Tune on validation data.** Every model has a W&B sweep in `examples/seedwandb/`
-   whose objective is `best_valid_auc`. Test metrics are written to
-   `examples/model_save/<model>/<run>/test_metrics.json` and printed in the terminal,
-   but not sent to W&B, so runs cannot be sorted by test score.
-
-   ```bash
-   cd examples
-   bash start_sweep.sh      # creates the sweeps and run_agents.sh
-   bash run_agents.sh       # runs the agents
-   ```
-
-2. **Select by validation AUC.** On the machine that holds `examples/model_save/`, pick
-   the run with the highest `best_valid_auc` for every (dataset, model, fold); only then
-   are the selected runs' test metrics read:
-
-   ```bash
-   python select_and_report.py --project <entity>/<project> --protocol per_fold --out_dir selection
-   ```
-
-3. **Report.** `selection/summary.csv` holds the mean and standard deviation over the 5
-   folds; `selection/selected_runs.csv` lists the runs and hyper-parameters behind every
-   number. For tables and plots, open `selection_report.ipynb`, which runs the same selection.
-
-To re-evaluate a saved checkpoint without training, run
-`python predict.py --exp_dir model_save/<model>/<run>`. Details:
-[protocol](https://pycd.io/en/latest/benchmark/protocol.html),
-[sweeps](https://pycd.io/en/latest/benchmark/sweeps.html) and
-[quickstart](https://pycd.io/en/latest/getting_started/quickstart.html).
 
 ## Project structure
 

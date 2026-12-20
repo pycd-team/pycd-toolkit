@@ -221,8 +221,8 @@ def summarize(selected):
 
 
 def fetch_records(project, datasets=None, models=None):
-    import wandb
-    api = wandb.Api()
+    from wandb_utils import require_wandb
+    api = require_wandb().Api()
     records, excluded = [], []
     for run in api.runs(project):
         config = {k: v for k, v in run.config.items()}
@@ -294,6 +294,22 @@ def write_outputs(result, out_dir, project, protocol, path_map=None):
                    'path_map': ['='.join(p) for p in (path_map or [])]}, f, indent=2)
 
 
+def check_complete(result):
+    """Require a full five-fold report, even if an agent exited successfully."""
+    groups = defaultdict(set)
+    for rec in result['selected']:
+        groups[(rec['dataset'], rec['model'])].add(rec['fold'])
+        if not all(_is_number(rec.get(k)) for k in TEST_KEYS):
+            raise ValueError(f"Missing test metrics for {rec['run_id']}. "
+                             "Check test_metrics.json or --path_map.")
+    if not groups:
+        raise ValueError("No runs selected. Check the project and agent logs.")
+    for (dataset, model), folds in groups.items():
+        if folds != set(range(5)):
+            raise ValueError(f"{dataset}/{model}: expected folds 0 to 4, got {sorted(folds, key=str)}. "
+                             "Check for failed or unfinished runs in W&B.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project', required=True, help='W&B path, e.g. entity/pycd-experiments')
@@ -301,6 +317,8 @@ def main():
     parser.add_argument('--models', default=None, help='comma-separated filter (model_name)')
     parser.add_argument('--protocol', choices=['per_fold', 'mean_over_folds'], default='per_fold')
     parser.add_argument('--out_dir', default='selection')
+    parser.add_argument('--require_complete', action='store_true',
+                        help='Require all five folds and their test metrics before writing reports')
     parser.add_argument('--path_map', action='append', default=[],
                         help='OLD=NEW prefix replacement for exp_dir, if model_save/ was moved; repeatable')
     args = parser.parse_args()
@@ -309,6 +327,11 @@ def main():
     datasets = set(args.datasets.split(',')) if args.datasets else None
     models = set(args.models.split(',')) if args.models else None
     result = run_selection(args.project, datasets, models, args.protocol, path_map)
+    if args.require_complete:
+        try:
+            check_complete(result)
+        except ValueError as exc:
+            parser.error(str(exc))
     missing = result['missing']
     if missing:
         print(f'[warn] {len(missing)} selected runs have no test metrics '

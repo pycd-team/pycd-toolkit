@@ -112,3 +112,17 @@ def test_run_selection_and_write_outputs(tmp_path, monkeypatch):
     sr.write_outputs(result, str(tmp_path), 'e/p', 'per_fold')
     for name in ('selected_runs.csv', 'summary.csv', 'excluded_runs.csv', 'selection_meta.json'):
         assert (tmp_path / name).is_file()
+
+
+def test_complete_report_requires_all_folds_and_test_metrics():
+    import pytest
+
+    records = _records([_run(str(i), i, 0.8, 0.75) for i in range(5)])
+    sr.check_complete({'selected': records})
+    with pytest.raises(ValueError, match='No runs'):
+        sr.check_complete({'selected': []})
+    with pytest.raises(ValueError, match='expected folds'):
+        sr.check_complete({'selected': records[1:]})
+    records[0]['test_acc'] = None
+    with pytest.raises(ValueError, match='Missing test metrics'):
+        sr.check_complete({'selected': records})

@@ -9,7 +9,7 @@ if __name__ == '__main__':
 
     # Model hyperparameters
     parser.add_argument('--latent_dim', type=int, default=10)
-    parser.add_argument('--a_range', type=int, default=None, help='discrimination parameter range constraint, default None')
+    parser.add_argument('--a_range', type=float, default=None, help='discrimination parameter range constraint, default None')
     parser.add_argument('--lr', type=float, default=1e-3)
     parser.add_argument('--batch_size', type=int, default=256)
     parser.add_argument('--epochs', type=int, default=30)

@@ -8,7 +8,7 @@ parameters:
   model_name:
     values: ["neuralcdm"]
   dataset:
-    values: ["xes"]
+    values: ["math1"]
 
   hidden_dims1:
     values: [128, 256, 512]
@@ -30,6 +30,7 @@ parameters:
     values: [0, 1, 2, 3, 4]
   seed:
     values: [42, 3407]
-  # Test metrics stay in model_save/<run>/test_metrics.json, not in W&B.
+  use_wandb:
+    value: 1
   log_test:
     value: 0

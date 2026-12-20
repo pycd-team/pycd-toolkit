@@ -1,46 +1,45 @@
-# pycd/utils/wandb_utils.py
 import os
 import json
 import uuid
 import torch
 import pandas as pd
 from pycd.train.trainer import Trainer
-# os.environ['WANDB__SERVICE_WAIT'] = '300'
 
-def init_wandb_run(params):
-    """
-    Initialize a wandb run.
-    - By default uses wandb's auto-generated random name (adjective-noun-number).
-    - If run_name is specified, uses that name instead.
-    """
-    if "use_wandb" not in params or params['use_wandb'] != 1:
-        return None
 
+def require_wandb():
+    """Keep the SDK optional until a user asks for tracking or sweeps."""
     try:
         import wandb
+    except ModuleNotFoundError as exc:
+        if exc.name != "wandb":
+            raise
+        wandb = None
+    # A local wandb/ output directory can also be imported as a namespace.
+    if not hasattr(wandb, "init"):
+        raise ImportError(
+            'Install W&B with python -m pip install -e ".[wandb]" from the '
+            'repository root or train locally with --use_wandb 0.'
+        )
+    return wandb
 
-        # Project name: use user-specified if provided, otherwise auto-generate
-        project_name = params.get('project_name', None)
-        if not project_name:
-            model_name = params.get('model_name', 'model')
-            project_name = f"pycd-{model_name}"
 
-        init_args = {"project": project_name}
-
-        # Only use custom run name if explicitly provided
-        if 'run_name' in params and params['run_name']:
-            init_args["name"] = params['run_name']
-
-        # init_args["mode"] = "offline"
-        wandb_run = wandb.init(**init_args)
-        
-        print(f"Wandb: PROJECT '{project_name}', RUN '{wandb_run.name}'")
-        return wandb
-        
-    except ImportError:
-        print("Warning: wandb not installed. Running without wandb tracking.")
+def init_wandb_run(params):
+    """Use the sweep's project for agents and allow a standalone project override."""
+    if params.get("use_wandb") != 1:
         return None
 
+    wandb = require_wandb()
+    kwargs = {}
+    if not os.getenv("WANDB_SWEEP_ID"):
+        kwargs["project"] = (
+            params.get("project_name")
+            or os.getenv("WANDB_PROJECT")
+            or f"pycd-{params.get('model_name', 'model')}"
+        )
+    if params.get("run_name"):
+        kwargs["name"] = params["run_name"]
+    wandb.init(**kwargs)
+    return wandb
 
 
 def log_metrics(wandb_instance, metrics):

@@ -1,7 +1,7 @@
 # Quickstart
 
 This page trains NeuralCDM on the **Math1** sample that ships with the repository.
-No download is needed.
+The first run needs no external data or W&B account.
 
 ## 1. Train and evaluate a model
 
@@ -23,8 +23,11 @@ The checkpoint, configuration and test predictions are saved under
 `examples/model_save/<model>/<run_name>/`.
 
 Every model has an `example_<model>.py` script with its default hyper-parameters.
-Run `python example_<model>.py --help` to list them. `--use_wandb 1` (the default for
-most scripts) logs the run to Weights & Biases.
+Run `python example_<model>.py --help` to list them. NeuralCDM defaults to Math1,
+fold 0 and local training. Set `--use_wandb 0` explicitly for local training
+with other models. To track experiments, install the `wandb` extra and use
+`--use_wandb 1`. See {doc}`../benchmark/sweeps` for login, offline logging
+and five-fold sweeps.
 
 ### Evaluate a saved checkpoint
 
