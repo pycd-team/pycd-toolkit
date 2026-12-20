@@ -1,132 +1,134 @@
 #!/usr/bin/env python
-import os
-import json
+"""Prepare one W&B sweep per dataset, model and fold, optionally creating it online."""
+
 import argparse
+from copy import deepcopy
+from itertools import product
+import os
+from pathlib import Path
+import shlex
+import shutil
+
 import yaml
 
-def str2bool(s):
-    return s.lower() == "true"
+from math_config import MATH_MODELS
+from run_sweeps import parse_gpu_ids, write_agent_script
 
-def main(params):
-    src_dir = params["src_dir"]
-    project_name = params["project_name"]
-    dataset = params["dataset"]
-    model_names = params["model_names"]
-    folds = params["folds"]
-    all_dir = params["all_dir"]
-    launch_file = params["launch_file"]
-    
-    # Ensure the output directory exists
-    if not os.path.exists(all_dir):
-        os.makedirs(all_dir)
-    
-    # Load wandb configuration
-    WANDB_API_KEY = os.getenv("WANDB_API_KEY")
-    if WANDB_API_KEY is None:
-        try:
-            with open("../configs/wandb.json") as fin:
-                wandb_config = json.load(fin)
-                WANDB_API_KEY = wandb_config["api_key"]
-        except Exception as e:
-            print(f"Error loading wandb config: {e}")
-            WANDB_API_KEY = "YOUR_API_KEY"
-    
-    print(f"Using WANDB_API_KEY: {WANDB_API_KEY}")
-    
-    with open(launch_file, "w") as fallsh:
-        pre = f"WANDB_API_KEY={WANDB_API_KEY} wandb sweep "
-        
-        # Iterate over all datasets
-        for dataset_name in dataset.split(","):
-            # Iterate over all models
-            for model in model_names.split(","):
-                # Build the source yaml file path
-                fpath = os.path.join(src_dir, f"{model}.yaml")
-                
-                # Check if the source file exists
-                if not os.path.exists(fpath):
-                    print(f"Warning: Source file {fpath} does not exist. Skipping.")
-                    continue
-                
-                # Read the source YAML file contents
-                with open(fpath, "r") as fin:
-                    yaml_content = fin.read()
-                
-                # Parse YAML into a Python object
-                try:
-                    yaml_dict = yaml.safe_load(yaml_content)
-                except Exception as e:
-                    print(f"Error parsing YAML in {fpath}: {e}")
-                    continue
-                
-                # Iterate over all folds
-                for fold in folds.split(","):
-                    # Create the target yaml filename
-                    fname = f"{dataset_name}_{model}_{fold}.yaml"
-                    ftarget = os.path.join(all_dir, fname)
-                    
-                    # Modify the YAML object
-                    modified_yaml = yaml_dict.copy()
-                    
-                    # Check if parameters contain dataset_name or dataset and update accordingly
-                    if 'parameters' in modified_yaml:
-                        if 'dataset_name' in modified_yaml['parameters']:
-                            # If dataset_name exists, update it
-                            modified_yaml['parameters']['dataset_name']['values'] = [dataset_name]
-                            print(f"Updated dataset_name to {dataset_name}")
-                        elif 'dataset' in modified_yaml['parameters']:
-                            # If dataset exists, update it
-                            modified_yaml['parameters']['dataset']['values'] = [dataset_name]
-                            print(f"Updated dataset to {dataset_name}")
-                        else:
-                            # If neither exists, print a warning
-                            print(f"Warning: Neither dataset_name nor dataset found in {fpath}")
-                            # Add dataset_name parameter
-                            modified_yaml['parameters']['dataset_name'] = {'values': [dataset_name]}
-                            print(f"Added dataset_name parameter with value {dataset_name}")
-                    
-                    # Update fold value
-                    if 'parameters' in modified_yaml and 'fold' in modified_yaml['parameters']:
-                        modified_yaml['parameters']['fold']['values'] = [int(fold)]
-                    
-                    # Add sweep name
-                    modified_yaml_with_name = {
-                        'name': f"{dataset_name}_{model}_{fold}"
-                    }
-                    modified_yaml_with_name.update(modified_yaml)
-                    # Same search budget for every model/fold so comparisons are fair
-                    if params.get("run_cap"):
-                        modified_yaml_with_name['run_cap'] = int(params["run_cap"])
-                    
-                    # Write to the target file
-                    with open(ftarget, "w") as fout:
-                        yaml.dump(modified_yaml_with_name, fout, default_flow_style=False)
-                    
-                    print(f"Created sweep config: {ftarget}")
-                    
-                    # Add sweep command to the launch script
-                    fallsh.write(f"{pre} {ftarget}")
-                    if project_name:
-                        fallsh.write(f" --project {project_name}")
-                    fallsh.write("\n")
-        
-        # Add execute permission
-        os.chmod(launch_file, 0o755)
-        print(f"Generated sweep launch script: {launch_file}")
+
+def check_data(dataset, model):
+    directory = Path(__file__).resolve().parents[1] / "data" / dataset
+    if model in MATH_MODELS:
+        from pycd.data.embeddings import check_math_data
+        check_math_data(directory, model)
+        return
+
+    required = ("id_mapping.json", "q_matrix.csv", "train_valid.csv", "test.csv")
+    missing = [name for name in required if not (directory / name).is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"Missing {', '.join(missing)} in {directory}. Prepare {dataset} first "
+            "(see docs/datasets/preprocessing.md) or use the bundled math1 dataset."
+        )
+
+
+def configurations(args):
+    folds = [int(fold) for fold in args.folds.split(",")]
+    if len(set(folds)) != len(folds) or not set(folds) <= set(range(5)):
+        raise ValueError("Choose distinct folds from 0,1,2,3,4")
+    for dataset, model in product(args.dataset.split(","), args.model_names.split(",")):
+        if any(not name or Path(name).name != name or name == ".." for name in (dataset, model)):
+            raise ValueError("Expected dataset and model names without paths")
+        template = args.src_dir / f"{model}.yaml"
+        config = yaml.safe_load(template.read_text())
+        if args.create:
+            check_data(dataset, model)
+        for fold in folds:
+            sweep = deepcopy(config)
+            sweep["name"] = f"{dataset}_{model}_{fold}"
+            params = sweep["parameters"]
+            dataset_key = "dataset_name" if "dataset_name" in params else "dataset"
+            params[dataset_key] = {"value": dataset}
+            params["fold"] = {"value": fold}
+            params["use_wandb"] = {"value": 1}
+            params["log_test"] = {"value": 0}
+            if args.run_cap is not None:
+                sweep["run_cap"] = args.run_cap
+            yield sweep
+
+
+def create_sweeps(args, configs):
+    from wandb_utils import require_wandb
+
+    wandb = require_wandb()
+    if not shutil.which("wandb"):
+        raise SystemExit("W&B CLI not found. Activate the environment with the wandb extra.")
+    if os.getenv("WANDB_MODE") in ("offline", "dryrun", "disabled"):
+        raise SystemExit("Sweeps require an online W&B connection. Unset WANDB_MODE first.")
+    try:
+        logged_in = wandb.login(verify=True)
+    except wandb.errors.Error as exc:
+        raise SystemExit(f"W&B login failed. {exc}") from None
+    if not logged_in:
+        raise SystemExit("Run wandb login --verify before creating sweeps.")
+
+    entity = args.entity or wandb.Api().default_entity
+    if not entity:
+        raise SystemExit("Set WANDB_ENTITY to your W&B username or team.")
+    project = args.project_name
+    paths = []
+    for config in configs:
+        sweep_id = wandb.sweep(config, entity=entity, project=project)
+        if not sweep_id:
+            raise SystemExit(f"Failed to create {config['name']}")
+        paths.append(f"{entity}/{project}/{sweep_id}")
+        print(f"{config['name']}: {paths[-1]}")
+
+    Path("sweep_ids.txt").write_text("\n".join(paths) + "\n")
+    write_agent_script("run_agents.sh", paths, args.gpu_ids, args.run_cap)
+    print(f"Run bash run_agents.sh, then select runs from {entity}/{project}.")
+
+
+def main(args):
+    if args.create:
+        # A failed attempt must never launch agents for a previous project.
+        Path("run_agents.sh").unlink(missing_ok=True)
+        Path("sweep_ids.txt").unlink(missing_ok=True)
+    if args.run_cap is not None and args.run_cap < 1:
+        raise ValueError("run_cap must be positive")
+
+    parse_gpu_ids(args.gpu_ids)
+    configs = list(configurations(args))
+    args.all_dir.mkdir(parents=True, exist_ok=True)
+    commands = ["#!/usr/bin/env bash", "set -euo pipefail"]
+    for config in configs:
+        target = args.all_dir / f"{config['name']}.yaml"
+        target.write_text(yaml.safe_dump(config, sort_keys=False))
+        command = ["wandb", "sweep", "--project", args.project_name]
+        if args.entity:
+            command.extend(["--entity", args.entity])
+        commands.append(shlex.join(command + [str(target)]))
+
+    args.launch_file.write_text("\n".join(commands) + "\n")
+    args.launch_file.chmod(0o755)
+    print(f"Prepared {len(configs)} sweep(s) in {args.all_dir}/")
+    if args.create:
+        create_sweeps(args, configs)
+
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--src_dir", type=str, default="./seedwandb/")
-    parser.add_argument("--project_name", type=str, default="pycd-experiments")
-    parser.add_argument("--dataset", type=str, default="assist2009")
-    parser.add_argument("--model_names", type=str, default="neuralcdm")
-    parser.add_argument("--folds", type=str, default="0,1,2,3,4")
-    parser.add_argument("--all_dir", type=str, default="all_sweeps")
-    parser.add_argument("--launch_file", type=str, default="all_start.sh")
-    parser.add_argument("--run_cap", type=int, default=None,
-                        help="Max runs per sweep; use the same value for all models to equalize search budget")
-    
-    args = parser.parse_args()
-    params = vars(args)
-    print(params)
-    main(params)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--src_dir", type=Path, default=Path("seedwandb"))
+    parser.add_argument("--project_name", default=os.getenv("WANDB_PROJECT", "pycd-experiments"))
+    parser.add_argument("--entity", default=os.getenv("WANDB_ENTITY"))
+    parser.add_argument("--dataset", default="math1")
+    parser.add_argument("--model_names", default="neuralcdm")
+    parser.add_argument("--folds", default="0,1,2,3,4")
+    parser.add_argument("--all_dir", type=Path, default=Path("all_sweeps"))
+    parser.add_argument("--launch_file", type=Path, default=Path("all_start.sh"))
+    parser.add_argument("--run_cap", type=int, help="Maximum runs per sweep")
+    parser.add_argument("--create", action="store_true", help="Create sweeps and write run_agents.sh")
+    parser.add_argument("--gpu_ids", default="", help="Comma-separated devices for run_agents.sh")
+    try:
+        main(parser.parse_args())
+    except (FileNotFoundError, ImportError, ValueError, yaml.YAMLError) as exc:
+        parser.error(str(exc))

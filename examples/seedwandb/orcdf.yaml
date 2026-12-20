@@ -31,6 +31,7 @@ parameters:
     values: [42, 3407]
   fold:
     values: [0, 1, 2, 3, 4]
-  # Test metrics stay in model_save/<run>/test_metrics.json, not in W&B.
+  use_wandb:
+    value: 1
   log_test:
     value: 0

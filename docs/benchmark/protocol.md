@@ -37,8 +37,9 @@ run has finished so that they are not captured in its logs.
 
 ## Model selection
 
-Hyper-parameters, including the random seed, are searched with W&B sweeps whose objective
-is `best_valid_auc` ({doc}`sweeps`). The reported run is chosen **by validation AUC only**
+Search a local grid with `examples/local_benchmark.py` or use optional
+W&B {doc}`sweeps` with objective `best_valid_auc`.
+The reported run is chosen **by validation AUC only**
 with `examples/select_and_report.py` ({doc}`reporting`); test metrics never influence the
 choice. The default protocol is `per_fold`:
 
@@ -49,8 +50,7 @@ choice. The default protocol is `per_fold`:
   the 5 folds.
 
 The standard deviation is the spread across folds, not across seeds. The seed is a search
-parameter (values `42` and `3407`) and is selected by validation like any other
-hyper-parameter.
+parameter when the grid or sweep specifies multiple values.
 
 The alternative `mean_over_folds` protocol selects one configuration per (dataset, model)
 by its mean validation score over all folds.

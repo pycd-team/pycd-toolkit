@@ -1,6 +1,7 @@
 import torch
 import argparse
 from wandb_train_test import main
+from wandb_utils import add_tracking_args
 
 
 if __name__ == "__main__":
@@ -26,12 +27,9 @@ if __name__ == "__main__":
     parser.add_argument('--khop', default=3, type=int)
     parser.add_argument('--weight_reg', type=float, default=0.001, help='the inherent CDM')
     
-    # wandb logging
-    parser.add_argument('--use_wandb', type=int, default=1, help='Use wandb for tracking')
-    parser.add_argument('--log_test', type=int, default=0,
-                        help='1: also send test metrics to W&B. Keep 0 while tuning; test metrics are always saved to test_metrics.json')
+    add_tracking_args(parser)
     # Save path
-    parser.add_argument('--save_dir', type=str, default=None, help='save directory; defaults to examples/model_save/neuralcdm')
+    parser.add_argument('--save_dir', type=str, default=None, help='save directory; defaults to examples/model_save/icdm')
 
     args = parser.parse_args()
     # Convert dtype string to torch.dtype if passed from command line

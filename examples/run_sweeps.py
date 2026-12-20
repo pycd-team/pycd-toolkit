@@ -1,87 +1,78 @@
 #!/usr/bin/env python
-import os, sys
-import json
+"""Write W&B agent commands from sweep paths or a saved W&B CLI log."""
+
 import argparse
+from pathlib import Path
+import re
+import shlex
 
-def main(args):
-    log_file = args.log_file
-    output_script = args.output_script
-    start_sweep = args.start_sweep
-    end_sweep = args.end_sweep
-    dataset_name = args.dataset
-    model_name = args.model_name
-    gpu_ids = args.gpu_ids.split(",")
-    project_name = args.project_name if args.project_name else "pycd-experiments"
-    
-    # Load wandb config
-    WANDB_API_KEY = os.getenv("WANDB_API_KEY")
-    if not WANDB_API_KEY:
-        try:
-            with open("../configs/wandb.json") as fin:
-                wandb_config = json.load(fin)
-                WANDB_API_KEY = wandb_config["api_key"]
-        except Exception as e:
-            print(f"Error loading wandb config: {e}")
-            WANDB_API_KEY = "YOUR_API_KEY"  # use your API key as default
 
-    print(f"Using WANDB_API_KEY: {WANDB_API_KEY}")
+def parse_gpu_ids(gpu_ids):
+    devices = gpu_ids.split(",") if gpu_ids else []
+    if any(not gpu.isdigit() for gpu in devices) or len(set(devices)) != len(devices):
+        raise ValueError("GPU IDs must be distinct, comma-separated device numbers")
+    return devices
 
-    # Parse sweep IDs from log file
-    sweep_info = []
-    try:
-        with open(log_file, "r") as fin:
-            lines = fin.readlines()
-            for i, line in enumerate(lines):
-                if "wandb: Creating sweep from:" in line:
-                    # Extract file path
-                    sweep_file = line.strip().split(":")[-1].strip()
-                    # Get filename without path
-                    sweep_file_name = os.path.basename(sweep_file).split(".")[0]
 
-                    # Find the corresponding sweep ID
-                    for j in range(i, min(i+5, len(lines))):
-                        if "wandb: Run sweep agent with:" in lines[j]:
-                            sweep_id = lines[j].strip().split(":")[-1].strip()
-                            sweep_info.append((sweep_file_name, sweep_id))
-                            break
-    except Exception as e:
-        print(f"Error reading log file: {e}")
-        return
+def write_agent_script(output, sweeps, gpu_ids="", count=None):
+    """Inherit the current device by default, or run one queue per requested GPU."""
+    if not sweeps:
+        raise ValueError("No matching sweeps to run")
+    devices = parse_gpu_ids(gpu_ids)
+    lines = ["#!/usr/bin/env bash", "set -euo pipefail"]
+    if devices:
+        lines.append("pids=()")
+    for i, device in enumerate(devices or [None]):
+        queue = sweeps[i::len(devices) or 1]
+        if not queue:
+            break
+        if device is not None:
+            lines.extend(["(", f"  export CUDA_VISIBLE_DEVICES={device}"])
+        for sweep in queue:
+            args = ["wandb", "agent"]
+            if count is not None:
+                args.extend(["--count", str(count)])
+            lines.append(("  " if devices else "") + shlex.join(args + [sweep]))
+        if devices:
+            lines.extend([") &", 'pids+=("$!")'])
+    if devices:
+        lines.extend(["status=0", 'for pid in "${pids[@]}"', "do",
+                      '  wait "$pid" || status=1', "done", 'exit "$status"'])
 
-    print(f"Found {len(sweep_info)} sweeps in log file")
+    path = Path(output)
+    path.write_text("\n".join(lines) + "\n")
+    path.chmod(0o755)
+    print(f"Generated {path} for {len(sweeps)} sweep(s)")
 
-    # Filter and generate commands
-    filtered_sweeps = []
-    for idx, (file_name, sweep_id) in enumerate(sweep_info):
-        if dataset_name in file_name and model_name in file_name:
-            filtered_sweeps.append((idx, file_name, sweep_id))
 
-    print(f"Filtered to {len(filtered_sweeps)} sweeps matching dataset={dataset_name} and model={model_name}")
+def paths_from_log(log_file, dataset, model):
+    """Read the sweep path only, never a command from the log."""
+    prefix = f"{dataset}_{model}_"
+    matching = False
+    with open(log_file) as stream:
+        for line in stream:
+            if "Creating sweep from:" in line:
+                filename = Path(line.split("Creating sweep from:", 1)[1].strip()).stem
+                matching = filename.startswith(prefix)
+            elif matching and "Run sweep agent with:" in line:
+                match = re.search(r"\bwandb agent ([\w.-]+/[\w.-]+/[\w-]+)\s*$", line)
+                if match:
+                    yield match.group(1)
+                matching = False
 
-    # Write script
-    with open(output_script, "w") as fout:
-        fout.write("#!/bin/bash\n")
-        for i, (idx, file_name, sweep_id) in enumerate(filtered_sweeps):
-            if i >= start_sweep and i < end_sweep:
-                gpu_id = gpu_ids[i % len(gpu_ids)]
-                cmd = f"CUDA_VISIBLE_DEVICES={gpu_id} WANDB_API_KEY={WANDB_API_KEY} nohup wandb agent {sweep_id} > {file_name}_agent.log 2>&1 &\n"
-                fout.write(cmd)
-                print(f"Added sweep command: {cmd.strip()}")
-
-    # Make script executable
-    os.chmod(output_script, 0o755)
-    print(f"Generated sweep agent script: {output_script}")
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Generate script to run wandb sweep agents")
-    parser.add_argument("log_file", help="Log file containing sweep IDs")
-    parser.add_argument("output_script", help="Output script filename")
-    parser.add_argument("start_sweep", type=int, help="Start sweep index")
-    parser.add_argument("end_sweep", type=int, help="End sweep index")
-    parser.add_argument("dataset", help="Dataset name to filter")  # Changed from dataset_name to dataset
-    parser.add_argument("model_name", help="Model name to filter")
-    parser.add_argument("gpu_ids", help="Comma-separated GPU IDs")
-    parser.add_argument("--project_name", help="Wandb project name")
-    
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log_file")
+    parser.add_argument("output_script")
+    parser.add_argument("start_sweep", type=int, help="First matching sweep index")
+    parser.add_argument("end_sweep", type=int, help="Exclusive end index")
+    parser.add_argument("dataset")
+    parser.add_argument("model_name")
+    parser.add_argument("gpu_ids", nargs="?", default="", help="Comma-separated GPU IDs")
+    parser.add_argument("--project_name", help="Only include sweeps from this project")
     args = parser.parse_args()
-    main(args)
+
+    paths = [path for path in paths_from_log(args.log_file, args.dataset, args.model_name)
+             if not args.project_name or path.split("/")[1] == args.project_name]
+    write_agent_script(args.output_script, paths[args.start_sweep:args.end_sweep], args.gpu_ids)

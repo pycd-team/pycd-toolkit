@@ -4,6 +4,7 @@ import argparse
 
 from math_config import MATH_MODELS
 from wandb_train_test import main
+from wandb_utils import add_tracking_args
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -26,7 +27,6 @@ if __name__ == "__main__":
     parser.add_argument("--fold", type=int, choices=range(5), default=0)
     parser.add_argument("--tf32", type=int, choices=[0, 1], default=1)
     parser.add_argument("--device", default=None)
-    parser.add_argument("--use_wandb", type=int, default=0)
-    parser.add_argument("--log_test", type=int, default=0)
+    add_tracking_args(parser)
     parser.add_argument("--save_dir", default=None)
     main(vars(parser.parse_args()))

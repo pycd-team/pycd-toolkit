@@ -13,6 +13,6 @@ dgl
 networkx
 # Optional: RMCD
 torch_geometric
-# Optional: sweeps and analysis scripts in examples/
-wandb
+# Optional W&B tracking and sweeps: python -m pip install -e ".[wandb]"
+# Optional: analysis scripts in examples/
 matplotlib

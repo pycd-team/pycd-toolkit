@@ -6,6 +6,7 @@ import scipy as sp
 import pandas as pd
 import numpy as np
 from argparse import Namespace
+from datetime import datetime, timezone
 from pycd.preprocess.utils import set_seed
 from pycd.utils.logging import init_logger, get_experiment_dir, save_experiment_config
 from pycd.data.dataset import CDMDataset, RCDDataset, load_question_mapping, load_q_matrix
@@ -115,6 +116,7 @@ def main(params):
 
 
 def _run(params):
+    created_at = datetime.now(timezone.utc).isoformat()
     # Arguments of this run, saved as params.json so predict.py can rebuild the model.
     run_args = _json_safe({k: v for k, v in params.items() if k != 'eval_ckpt'})
 
@@ -154,7 +156,7 @@ def _run(params):
     init_logger()
     print(f"Training config: model={params['model_name']}, dataset={params['dataset']}, device={params['device']}, fold={fold}")
     if wandb:
-        print(f"Wandb tracking: enabled, project={wandb.run.project}, run={wandb.run.name}")
+        print(f"Wandb tracking: enabled, project={wandb.run.project}, run={wandb.run.name or wandb.run.id}")
 
     model_name = params['model_name']
     if model_name in MATH_MODELS or model_name in ['dina', 'irt', 'mirt', 'neuralcdm', 'kancd', 'kscd']:
@@ -294,9 +296,9 @@ def _run(params):
         model.extractor.get_flip_graph()
     
     if wandb:
-        from wandb_utils import collect_hyperparams
         hyperparams = collect_hyperparams(params, model_params)
-        wandb.config.update(hyperparams)
+        # The agent has already set and locked the sweep parameters.
+        wandb.config.update({k: v for k, v in hyperparams.items() if k not in wandb.config})
         print(f"record hyperparams to wandb: {', '.join(hyperparams.keys())}")
 
     if params['model_name'] == 'disengcd' or params.get('lr_schedule') == 'constant':
@@ -364,6 +366,7 @@ def _run(params):
             metrics_fn=lambda m,t, p,pa: auc(m,t, p,pa),
             epochs=params['epochs'],
             extra_params=params,
+            history_path=os.path.join(exp_dir, "history.jsonl"),
         )
 
     if not eval_ckpt and not os.path.exists(ckpt_path):
@@ -451,6 +454,15 @@ def _run(params):
 
     if wandb:
         finish_run(wandb)
+
+    if not eval_ckpt:
+        # Publish the completion marker only after training and evaluation succeed.
+        # The selector can rank every run without reading any test scores.
+        path = os.path.join(exp_dir, "validation.json")
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(dict(created_at=created_at, best_epoch=best_epoch,
+                           best_valid_auc=float(best_valid_auc)), f, indent=2)
+        os.replace(path + ".tmp", path)
 
     if defer_test_print:
         print(test_line)

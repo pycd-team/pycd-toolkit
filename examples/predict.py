@@ -43,8 +43,8 @@ def load_run_args(exp_dir=None, wandb_run=None):
                 f"evaluated with --wandb_run <entity>/<project>/<run_id> --ckpt {os.path.join(exp_dir, 'model.pth')}")
         with open(params_path) as f:
             return json.load(f), os.path.join(exp_dir, 'model.pth')
-    import wandb
-    run = wandb.Api().run(wandb_run)
+    from wandb_utils import require_wandb
+    run = require_wandb().Api().run(wandb_run)
     config = {k: v for k, v in run.config.items() if not str(k).startswith('_')}
     return config, run.summary.get('ckpt_path')
 

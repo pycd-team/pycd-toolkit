@@ -1,46 +1,53 @@
-# pycd/utils/wandb_utils.py
 import os
 import json
 import uuid
 import torch
 import pandas as pd
 from pycd.train.trainer import Trainer
-# os.environ['WANDB__SERVICE_WAIT'] = '300'
 
-def init_wandb_run(params):
-    """
-    Initialize a wandb run.
-    - By default uses wandb's auto-generated random name (adjective-noun-number).
-    - If run_name is specified, uses that name instead.
-    """
-    if "use_wandb" not in params or params['use_wandb'] != 1:
-        return None
 
+def add_tracking_args(parser):
+    """All example scripts save local records. Tracking is opt-in."""
+    parser.add_argument("--use_wandb", type=int, choices=(0, 1), default=0,
+                        help="Set to 1 to also track this run in W&B (default: local only).")
+    parser.add_argument("--log_test", type=int, choices=(0, 1), default=0,
+                        help="Set to 1 to send test metrics to W&B. Keep 0 while tuning.")
+
+
+def require_wandb():
+    """Keep the SDK optional until a user asks for tracking or sweeps."""
     try:
         import wandb
+    except ModuleNotFoundError as exc:
+        if exc.name != "wandb":
+            raise
+        wandb = None
+    # A local wandb/ output directory can also be imported as a namespace.
+    if not hasattr(wandb, "init"):
+        raise ImportError(
+            'Install W&B with python -m pip install -e ".[wandb]" from the '
+            'repository root or train locally with --use_wandb 0.'
+        )
+    return wandb
 
-        # Project name: use user-specified if provided, otherwise auto-generate
-        project_name = params.get('project_name', None)
-        if not project_name:
-            model_name = params.get('model_name', 'model')
-            project_name = f"pycd-{model_name}"
 
-        init_args = {"project": project_name}
-
-        # Only use custom run name if explicitly provided
-        if 'run_name' in params and params['run_name']:
-            init_args["name"] = params['run_name']
-
-        # init_args["mode"] = "offline"
-        wandb_run = wandb.init(**init_args)
-        
-        print(f"Wandb: PROJECT '{project_name}', RUN '{wandb_run.name}'")
-        return wandb
-        
-    except ImportError:
-        print("Warning: wandb not installed. Running without wandb tracking.")
+def init_wandb_run(params):
+    """Use the sweep's project for agents and allow a standalone project override."""
+    if params.get("use_wandb") != 1:
         return None
 
+    wandb = require_wandb()
+    kwargs = {}
+    if not os.getenv("WANDB_SWEEP_ID"):
+        kwargs["project"] = (
+            params.get("project_name")
+            or os.getenv("WANDB_PROJECT")
+            or f"pycd-{params.get('model_name', 'model')}"
+        )
+    if params.get("run_name"):
+        kwargs["name"] = params["run_name"]
+    wandb.init(**kwargs)
+    return wandb
 
 
 def log_metrics(wandb_instance, metrics):
@@ -242,10 +249,7 @@ def _write_test_predictions(exp_dir, predictions):
     return predictions_path
 
 class WandbTrainer:
-    """
-    Wraps the Trainer class to add wandb logging; all training logic
-    delegates to the underlying Trainer implementation.
-    """
+    """Record training history locally and optionally mirror metrics to W&B."""
     def __init__(self, model, optimizer, scheduler=None, device='cpu',
              early_stop=None, ckpt_path=None, wandb_instance=None,
              trainer_class=None):
@@ -265,8 +269,9 @@ class WandbTrainer:
         """Proxy undefined attributes/methods to the internal trainer instance."""
         return getattr(self.trainer, name)
 
-    def fit(self, train_loader, val_loader, metrics_fn, epochs=10, extra_inputs=None,extra_params=None):
-        """Wrap the original fit method to add wandb logging."""
+    def fit(self, train_loader, val_loader, metrics_fn, epochs=10, extra_inputs=None, extra_params=None,
+            history_path=None):
+        """Train and log the same epoch metrics for both output modes."""
         best_metric = None
         best_epoch = -1
         params = extra_params if isinstance(extra_params, dict) else {}
@@ -293,20 +298,20 @@ class WandbTrainer:
                 if self.trainer.ckpt_path:
                     torch.save(self.trainer.model.state_dict(), self.trainer.ckpt_path)
 
-            # Log to wandb without affecting training.
-            # `best_valid_auc` is the sweep objective and the model-selection key:
-            # it is the validation AUC of the checkpoint that is restored and tested.
-            # `val_metric` is kept for backward compatibility with older dashboards.
+            # Persist the same training and validation metrics with or without W&B.
+            metrics = {
+                'epoch': epoch,
+                'train_loss': float(train_loss),
+                'valid_auc': float(val_metric),
+                'best_valid_auc': float(best_metric),
+                'best_epoch': best_epoch,
+                'lr': float(current_lr),
+            }
+            if history_path is not None:
+                with open(history_path, 'a', encoding='utf-8') as history:
+                    history.write(json.dumps(metrics) + '\n')
             if self.wandb:
-                self.log_metrics({
-                    'epoch': epoch,
-                    'train_loss': train_loss,
-                    'valid_auc': val_metric,
-                    'val_metric': val_metric,
-                    'best_valid_auc': best_metric,
-                    'best_epoch': best_epoch,
-                    'lr': current_lr
-                })
+                self.log_metrics(dict(metrics, val_metric=val_metric))
                 self.wandb.run.summary['best_valid_auc'] = best_metric
                 self.wandb.run.summary['best_epoch'] = best_epoch
 

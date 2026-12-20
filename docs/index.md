@@ -24,8 +24,8 @@ Cognitive Diagnosis Models* (NeurIPS 2026, Evaluations & Datasets Track); see
   Junyi, XES3G5M), with a unified output format and 5-fold cross-validation splits.
 - Fixed splits and embedding bundles for Grade3, MidMath and Math50k.
 - Standard metrics: AUC, accuracy, RMSE and degree of agreement (DOA).
-- Hyper-parameter search with Weights & Biases sweeps, and a selection script that
-  chooses runs by validation AUC only, never by test metrics.
+- Local parameter grids, standalone HTML reports and optional Weights & Biases
+  sweeps. Run selection uses validation AUC only.
 
 ```{toctree}
 :maxdepth: 2
@@ -49,8 +49,8 @@ models/overview
 :caption: Benchmark
 
 benchmark/protocol
-benchmark/sweeps
 benchmark/reporting
+benchmark/sweeps
 benchmark/results
 analysis
 reproduction
