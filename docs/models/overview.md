@@ -80,12 +80,15 @@ See {doc}`../reproduction` for the five-fold command.
 - **NeuralCDM**: F. Wang et al. Neural cognitive diagnosis for intelligent education systems. *AAAI*, 2020.
 - **KaNCD**: F. Wang et al. NeuralCD: a general framework for cognitive diagnosis. *IEEE TKDE*, 2022.
 - **KSCD**: H. Ma et al. Knowledge-sensed cognitive diagnosis for intelligent education platforms. *CIKM*, 2022.
+- **CSCD**: Y. Lv et al. Cognitive Skill-Guided Knowledge Adaptation with Multi-Agent Collaboration for Neural Cognitive Diagnosis. *WSDM*, 2027.
+- **SACD**: Y. Bai et al. Improving Interpretability of Cognitive Diagnosis Models with LLM-based Semantic Augmentation. *SIGIR*, 2026.
 - **RCD**: W. Gao et al. RCD: relation map driven cognitive diagnosis for intelligent education systems. *SIGIR*, 2021.
 - **ICDM**: S. Liu et al. Inductive cognitive diagnosis for fast student learning in web-based intelligent education systems. *WWW*, 2024.
 - **ORCDF**: H. Qian et al. ORCDF: an oversmoothing-resistant cognitive diagnosis framework for student learning in online education systems. *KDD*, 2024.
 - **DisenGCD**: S. Yang et al. DisenGCD: a meta multigraph-assisted disentangled graph learning framework for cognitive diagnosis. *NeurIPS*, 2024.
 - **RMCD**: J. Qu, M. Zhang, P. Zhang, L. Tao, Y. Wang, Z. Yang and H. Ling. *IJCAI*, 2026. Adapted from the authors' implementation at <https://github.com/swu-qjw-lab/code/tree/main/RMCD>.
 - **KAN2CD**: S. Yang, L. Qin and X. Yu. Kolmogorov-Arnold network based cognitive diagnosis. *IJCAI*, 2025.
+- **H2CD**: Y. Bai et al. H2CD: Semantic-Enhanced Heterogeneous Hypergraph Network With Large Language Model for Cognitive Diagnosis. *CAAI Transactions on Intelligence Technology*, 2026.
 
 ## Default hyper-parameters
 

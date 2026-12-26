@@ -145,23 +145,24 @@ for the optional `graph`, `pyg`, `wandb` and `analysis` extras.
 
 | Model | Reference |
 |---|---|
-| IRT | Lord, 1980 |
-| MIRT | Reckase, 2009 |
-| DINA | de la Torre, JEBS 2009 |
-| NeuralCDM | Wang et al., AAAI 2020 |
-| KaNCD | Wang et al., IEEE TKDE 2022 |
-| KSCD | Ma et al., CIKM 2022 |
-| [CSCD](examples/example_cscd.py) | [Cognitive skill-guided knowledge adaptation](docs/models/overview.md#cscd) |
-| SACD | [Question and concept alignment](docs/models/overview.md#sacd) |
-| RCD | Gao et al., SIGIR 2021 |
-| ICDM | Liu et al., WWW 2024 |
-| ORCDF | Qian et al., KDD 2024 |
-| DisenGCD | Yang et al., NeurIPS 2024 |
-| KAN2CD | Yang et al., IJCAI 2025 |
-| RMCD | Qu et al., IJCAI 2026 |
-| H2CD | [Question and student–question hypergraphs](docs/models/overview.md#h2cd) |
+| [IRT](examples/example_irt.py) | Lord, 1980 |
+| [MIRT](examples/example_mirt.py) | Reckase, 2009 |
+| [DINA](examples/example_dina.py) | de la Torre, JEBS 2009 |
+| [NeuralCDM](examples/example_neuralcdm.py) | Wang et al., AAAI 2020 |
+| [KaNCD](examples/example_kancd.py) | Wang et al., IEEE TKDE 2022 |
+| [KSCD](examples/example_kscd.py) | Ma et al., CIKM 2022 |
+| [CSCD](examples/example_cscd.py) | Lv et al., WSDM 2027 |
+| [SACD](examples/example_sacd.py) | Bai et al., SIGIR 2026 |
+| [RCD](examples/example_rcd.py) | Gao et al., SIGIR 2021 |
+| [ICDM](examples/example_icdm.py) | Liu et al., WWW 2024 |
+| [ORCDF](examples/example_orcdf.py) | Qian et al., KDD 2024 |
+| [DisenGCD](examples/example_disengcd.py) | Yang et al., NeurIPS 2024 |
+| [KAN2CD](examples/example_kan2cd.py) | Yang et al., IJCAI 2025 |
+| [RMCD](examples/example_rmcd.py) | Qu et al., IJCAI 2026 |
+| [H2CD](examples/example_h2cd.py) | Bai et al., CAAI TRIT 2026 |
 
-Full references and model options: [Models](https://pycd.io/en/latest/models/overview.html).
+Select a model name to open its training script. See the [model guide](docs/models/overview.md)
+for full references, dependencies and training options.
 
 ## Benchmark results
 
