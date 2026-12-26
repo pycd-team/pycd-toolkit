@@ -151,7 +151,7 @@ for the optional `graph`, `pyg`, `wandb` and `analysis` extras.
 | NeuralCDM | Wang et al., AAAI 2020 |
 | KaNCD | Wang et al., IEEE TKDE 2022 |
 | KSCD | Ma et al., CIKM 2022 |
-| CSCD | [Model and training](docs/models/overview.md#cscd) · [A matrices](docs/datasets/overview.md#cscd-matrices) |
+| [CSCD](examples/example_cscd.py) | [Cognitive skill-guided knowledge adaptation](docs/models/overview.md#cscd) |
 | SACD | [Question and concept alignment](docs/models/overview.md#sacd) |
 | RCD | Gao et al., SIGIR 2021 |
 | ICDM | Liu et al., WWW 2024 |
@@ -179,21 +179,9 @@ Extract it at the repository root.
 Each [data bundle](docs/datasets/overview.md#math-datasets-with-fixed-splits) includes
 the fixed folds and the SACD and H2CD embeddings. Skip preprocessing.
 
-Save the model CSV from **Best Hyper Results** in `params/`. Run the command
-for your model from the repository root to train offline from scratch.
-
-For CSCD, also download [CSCD_matrices.zip from Google Drive](https://drive.google.com/file/d/1yDTTKswG3QzcWqbotP9r3z0K8NcQ8xoG/view?usp=sharing).
-The first command below installs all three matrices in `data/<dataset>/`.
-The second trains on Grade3. See the [CSCD guide](docs/reproduction.md#cscd)
-for the dataset names used in the paper.
-
-```bash
-python examples/install_cscd_matrices.py CSCD_matrices.zip
-python examples/reproduce_math.py --model cscd --dataset Grade3 \
-    --params_csv params/cscd.csv --out_dir examples/model_save/reproduction
-```
-
-For SACD or H2CD, extract `Grade3.zip` and choose one of the following commands.
+Save the model CSV from **Best Hyper Results** in `params/`. To train SACD or
+H2CD offline on Grade3, extract `Grade3.zip` and run the corresponding command
+from the repository root.
 
 ```bash
 python examples/reproduce_math.py --model sacd --dataset Grade3 \
