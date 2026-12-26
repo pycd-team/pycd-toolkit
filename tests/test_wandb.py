@@ -66,7 +66,11 @@ def test_template_arguments(template, monkeypatch):
     script = EXAMPLES / config["program"]
     argv = [str(script)]
     for key, spec in config["parameters"].items():
-        value = spec["value"] if "value" in spec else spec["values"][0]
+        if spec.get("distribution") == "log_uniform_values":
+            assert 0 < spec["min"] < spec["max"]
+            value = spec["min"]
+        else:
+            value = spec["value"] if "value" in spec else spec["values"][0]
         argv.append(f"--{key}={value}")
     train = Mock()
     monkeypatch.setattr(wandb_train_test, "main", train)

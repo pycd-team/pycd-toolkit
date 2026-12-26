@@ -1,0 +1,31 @@
+program: example_cscd.py
+method: bayes
+metric:
+  goal: maximize
+  name: best_valid_auc
+
+parameters:
+  model_name:
+    value: cscd
+  dataset:
+    values: [Grade3, MidMath, Math50k]
+  emb_dim:
+    values: [64, 80, 100, 128, 200]
+  lr:
+    distribution: log_uniform_values
+    min: 0.0003
+    max: 0.003
+  batch_size:
+    values: [16, 32, 64, 128, 256]
+  epochs:
+    value: 30
+  tf32:
+    value: 0
+  fold:
+    values: [0, 1, 2, 3, 4]
+  seed:
+    values: [42, 3407]
+  use_wandb:
+    value: 1
+  log_test:
+    value: 0

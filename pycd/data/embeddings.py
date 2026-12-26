@@ -10,6 +10,9 @@ MATH_DATASETS = ("Grade3", "MidMath", "Math50k")
 MATH_DATA_URL = (
     "https://drive.google.com/drive/folders/1yx3BLDg3Fu8QhKaLLwA0VBVRcsTrWJT4?usp=sharing"
 )
+CSCD_DATA_URL = (
+    "https://drive.google.com/drive/folders/1xv4UtvIujhW3eU4yiHv_3SFtPWQMQ0_J?usp=sharing"
+)
 
 
 def embedding_path(data_dir, model_name):
@@ -21,6 +24,12 @@ def embedding_path(data_dir, model_name):
                 f"{model_name.upper()} requires {path}. The available Google Drive bundles "
                 f"are {', '.join(MATH_DATASETS)} at {MATH_DATA_URL}. "
                 "Use the exact dataset name or supply custom embeddings."
+            )
+        if model_name == "cscd":
+            raise FileNotFoundError(
+                f"CSCD requires {path}. Extract {path.parent.name}.zip from {MATH_DATA_URL} "
+                f"and then CSCD_matrices.zip from Google Drive at {CSCD_DATA_URL} "
+                "at the repository root. See docs/datasets/overview.md#cscd-matrices."
             )
         raise FileNotFoundError(
             f"{model_name.upper()} requires {path}. Download {path.parent.name}.zip "
@@ -46,10 +55,12 @@ def check_math_data(data_dir, model_name):
 
 
 def load_embeddings(data_dir, model_name, n_exercises, n_concepts):
-    """Load numeric arrays using the concept order of each embedding graph."""
+    """Load fixed features in the exercise and concept order of the dataset."""
     path = embedding_path(data_dir, model_name)
     rows = {"question": n_exercises, "concept": n_concepts}
-    if model_name == "h2cd":
+    if model_name == "cscd":
+        rows = {"a_matrix": n_exercises}
+    elif model_name == "h2cd":
         rows["step"] = None
 
     def array(name):

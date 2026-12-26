@@ -151,6 +151,7 @@ for the optional `graph`, `pyg`, `wandb` and `analysis` extras.
 | NeuralCDM | Wang et al., AAAI 2020 |
 | KaNCD | Wang et al., IEEE TKDE 2022 |
 | KSCD | Ma et al., CIKM 2022 |
+| CSCD | [Model and training](docs/models/overview.md#cscd) · [A matrices](docs/datasets/overview.md#cscd-matrices) |
 | SACD | [Question and concept alignment](docs/models/overview.md#sacd) |
 | RCD | Gao et al., SIGIR 2021 |
 | ICDM | Liu et al., WWW 2024 |
@@ -176,13 +177,26 @@ Download one [math dataset bundle on Google Drive](https://drive.google.com/driv
 per dataset. Pick `Grade3.zip` (G3), `MidMath.zip` (G4–5) or `Math50k.zip` (G7).
 Extract it at the repository root.
 Each [data bundle](docs/datasets/overview.md#math-datasets-with-fixed-splits) includes
-the fixed folds and the embeddings. Skip preprocessing.
+the fixed folds and the SACD and H2CD embeddings. Skip preprocessing.
 
-Save the model CSV from **Best Hyper Results** in `params/`. Run from the
-repository root to train offline from scratch, with no pretrained weights.
+For CSCD, download [CSCD_matrices.zip from Google Drive](https://drive.google.com/drive/folders/1xv4UtvIujhW3eU4yiHv_3SFtPWQMQ0_J?usp=sharing)
+and extract it at the repository root after the dataset bundle. Check that
+`data/<dataset>/cscd_embeddings.npz` exists before training. See the
+[CSCD guide](docs/reproduction.md#cscd) for the dataset names used in the paper.
+
+Save the model CSV from **Best Hyper Results** in `params/`. Run the command
+for your model from the repository root to train offline from scratch.
+
+For CSCD on Grade3, after extracting `Grade3.zip` and `CSCD_matrices.zip`, run
 
 ```bash
-unzip Grade3.zip
+python examples/reproduce_math.py --model cscd --dataset Grade3 \
+    --params_csv params/cscd.csv --out_dir examples/model_save/reproduction
+```
+
+For SACD or H2CD, extract `Grade3.zip` and choose one of the following commands.
+
+```bash
 python examples/reproduce_math.py --model sacd --dataset Grade3 \
     --params_csv params/sacd.csv --out_dir examples/model_save/reproduction
 
@@ -191,8 +205,9 @@ python examples/reproduce_math.py --model h2cd --dataset Grade3 \
 ```
 
 Append `--fold 0` for a single fold. The [reproduction guide](docs/reproduction.md)
-describes the CSV columns, training settings and outputs. The historical tables
-use parameters selected by per-fold test AUC. Use validation AUC for new benchmarks.
+describes the CSV columns, training settings and outputs. The historical SACD
+and H2CD tables use parameters selected by per-fold test AUC. Use validation AUC
+for new benchmarks.
 
 ## Project structure
 

@@ -13,6 +13,7 @@ from .mirt import MIRT
 from .dina import DINA
 from .kancd import KaNCD
 from .kscd import KSCD
+from .cscd import CSCD
 from .sacd import SACD
 from .rcd import RCD
 from .disengcd import DisenGCD
@@ -34,6 +35,7 @@ __all__ = [
     "DINA",
     "KaNCD",
     "KSCD",
+    "CSCD",
     "SACD",
     "RCD",
     "ICDM",

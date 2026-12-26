@@ -12,6 +12,7 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 | `neuralcdm` | {class}`~pycd.models.neuralcdm.NeuralCDM` | Neural | |
 | `kancd` | {class}`~pycd.models.kancd.KaNCD` | Neural | |
 | `kscd` | {class}`~pycd.models.kscd.KSCD` | Neural | |
+| `cscd` | {class}`~pycd.models.cscd.CSCD` | Neural | Exercise A matrix and Q-masked adaptation |
 | `sacd` | {class}`~pycd.models.sacd.SACD` | Neural | Fixed question and concept embeddings |
 | `kan2cd` | {class}`~pycd.models.kan2cd.KAN2CD` | Neural | |
 | `orcdf` | {class}`~pycd.models.orcdf.ORCDF` | Graph | |
@@ -20,6 +21,30 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 | `icdm` | {class}`~pycd.models.icdm.ICDM` | Graph | `graph` |
 | `h2cd` | {class}`~pycd.models.h2cd.H2CD` | Hypergraph | Fixed graph inputs and PyTorch with `scatter_reduce` |
 | `rmcd` | {class}`~pycd.models.rmcd.RMCD` | Graph | `pyg` |
+
+## CSCD
+
+CSCD uses the Q matrix to identify the concepts associated with an exercise.
+A second, fixed matrix A describes the cognitive skills required to solve it.
+The model combines the exercise embedding with its row of A, then uses the
+Q mask to condition concept representations on the exercise. Student and
+exercise features interact with these representations to predict correctness.
+
+Install the [fixed split and A matrix](../datasets/overview.md#cscd-matrices).
+Run from the repository root after installing PyCD in editable mode.
+
+```bash
+python examples/example_cscd.py --dataset Grade3 --fold 0
+```
+
+Use the [reproduction guide](../reproduction.md#cscd) to run all five folds
+offline from `cscd.csv`. To tune new parameters, follow the
+[sweep guide](../benchmark/sweeps.md) with `MODEL_NAME=cscd`,
+`DATASET=Grade3` and `RUN_CAP=30`. Select each fold by validation AUC.
+
+Load the same A matrix for training and inference. The checkpoint stores
+model parameters separately from the matrix. CSCD supports AUC, accuracy
+and RMSE. The shared evaluator returns a placeholder for DOA.
 
 ## SACD
 

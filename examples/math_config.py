@@ -9,10 +9,13 @@ class MathConfig(NamedTuple):
 
     @property
     def schedules(self):
+        if self.csv_schedule == "val_auc":
+            return ("val_auc",)
         return ("val_auc", self.csv_schedule)
 
 
 MATH_MODELS = {
+    "cscd": MathConfig(csv_schedule="val_auc", fields={}),
     "sacd": MathConfig(
         csv_schedule="train_loss",
         fields=dict(
