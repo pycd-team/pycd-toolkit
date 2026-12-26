@@ -11,7 +11,7 @@ MATH_DATA_URL = (
     "https://drive.google.com/drive/folders/1yx3BLDg3Fu8QhKaLLwA0VBVRcsTrWJT4?usp=sharing"
 )
 CSCD_DATA_URL = (
-    "https://drive.google.com/drive/folders/1xv4UtvIujhW3eU4yiHv_3SFtPWQMQ0_J?usp=sharing"
+    "https://drive.google.com/file/d/1yDTTKswG3QzcWqbotP9r3z0K8NcQ8xoG/view?usp=sharing"
 )
 
 
@@ -28,8 +28,9 @@ def embedding_path(data_dir, model_name):
         if model_name == "cscd":
             raise FileNotFoundError(
                 f"CSCD requires {path}. Extract {path.parent.name}.zip from {MATH_DATA_URL} "
-                f"and then CSCD_matrices.zip from Google Drive at {CSCD_DATA_URL} "
-                "at the repository root. See docs/datasets/overview.md#cscd-matrices."
+                f"at the repository root. Download CSCD_matrices.zip from Google Drive "
+                f"at {CSCD_DATA_URL} and run "
+                "'python examples/install_cscd_matrices.py CSCD_matrices.zip' there."
             )
         raise FileNotFoundError(
             f"{model_name.upper()} requires {path}. Download {path.parent.name}.zip "

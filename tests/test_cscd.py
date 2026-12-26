@@ -3,6 +3,8 @@
 import tempfile
 import unittest
 from argparse import Namespace
+from io import BytesIO
+from zipfile import ZipFile
 
 import numpy as np
 import pytest
@@ -78,6 +80,47 @@ def test_matrix_download_and_validation(inputs):
     with pytest.raises(FileNotFoundError, match="CSCD_matrices.zip") as error:
         check_math_data(inputs, "cscd")
     assert CSCD_DATA_URL in str(error.value)
+    assert "install_cscd_matrices.py" in str(error.value)
+
+
+@pytest.mark.parametrize("prefix", ["data", "data-2"])
+def test_install_cscd_bundle(tmp_path, math_bundle, prefix):
+    from install_cscd_matrices import FILENAME, SHAPES, install
+
+    archive = tmp_path / "CSCD_matrices.zip"
+    data = tmp_path / "data"
+    contents = {}
+    with ZipFile(archive, "w") as bundle:
+        for dataset, shape in SHAPES.items():
+            stream = BytesIO()
+            np.savez_compressed(stream, a_matrix=np.zeros(shape, dtype=np.float32))
+            contents[dataset] = stream.getvalue()
+            bundle.writestr(f"{prefix}/{dataset}/{FILENAME}", contents[dataset])
+        bundle.writestr(f"__MACOSX/{prefix}/Grade3/._{FILENAME}", b"metadata")
+        bundle.writestr("../other.txt", b"ignored")
+    install(archive, data)
+    install(archive, data)
+    assert not (tmp_path / "other.txt").exists()
+    for dataset, raw in contents.items():
+        assert (data / dataset / FILENAME).read_bytes() == raw
+    custom = data / "MidMath" / FILENAME
+    custom.write_bytes(b"custom")
+    with pytest.raises(FileExistsError):
+        install(archive, data)
+    assert custom.read_bytes() == b"custom"
+
+
+def test_install_rejects_incomplete_bundle(tmp_path, math_bundle):
+    from install_cscd_matrices import FILENAME, SHAPES, install
+
+    archive = tmp_path / "CSCD_matrices.zip"
+    stream = BytesIO()
+    np.savez_compressed(stream, a_matrix=np.zeros(SHAPES["Grade3"], dtype=np.float32))
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr(f"data/Grade3/{FILENAME}", stream.getvalue())
+    with pytest.raises(ValueError, match="MidMath"):
+        install(archive, tmp_path / "data")
+    assert not (tmp_path / "data").exists()
 
 
 def test_q_mask_and_context_gradients():

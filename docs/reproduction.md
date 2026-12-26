@@ -40,13 +40,13 @@ after five epochs without improvement.
 
 ### CSCD
 
-Extract the [CSCD matrices](datasets/overview.md#cscd-matrices) at the repository
-root after the dataset bundle. Keep the same matrix for training and prediction.
+Download the [CSCD matrices](datasets/overview.md#cscd-matrices) and install them
+after the dataset bundle. Keep the same matrix for training and prediction.
 The file `cscd.csv` uses the common columns, `lr_schedule=val_auc` and `tf32=0`.
 Each row trains one model with Adam for up to 30 epochs.
 
 ```bash
-unzip CSCD_matrices.zip
+python examples/install_cscd_matrices.py CSCD_matrices.zip
 python examples/reproduce_math.py --model cscd --dataset Math50k \
     --params_csv params/cscd.csv --out_dir examples/model_save/reproduction
 ```

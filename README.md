@@ -179,17 +179,16 @@ Extract it at the repository root.
 Each [data bundle](docs/datasets/overview.md#math-datasets-with-fixed-splits) includes
 the fixed folds and the SACD and H2CD embeddings. Skip preprocessing.
 
-For CSCD, download [CSCD_matrices.zip from Google Drive](https://drive.google.com/drive/folders/1xv4UtvIujhW3eU4yiHv_3SFtPWQMQ0_J?usp=sharing)
-and extract it at the repository root after the dataset bundle. Check that
-`data/<dataset>/cscd_embeddings.npz` exists before training. See the
-[CSCD guide](docs/reproduction.md#cscd) for the dataset names used in the paper.
-
 Save the model CSV from **Best Hyper Results** in `params/`. Run the command
 for your model from the repository root to train offline from scratch.
 
-For CSCD on Grade3, after extracting `Grade3.zip` and `CSCD_matrices.zip`, run
+For CSCD, also download [CSCD_matrices.zip from Google Drive](https://drive.google.com/file/d/1yDTTKswG3QzcWqbotP9r3z0K8NcQ8xoG/view?usp=sharing).
+The first command below installs all three matrices in `data/<dataset>/`.
+The second trains on Grade3. See the [CSCD guide](docs/reproduction.md#cscd)
+for the dataset names used in the paper.
 
 ```bash
+python examples/install_cscd_matrices.py CSCD_matrices.zip
 python examples/reproduce_math.py --model cscd --dataset Grade3 \
     --params_csv params/cscd.csv --out_dir examples/model_save/reproduction
 ```

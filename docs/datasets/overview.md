@@ -62,9 +62,16 @@ Rebuilding them from the output Q-matrix changes the graph.
 
 ## CSCD matrices
 
-Download [CSCD_matrices.zip from Google Drive](https://drive.google.com/drive/folders/1xv4UtvIujhW3eU4yiHv_3SFtPWQMQ0_J?usp=sharing).
+Download [CSCD_matrices.zip from Google Drive](https://drive.google.com/file/d/1yDTTKswG3QzcWqbotP9r3z0K8NcQ8xoG/view?usp=sharing).
+Extract the dataset bundle first, then run this command at the repository root.
 
-Extract the dataset bundle first, then extract the matrices at the repository root.
+```bash
+python examples/install_cscd_matrices.py CSCD_matrices.zip
+```
+
+The installer checks all three matrices and places them beside the split files.
+It accepts archives with a `data/` or `data-2/` prefix and skips macOS metadata.
+For manual installation, copy each `cscd_embeddings.npz` to its matching path.
 
 ```text
 data/Grade3/cscd_embeddings.npz
