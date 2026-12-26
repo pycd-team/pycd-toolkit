@@ -145,22 +145,24 @@ for the optional `graph`, `pyg`, `wandb` and `analysis` extras.
 
 | Model | Reference |
 |---|---|
-| IRT | Lord, 1980 |
-| MIRT | Reckase, 2009 |
-| DINA | de la Torre, JEBS 2009 |
-| NeuralCDM | Wang et al., AAAI 2020 |
-| KaNCD | Wang et al., IEEE TKDE 2022 |
-| KSCD | Ma et al., CIKM 2022 |
-| SACD | [Question and concept alignment](docs/models/overview.md#sacd) |
-| RCD | Gao et al., SIGIR 2021 |
-| ICDM | Liu et al., WWW 2024 |
-| ORCDF | Qian et al., KDD 2024 |
-| DisenGCD | Yang et al., NeurIPS 2024 |
-| KAN2CD | Yang et al., IJCAI 2025 |
-| RMCD | Qu et al., IJCAI 2026 |
-| H2CD | [Question and student–question hypergraphs](docs/models/overview.md#h2cd) |
+| [IRT](examples/example_irt.py) | Lord, 1980 |
+| [MIRT](examples/example_mirt.py) | Reckase, 2009 |
+| [DINA](examples/example_dina.py) | de la Torre, JEBS 2009 |
+| [NeuralCDM](examples/example_neuralcdm.py) | Wang et al., AAAI 2020 |
+| [KaNCD](examples/example_kancd.py) | Wang et al., IEEE TKDE 2022 |
+| [KSCD](examples/example_kscd.py) | Ma et al., CIKM 2022 |
+| [CSCD](examples/example_cscd.py) | Lv et al., WSDM 2027 |
+| [SACD](examples/example_sacd.py) | Bai et al., SIGIR 2026 |
+| [RCD](examples/example_rcd.py) | Gao et al., SIGIR 2021 |
+| [ICDM](examples/example_icdm.py) | Liu et al., WWW 2024 |
+| [ORCDF](examples/example_orcdf.py) | Qian et al., KDD 2024 |
+| [DisenGCD](examples/example_disengcd.py) | Yang et al., NeurIPS 2024 |
+| [KAN2CD](examples/example_kan2cd.py) | Yang et al., IJCAI 2025 |
+| [RMCD](examples/example_rmcd.py) | Qu et al., IJCAI 2026 |
+| [H2CD](examples/example_h2cd.py) | Bai et al., CAAI TRIT 2026 |
 
-Full references and model options: [Models](https://pycd.io/en/latest/models/overview.html).
+Select a model name to open its training script. See the [model guide](docs/models/overview.md)
+for full references, dependencies and training options.
 
 ## Benchmark results
 
@@ -176,13 +178,13 @@ Download one [math dataset bundle on Google Drive](https://drive.google.com/driv
 per dataset. Pick `Grade3.zip` (G3), `MidMath.zip` (G4–5) or `Math50k.zip` (G7).
 Extract it at the repository root.
 Each [data bundle](docs/datasets/overview.md#math-datasets-with-fixed-splits) includes
-the fixed folds and the embeddings. Skip preprocessing.
+the fixed folds and the SACD and H2CD embeddings. Skip preprocessing.
 
-Save the model CSV from **Best Hyper Results** in `params/`. Run from the
-repository root to train offline from scratch, with no pretrained weights.
+Save the model CSV from **Best Hyper Results** in `params/`. To train SACD or
+H2CD offline on Grade3, extract `Grade3.zip` and run the corresponding command
+from the repository root.
 
 ```bash
-unzip Grade3.zip
 python examples/reproduce_math.py --model sacd --dataset Grade3 \
     --params_csv params/sacd.csv --out_dir examples/model_save/reproduction
 
@@ -191,8 +193,9 @@ python examples/reproduce_math.py --model h2cd --dataset Grade3 \
 ```
 
 Append `--fold 0` for a single fold. The [reproduction guide](docs/reproduction.md)
-describes the CSV columns, training settings and outputs. The historical tables
-use parameters selected by per-fold test AUC. Use validation AUC for new benchmarks.
+describes the CSV columns, training settings and outputs. The historical SACD
+and H2CD tables use parameters selected by per-fold test AUC. Use validation AUC
+for new benchmarks.
 
 ## Project structure
 

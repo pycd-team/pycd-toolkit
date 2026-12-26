@@ -25,9 +25,9 @@ The loader ignores extra columns such as metrics and checkpoint paths.
 Every CSV includes `dataset`, `fold`, `seed`, `lr`, `batch_size`, `epochs`, `emb_dim`
 and `tf32` along with the model-specific columns listed below.
 
-The Best Hyper Results tables contain the runs with the highest test AUC for each
-fold. For new benchmarks, select hyperparameters using validation AUC as described
-in {doc}`benchmark/protocol`.
+The historical SACD and H2CD tables contain the runs with the highest test AUC
+for each fold. For new benchmarks, select hyperparameters using validation AUC
+as described in {doc}`benchmark/protocol`.
 
 ### Training settings
 
@@ -37,6 +37,31 @@ The examples and sweeps default to `val_auc`, which monitors validation AUC
 with a plateau scheduler in max mode (patience 3, factor 0.5).
 Every schedule uses validation AUC to save the best checkpoint and stops
 after five epochs without improvement.
+
+### CSCD
+
+Download the [CSCD matrices](datasets/overview.md#cscd-matrices) and install them
+after the dataset bundle. Keep the same matrix for training and prediction.
+The file `cscd.csv` uses the common columns, `lr_schedule=val_auc` and `tf32=0`.
+Each row trains one model with Adam for up to 30 epochs.
+
+```bash
+python examples/install_cscd_matrices.py CSCD_matrices.zip
+python examples/reproduce_math.py --model cscd --dataset Math50k \
+    --params_csv params/cscd.csv --out_dir examples/model_save/reproduction
+```
+
+Use the PyCD names in commands and CSV files. Match datasets to the CSCD paper
+by their dimensions in Table 1 before comparing the five-fold results in Table 3.
+
+| PyCD dataset | CSCD paper | Students | Exercises | Concepts | Skill columns |
+|---|---|---:|---:|---:|---:|
+| `Grade3` | Grade3 | 534 | 8,027 | 844 | 11 |
+| `MidMath` | Math50K | 962 | 20,460 | 1,483 | 11 |
+| `Math50k` | MidMath | 701 | 17,944 | 931 | 9 |
+
+Compare AUC, accuracy and RMSE. CSCD does not produce a global student
+mastery matrix, so the shared evaluator's DOA value is a placeholder.
 
 ### SACD
 

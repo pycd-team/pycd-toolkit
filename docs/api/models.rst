@@ -17,6 +17,8 @@ Models
 
 .. automodule:: pycd.models.kscd
 
+.. automodule:: pycd.models.cscd
+
 .. automodule:: pycd.models.sacd
 
 .. automodule:: pycd.models.kan2cd

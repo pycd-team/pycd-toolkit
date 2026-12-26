@@ -164,6 +164,15 @@ def create_model(args, concept_count, exercise_count, user_count):
         
         optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
+    elif model_name == 'cscd':
+        from pycd.data.embeddings import load_embeddings
+        from pycd.models.cscd import CSCD
+
+        features = load_embeddings(args.data_dir, model_name, exercise_count, concept_count)
+        options = dict(emb_dim=args.emb_dim)
+        model = CSCD(user_count, exercise_count, concept_count, features["a_matrix"], **options)
+        return _math_training(args, model.to(args.device), options)
+
     elif model_name == 'sacd':
         from pycd.data.embeddings import load_embeddings
         from pycd.models.sacd import SACD

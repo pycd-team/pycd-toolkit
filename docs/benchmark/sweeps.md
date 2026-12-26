@@ -61,7 +61,8 @@ RUN_CAP=10 GPU_IDS=0,1 bash start_sweep.sh && bash run_agents.sh
 
 Use the same search budget for each model in a comparison. For other datasets,
 see {doc}`../datasets/preprocessing` and {doc}`../datasets/overview`.
-SACD and H2CD require the corresponding embedding file.
+SACD and H2CD require the corresponding embedding file. CSCD requires the
+[exercise-level skill matrix](../datasets/overview.md#cscd-matrices) for the selected dataset.
 
 ## Select runs and check the report
 

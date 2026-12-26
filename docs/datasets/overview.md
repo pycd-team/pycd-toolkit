@@ -25,6 +25,7 @@ Place each raw dataset under `data/<dataset_name>/` with the file name expected 
 
 Download from [Google Drive](https://drive.google.com/drive/folders/1yx3BLDg3Fu8QhKaLLwA0VBVRcsTrWJT4?usp=sharing).
 Choose one archive per dataset. Models use the same split files and separate embeddings.
+CSCD also needs the [exercise-level skill matrices](#cscd-matrices).
 
 | Dataset (case-sensitive) | Grade | Students | Exercises | Concepts | Train + validation | Test | Archive |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -58,6 +59,42 @@ archive so that all inputs remain aligned with the split files.
 The integer arrays `kc_row`, `kc_col`, `step_row` and `step_col` give the
 concept–question and step–question incidences in the original graph order.
 Rebuilding them from the output Q-matrix changes the graph.
+
+## CSCD matrices
+
+Download [CSCD_matrices.zip from Google Drive](https://drive.google.com/file/d/1yDTTKswG3QzcWqbotP9r3z0K8NcQ8xoG/view?usp=sharing).
+Extract the dataset bundle first, then run this command at the repository root.
+
+```bash
+python examples/install_cscd_matrices.py CSCD_matrices.zip
+```
+
+The installer checks all three matrices and places them beside the split files.
+It accepts archives with a `data/` or `data-2/` prefix and skips macOS metadata.
+For manual installation, copy each `cscd_embeddings.npz` to its matching path.
+
+```text
+data/Grade3/cscd_embeddings.npz
+data/MidMath/cscd_embeddings.npz
+data/Math50k/cscd_embeddings.npz
+```
+
+| PyCD dataset | Grade | A shape | Missing source rows | Total zero rows |
+|---|---|---:|---:|---:|
+| Grade3 | G3 | 8,027 × 11 | 830 | 3,707 |
+| MidMath | G4–5 | 20,460 × 11 | 1,393 | 5,605 |
+| Math50k | G7 | 17,944 × 9 | 1,601 | 1,601 |
+
+Each NPZ stores one float32 array named `a_matrix`. Row `i` corresponds to
+mapped question ID `i`. Columns are cognitive skill scores in the source
+order. Preserve that order within each dataset. Rows missing from the source
+CSV are filled with zeros. The total also includes explicit all-zero vectors.
+The MidMath source contains one score above 1 (question ID 1281, tenth column,
+1.6). The supplied matrix preserves this value without clipping.
+
+For custom data, build a dense array in the same ID space as the Q matrix.
+Save it with `np.savez_compressed("cscd_embeddings.npz", a_matrix=A)`.
+Reindex A if you remap questions.
 
 ## Statistics
 

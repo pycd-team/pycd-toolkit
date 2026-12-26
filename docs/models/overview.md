@@ -12,6 +12,7 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 | `neuralcdm` | {class}`~pycd.models.neuralcdm.NeuralCDM` | Neural | |
 | `kancd` | {class}`~pycd.models.kancd.KaNCD` | Neural | |
 | `kscd` | {class}`~pycd.models.kscd.KSCD` | Neural | |
+| `cscd` | {class}`~pycd.models.cscd.CSCD` | Neural | Exercise A matrix and Q-masked adaptation |
 | `sacd` | {class}`~pycd.models.sacd.SACD` | Neural | Fixed question and concept embeddings |
 | `kan2cd` | {class}`~pycd.models.kan2cd.KAN2CD` | Neural | |
 | `orcdf` | {class}`~pycd.models.orcdf.ORCDF` | Graph | |
@@ -20,6 +21,30 @@ default hyper-parameters and an `examples/seedwandb/<name>.yaml` sweep configura
 | `icdm` | {class}`~pycd.models.icdm.ICDM` | Graph | `graph` |
 | `h2cd` | {class}`~pycd.models.h2cd.H2CD` | Hypergraph | Fixed graph inputs and PyTorch with `scatter_reduce` |
 | `rmcd` | {class}`~pycd.models.rmcd.RMCD` | Graph | `pyg` |
+
+## CSCD
+
+CSCD uses the Q matrix to identify the concepts associated with an exercise.
+A second, fixed matrix A describes the cognitive skills required to solve it.
+The model combines the exercise embedding with its row of A, then uses the
+Q mask to condition concept representations on the exercise. Student and
+exercise features interact with these representations to predict correctness.
+
+Install the [fixed split and A matrix](../datasets/overview.md#cscd-matrices).
+Run from the repository root after installing PyCD in editable mode.
+
+```bash
+python examples/example_cscd.py --dataset Grade3 --fold 0
+```
+
+Use the [reproduction guide](../reproduction.md#cscd) to run all five folds
+offline from `cscd.csv`. To tune new parameters, follow the
+[sweep guide](../benchmark/sweeps.md) with `MODEL_NAME=cscd`,
+`DATASET=Grade3` and `RUN_CAP=30`. Select each fold by validation AUC.
+
+Load the same A matrix for training and inference. The checkpoint stores
+model parameters separately from the matrix. CSCD supports AUC, accuracy
+and RMSE. The shared evaluator returns a placeholder for DOA.
 
 ## SACD
 
@@ -55,12 +80,15 @@ See {doc}`../reproduction` for the five-fold command.
 - **NeuralCDM**: F. Wang et al. Neural cognitive diagnosis for intelligent education systems. *AAAI*, 2020.
 - **KaNCD**: F. Wang et al. NeuralCD: a general framework for cognitive diagnosis. *IEEE TKDE*, 2022.
 - **KSCD**: H. Ma et al. Knowledge-sensed cognitive diagnosis for intelligent education platforms. *CIKM*, 2022.
+- **CSCD**: Y. Lv et al. Cognitive Skill-Guided Knowledge Adaptation with Multi-Agent Collaboration for Neural Cognitive Diagnosis. *WSDM*, 2027.
+- **SACD**: Y. Bai et al. Improving Interpretability of Cognitive Diagnosis Models with LLM-based Semantic Augmentation. *SIGIR*, 2026.
 - **RCD**: W. Gao et al. RCD: relation map driven cognitive diagnosis for intelligent education systems. *SIGIR*, 2021.
 - **ICDM**: S. Liu et al. Inductive cognitive diagnosis for fast student learning in web-based intelligent education systems. *WWW*, 2024.
 - **ORCDF**: H. Qian et al. ORCDF: an oversmoothing-resistant cognitive diagnosis framework for student learning in online education systems. *KDD*, 2024.
 - **DisenGCD**: S. Yang et al. DisenGCD: a meta multigraph-assisted disentangled graph learning framework for cognitive diagnosis. *NeurIPS*, 2024.
 - **RMCD**: J. Qu, M. Zhang, P. Zhang, L. Tao, Y. Wang, Z. Yang and H. Ling. *IJCAI*, 2026. Adapted from the authors' implementation at <https://github.com/swu-qjw-lab/code/tree/main/RMCD>.
 - **KAN2CD**: S. Yang, L. Qin and X. Yu. Kolmogorov-Arnold network based cognitive diagnosis. *IJCAI*, 2025.
+- **H2CD**: Y. Bai et al. H2CD: Semantic-Enhanced Heterogeneous Hypergraph Network With Large Language Model for Cognitive Diagnosis. *CAAI Transactions on Intelligence Technology*, 2026.
 
 ## Default hyper-parameters
 
